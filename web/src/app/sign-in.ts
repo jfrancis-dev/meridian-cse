@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import type { ErrorCode } from '../../../shared/api';
-import { Failure } from './failure';
+import { explain, Failure } from './failure';
 import { Session } from './session';
 
 @Component({
@@ -88,7 +88,7 @@ export class SignIn {
     } catch (error) {
       const failure = error instanceof Failure ? error : new Failure('unavailable');
       const known = messages[failure.code];
-      this.problem.set(known ?? (failure.noReply ? noReply : appProblem));
+      this.problem.set(known ?? explain(failure));
       if (!known) this.requestId.set(failure.requestId);
     } finally {
       this.busy.set(false);
@@ -102,5 +102,3 @@ const messages: Partial<Record<ErrorCode, string>> = {
   invalid: 'Check that the email address is complete.',
   too_many_tries: 'Too many tries. Wait a minute, then try again.',
 };
-const noReply = 'Could not reach the app. Check your connection and try again.';
-const appProblem = 'Something went wrong in the app, not on your side. Try again in a minute.';

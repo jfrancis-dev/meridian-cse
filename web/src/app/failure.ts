@@ -12,6 +12,12 @@ export class Failure extends Error {
   }
 }
 
+/** What to tell her about a failure that she cannot put right herself. */
+export const explain = (failure: Failure): string =>
+  failure.noReply
+    ? 'Could not reach the app. Check your connection and try again.'
+    : 'Something went wrong in the app, not on your side. Try again in a minute.';
+
 /** fetch, but a lost connection becomes a Failure like any other. */
 export async function send(url: string, init?: RequestInit): Promise<Response> {
   try {

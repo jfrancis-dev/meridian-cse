@@ -24,11 +24,21 @@ export class Session {
     try {
       this.current.set({ status: 'ready', me: await this.api.me() });
     } catch (error) {
-      const failure = error instanceof Failure ? error : new Failure('unavailable');
-      if (failure.code === 'signed_out') this.current.set({ status: 'signed-out' });
-      else if (failure.code === 'not_member') this.current.set({ status: 'not-member' });
-      else this.current.set({ status: 'failed', requestId: failure.requestId });
+      const failure = this.checkAccess(error);
+      if (failure) this.current.set({ status: 'failed', requestId: failure.requestId });
     }
+  }
+
+  /**
+   * If a request failed because she is signed out or not a member, shows that screen and returns null.
+   * Any other failure comes back, for the caller to show.
+   */
+  checkAccess(error: unknown): Failure | null {
+    const failure = error instanceof Failure ? error : new Failure('unavailable');
+    if (failure.code === 'signed_out') this.current.set({ status: 'signed-out' });
+    else if (failure.code === 'not_member') this.current.set({ status: 'not-member' });
+    else return failure;
+    return null;
   }
 
   async signIn(email: string, password: string): Promise<void> {

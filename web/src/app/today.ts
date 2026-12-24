@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
 
 @Component({
-  imports: [DatePipe, SignOutButton],
+  imports: [DatePipe, RouterLink, SignOutButton, StartPractice],
   selector: 'app-today',
   template: `
     @if (me(); as me) {
@@ -17,7 +19,8 @@ import { SignOutButton } from './sign-out-button';
             <span class="soft">{{ me.examDate | date: 'EEEE, MMMM d, y' }}</span>
           </p>
         </section>
-        <p>You are signed in. Practice will appear here soon.</p>
+        <app-start-practice />
+        <a routerLink="/practice">Choose a topic</a>
         <app-sign-out-button />
       </main>
     }
