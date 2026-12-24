@@ -159,6 +159,28 @@ describe('the player', () => {
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
   });
 
+  test.each([['not_found', 404], ['signed_out', 401]] as const)(
+    'a late "%s" does not pull her away from a screen she opened in the meantime',
+    async (error, status) => {
+      const answers: ((response: Response) => void)[] = [];
+      fakeServer((url) =>
+        url === '/api/topics' ? Response.json({ topics: [] }) : new Promise((resolve) => answers.push(resolve)),
+      );
+      const { heading } = await open('/practice/s-1');
+      await vi.waitFor(() => expect(answers).toHaveLength(1));
+      await TestBed.inject(Router).navigateByUrl('/practice');
+      answers[0]!(refused(error, status));
+      if (status === 401) {
+        await vi.waitFor(() => expect(answers).toHaveLength(2)); // once more, with a new token
+        answers[1]!(refused(error, status));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(TestBed.inject(Router).url).toBe('/practice');
+      expect(heading()).toBe('Choose a topic');
+      expect(TestBed.inject(Session).state().status).not.toBe('signed-out');
+    },
+  );
+
   test('a session without questions says so', async () => {
     fakeServer(() => Response.json({ ...quiz, questions: [] }));
     const { element, heading } = await open('/practice/s-1');

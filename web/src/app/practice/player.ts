@@ -1,6 +1,6 @@
 import {
-  afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, linkedSignal, signal, untracked,
-  viewChild,
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, linkedSignal, signal,
+  untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { QuizSession } from '../../../../shared/quiz';
@@ -51,6 +51,7 @@ export class Player {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
 
   protected readonly quiz = signal<QuizSession | null>(null);
@@ -79,15 +80,20 @@ export class Player {
     this.failure.set(null);
     try {
       const quiz = await this.api.session(id);
-      if (id !== this.id()) return; // another practice was opened in the meantime
+      if (this.isGone(id)) return;
       this.quiz.set(quiz);
       this.focusHeading();
     } catch (error) {
-      if (id !== this.id()) return;
+      if (this.isGone(id)) return;
       const failure = this.session.checkAccess(error);
       if (failure?.code === 'not_found') await this.router.navigateByUrl('/', { replaceUrl: true });
       else this.failure.set(failure);
     }
+  }
+
+  /** True if she left, or opened another practice, while this one was loading. */
+  private isGone(id: string): boolean {
+    return this.destroyRef.destroyed || id !== this.id();
   }
 
   protected async next(): Promise<void> {
@@ -98,6 +104,7 @@ export class Player {
 
   /** Also scrolls back up, and lets a screen reader say the new number. */
   private focusHeading(): void {
+    if (this.destroyRef.destroyed) return;
     afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
   }
 }
