@@ -71,7 +71,7 @@ test('a bad session request is refused before the database is used', async () =>
   const bad = [
     undefined, '{', 'null', '[]', '{}',
     ...[
-      { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'review' }, { kind: undefined },
+      { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'diagnostic' }, { kind: 'boss' }, { kind: undefined },
       { count: 0 }, { count: 51 }, { count: 1.5 }, { count: '10' }, { count: undefined },
       { topic: 1 }, { topic: '' }, { topic: 'a\0' }, { skill: null },
     ].map((change) => JSON.stringify({ ...good, ...change })),

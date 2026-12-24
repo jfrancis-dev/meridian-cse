@@ -16,7 +16,10 @@ const her = `test-${run}-her`;
 const other = `test-${run}-other`;
 const idle = `test-${run}-idle`; // a member who has not started anything
 const stranger = `test-${run}-stranger`;
-const members = [her, other, idle];
+// One is always right and one always wrong: a miss changes the review state of a question for all her answers.
+const sure = `test-${run}-sure`;
+const unsure = `test-${run}-unsure`;
+const members = [her, other, idle, sure, unsure];
 
 interface Snapshot {
   topic: string; skill: string; solution: string; trap: string | null;
@@ -59,7 +62,7 @@ beforeEach(() => {
   logs = [];
 });
 afterAll(async () => {
-  for (const table of ['reports', 'attempts', 'sessions', 'members'])
+  for (const table of ['reports', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
     await owner.query(`delete from learner.${table} where user_id = any($1)`, [members]);
   await owner.end();
   await db.close();
@@ -131,25 +134,27 @@ describe('an answer', () => {
     expect(new Set(bank.map((q) => `${!q.snapshot.source} ${!q.snapshot.trap}`)).size).toBe(4);
     const check = async (session: string, questions: BankQuestion[], choose: typeof rightOf) => {
       const replies: Record<string, Feedback> = {};
+      const user = choose === rightOf ? sure : unsure;
       for (const q of questions) {
-        const reply = await json<Feedback>(await post(`/sessions/${session}/answers`, answerTo(q, choose(q))));
+        const reply = await json<Feedback>(await post(`/sessions/${session}/answers`, answerTo(q, choose(q)), user));
         const { solution, trap, source, options } = q.snapshot;
         expect(reply).toEqual({
           correct: choose === rightOf, chosen: choose(q), answer: rightOf(q),
           rationales: { 1: options[0]!.rationale, 2: options[1]!.rationale, 3: options[2]!.rationale, 4: options[3]!.rationale },
-          solution, trap, source, xp: 0, review: null,
+          solution, trap, source, xp: 0,
+          review: choose === rightOf ? null : { dueOn: '2027-01-06', streak: 0, mastered: false },
         });
         expect(feedback.parse(reply)).toEqual(reply);
         replies[q.id] = reply;
       }
-      expect((await json<QuizSession>(await get(`/sessions/${session}`))).feedback).toEqual(replies);
+      expect((await json<QuizSession>(await get(`/sessions/${session}`, user))).feedback).toEqual(replies);
     };
     // Five questions at a time, side by side, because the database is far away.
     const checks: Parameters<typeof check>[] = [];
     for (const from of [0, 5, 10, 15])
       for (const choose of [rightOf, wrongOf]) {
         const five = bank.slice(from, from + 5);
-        checks.push([await saved(five.map(itemOf)), five, choose]);
+        checks.push([await saved(five.map(itemOf), { user: choose === rightOf ? sure : unsure }), five, choose]);
       }
     await Promise.all(checks.map((one) => check(...one)));
   });

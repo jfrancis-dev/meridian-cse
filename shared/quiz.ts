@@ -9,7 +9,7 @@ const position = z.number().int().min(1).max(4);
 /** Starts a session. The browser makes the id, so sending it again never makes a second session. */
 export const newSession = z.object({
   id: z.uuid(),
-  kind: z.literal('practice'), // the other kinds come with their own tasks
+  kind: z.enum(['practice', 'review']), // the other kinds come with their own tasks
   topic: bankId.optional(),
   skill: bankId.optional(),
   count: z.number().int().min(1).max(50),
@@ -38,7 +38,7 @@ export const feedback = z.object({
   source: z.object({ title: z.string(), url: z.string(), locator: z.string() }).nullable(),
   /** 0 until task 5a. */
   xp: z.number().int(),
-  /** Null until task 4a. */
+  /** Where the question stands now in her mistakes, or null if she never missed it. */
   review: z.object({ dueOn: z.iso.date().nullable(), streak: z.number().int(), mastered: z.boolean() }).nullable(),
 });
 export type Feedback = z.infer<typeof feedback>;
@@ -57,9 +57,10 @@ export type QuizSession = z.infer<typeof quizSession>;
 export const sessionResult = z.object({ answered: z.number().int(), correct: z.number().int() });
 export type SessionResult = z.infer<typeof sessionResult>;
 
-/** `open` is the newest practice that is not finished. */
+/** `open` is the newest practice that is not finished. `due` counts the reviews she can do now. */
 export const today = z.object({
   open: z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int() }).nullable(),
+  due: z.number().int(),
 });
 export type Today = z.infer<typeof today>;
 

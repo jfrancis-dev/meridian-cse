@@ -13,7 +13,8 @@
     "test:db": "vitest run --project db",
     "test:web": "ng test --watch=false",
     "e2e": "playwright test",
-    "db:setup": "node --env-file=.env.development.local db/setup.mjs"
+    "db:setup": "node --env-file=.env.development.local db/setup.mjs",
+    "reviews:rebuild": "tsx --env-file=.env.development.local api/_lib/rebuild-cli.ts"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",

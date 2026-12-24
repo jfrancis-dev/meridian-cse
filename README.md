@@ -10,7 +10,7 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 1. `npm install`
 2. Copy `.env.example` to `.env.development.local` and fill it in from the Neon **development** branch. For the `cse_app` password, make up a long random one.
-3. `npm run db:setup` runs the three SQL files on that branch and gives `cse_app` that password. It does nothing if they have already run.
+3. `npm run db:setup` runs the four SQL files on that branch and gives `cse_app` that password. It does nothing if the first one has already run, so run a newer file in Neon by hand, as the owner.
 4. In two terminals: `npm run dev:api` and `npm run dev:web`. Open http://localhost:4200.
 
 `.env.local` belongs to the Neon CLI and points at production. The app never reads it, and the API refuses to start with the database owner's login.
@@ -19,13 +19,17 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 | Command | Checks |
 |---|---|
-| `npm test` | Dates, the clock, tokens, sign-in routes, errors, logs, picking and grading questions |
+| `npm test` | Dates, the review schedule, the clock, tokens, sign-in routes, errors, logs, picking and grading questions |
 | `npm run test:web` | Token refresh, retries, unsent answers, which screen shows, and the practice screens |
-| `npm run test:db` | Row isolation, `cse_app` rights, and the practice, answer and report routes, on the development branch |
+| `npm run test:db` | Row isolation, `cse_app` rights, and the practice, answer, review and report routes, on the development branch |
 | `npm run e2e` | The app in Chrome at 375px. Start it first, or set `E2E_URL`. |
 | `npm run typecheck` | API and shared types |
 
 `npm run e2e` signs in as `member@`, `second@` and `stranger@example.com` with `E2E_PASSWORD`. The first two are in `learner.members`; the third is not.
+
+## Check the review schedule
+
+`npm run reviews:rebuild -- <user id>` works out every review date again from the saved answers, on the development branch, and lists what differs. Nothing changes until you add `--write`, which corrects the state, streak, due date and mastered version, and nothing else. The exit code is 1 while differences remain.
 
 ## Put it on Vercel
 

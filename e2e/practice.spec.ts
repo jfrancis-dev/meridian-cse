@@ -48,6 +48,15 @@ test.beforeEach(async ({ page, context }) => {
 
 test.afterAll(async () => {
   await owner.query('delete from learner.reports where id = any($1)', [[...reported]]);
+  // Her mistakes, but only those that come from these practices alone.
+  for (const table of ['mistake_changes', 'mistakes'])
+    await owner.query(
+      `delete from learner.${table} m where exists (select 1 from learner.attempts a
+           where a.user_id = m.user_id and a.question_id = m.question_id and a.session_id = any($1))
+         and not exists (select 1 from learner.attempts a
+           where a.user_id = m.user_id and a.question_id = m.question_id and a.session_id <> all($1))`,
+      [[...started]],
+    );
   await owner.query('delete from learner.attempts where session_id = any($1)', [[...started]]);
   await owner.query('delete from learner.sessions where id = any($1)', [[...started]]);
   await owner.end();

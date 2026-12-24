@@ -1,9 +1,11 @@
 import type pg from 'pg';
+import { manilaToday } from '../../shared/dates.js';
 import { publicQuestion } from '../../shared/question.js';
 import type { NewSession, QuizSession } from '../../shared/quiz.js';
 import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
 import { pickQuestions, type Candidate } from './pick.js';
+import { dueReviews, syncWithBank } from './reviews.js';
 import { practisable } from './topics.js';
 
 /** Called for a question that is left out because the app cannot show its format. */
@@ -20,6 +22,19 @@ export async function startSession(
   const stored = await findSession(tx, userId, wanted.id, onSkip);
   if (stored) return stored;
 
+  const candidates = await (wanted.kind === 'review' ? reviewCandidates : practiceCandidates)(tx, userId, wanted, now);
+  if (candidates.length === 0) throw new AppError('not_found');
+  const items = pickQuestions(candidates, wanted.count, Math.random);
+  // The same request may be running twice. The second insert waits for the first, then does nothing.
+  await tx.query(
+    `insert into learner.sessions (id, user_id, kind, items, started_at)
+     values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
+    [wanted.id, userId, wanted.kind, JSON.stringify(items), now],
+  );
+  return loadSession(tx, userId, wanted.id, onSkip);
+}
+
+async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<Candidate[]> {
   const { rows } = await tx.query<Candidate>(
     `select c.id, c.version, c."stimulusId", a."lastAnsweredAt"
      from (select q.id, q.version, q.stimulus_id as "stimulusId" from ${practisable}
@@ -28,15 +43,18 @@ export async function startSession(
        where user_id = $1 group by question_id) a on a.question_id = c.id`,
     [userId, wanted.topic ?? null, wanted.skill ?? null],
   );
-  if (rows.length === 0) throw new AppError('not_found');
-  const items = pickQuestions(rows, wanted.count, Math.random);
-  // The same request may be running twice. The second insert waits for the first, then does nothing.
-  await tx.query(
-    `insert into learner.sessions (id, user_id, kind, items, started_at)
-     values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
-    [wanted.id, userId, wanted.kind, JSON.stringify(items), now],
+  return rows;
+}
+
+/** Her due reviews, at their live version. The due date takes the place of the last answer, so the longest due comes first. */
+async function reviewCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession, now: Date): Promise<Candidate[]> {
+  await syncWithBank(tx, userId, now);
+  const { rows } = await tx.query<Candidate>(
+    `select q.id, q.version, q.stimulus_id as "stimulusId", m.due_on::timestamptz as "lastAnsweredAt"
+     from ${dueReviews} and ($3::text is null or q.topic_id = $3) and ($4::text is null or q.skill_id = $4)`,
+    [userId, manilaToday(now), wanted.topic ?? null, wanted.skill ?? null],
   );
-  return loadSession(tx, userId, wanted.id, onSkip);
+  return rows;
 }
 
 /** An unknown session and another person's session look the same. */

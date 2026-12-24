@@ -1,15 +1,19 @@
 import type pg from 'pg';
+import { manilaToday } from '../../shared/dates.js';
 import type { Today } from '../../shared/quiz.js';
+import { dueReviews, syncWithBank } from './reviews.js';
 
-/** Task 9b adds due reviews and the next lesson. */
-export async function loadToday(tx: pg.PoolClient, userId: string): Promise<Today> {
-  const { rows } = await tx.query<NonNullable<Today['open']>>(
-    `select x.id, jsonb_array_length(x.items) as total,
-       (select count(*)::int from learner.attempts a where a.session_id = x.id and a.user_id = $1) as answered
-     from learner.sessions x
-     where x.user_id = $1 and x.kind = 'practice' and x.finished_at is null
-     order by x.started_at desc, x.id limit 1`,
-    [userId],
+/** Task 9b adds the next lesson. */
+export async function loadToday(tx: pg.PoolClient, userId: string, now: Date): Promise<Today> {
+  await syncWithBank(tx, userId, now);
+  const { rows } = await tx.query<Today>(
+    `select (select count(*)::int from ${dueReviews}) as due,
+       (select jsonb_build_object('id', x.id, 'total', jsonb_array_length(x.items), 'answered',
+            (select count(*) from learner.attempts a where a.session_id = x.id and a.user_id = $1))
+          from learner.sessions x
+         where x.user_id = $1 and x.kind = 'practice' and x.finished_at is null
+         order by x.started_at desc, x.id limit 1) as open`,
+    [userId, manilaToday(now)],
   );
-  return { open: rows[0] ?? null };
+  return rows[0]!;
 }

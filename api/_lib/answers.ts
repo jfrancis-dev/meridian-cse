@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
 import type { Feedback, NewAnswer, SessionResult } from '../../shared/quiz.js';
 import { AppError } from './errors.js';
+import { recordAnswer } from './reviews.js';
 
 /** Saves an answer once and returns its feedback (SPEC section 3, "Answering"). */
 export async function saveAnswer(
@@ -49,6 +50,7 @@ export async function saveAnswer(
     [id, userId, sessionId, questionId, question.version, question.topic, question.skill, chosen, correct, ms, now],
   );
   if (rowCount === 0) throw new AppError('invalid'); // the id is another member's
+  await recordAnswer(tx, userId, { questionId, version: question.version, chosen, correct }, now);
 
   const [saved] = await findFeedback(tx, userId, 'a.id = $2', [id]);
   if (!saved?.feedback) throw new AppError('question_withdrawn'); // hidden a moment ago, so nothing is saved
@@ -105,6 +107,7 @@ interface Row {
   solution: string;
   trap: string | null;
   source: { title: string; url: string; locator: string } | null;
+  review: Feedback['review'];
 }
 
 /**
@@ -119,13 +122,16 @@ async function findFeedback(
 ): Promise<{ questionId: string; feedback: Feedback | null }[]> {
   const { rows } = await tx.query<Row>(
     `select a.question_id as "questionId", a.chosen, a.correct, v.snapshot->'options' as options,
-       v.snapshot->>'solution' as solution, v.snapshot->>'trap' as trap, nullif(v.snapshot->'source', 'null') as source
+       v.snapshot->>'solution' as solution, v.snapshot->>'trap' as trap, nullif(v.snapshot->'source', 'null') as source,
+       case when m.user_id is not null then jsonb_build_object(
+         'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review
      from learner.attempts a
      left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
+     left join learner.mistakes m on m.user_id = a.user_id and m.question_id = a.question_id
      where a.user_id = $1 and (${which})`,
     [userId, ...values],
   );
-  return rows.map(({ questionId, chosen, correct, options, solution, trap, source }) => ({
+  return rows.map(({ questionId, chosen, correct, options, solution, trap, source, review }) => ({
     questionId,
     feedback: options && {
       correct,
@@ -136,7 +142,7 @@ async function findFeedback(
       trap,
       source: source && { title: source.title, url: source.url, locator: source.locator },
       xp: 0, // task 5a
-      review: null, // task 4a
+      review,
     },
   }));
 }
