@@ -91,6 +91,7 @@ export class Player {
   }
 
   protected async next(): Promise<void> {
+    if (this.chosen() === null) return; // a second tap, after the next question has come
     await this.router.navigate([], { queryParams: { q: this.index() + 2 }, replaceUrl: true });
     this.focusHeading();
   }

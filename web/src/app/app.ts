@@ -1,5 +1,7 @@
 import { Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, map, startWith, switchMap, timer } from 'rxjs';
 import { Session } from './session';
 import { SignIn } from './sign-in';
 import { SignOutButton } from './sign-out-button';
@@ -8,6 +10,7 @@ import { SignOutButton } from './sign-out-button';
 @Component({
   imports: [RouterOutlet, SignIn, SignOutButton],
   selector: 'app-root',
+  host: { '[style.pointer-events]': "arriving() ? 'none' : null" },
   template: `
     @let state = session.state();
     @switch (state.status) {
@@ -47,6 +50,18 @@ import { SignOutButton } from './sign-out-button';
 })
 export class App {
   protected readonly session = inject(Session);
+
+  /**
+   * True for a moment after each new screen or question. Taps do nothing then, because the second
+   * tap of a double tap would land on whatever has just appeared. The keyboard always works.
+   */
+  protected readonly arriving = toSignal(
+    inject(Router).events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      switchMap(() => timer(400).pipe(map(() => false), startWith(true))),
+    ),
+    { initialValue: false },
+  );
 
   constructor() {
     void this.session.load();

@@ -176,6 +176,67 @@ test('an unknown practice leads to Today, and a server that fails offers another
   await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());
 });
 
+test.describe('double taps', () => {
+  const gaps = [60, 120, 200, 300];
+  // The second stem is longer, so an option of question 2 comes where "Next question" was.
+  const stems = ['Which one is right?', 'Which one is right? '.repeat(8).trim()];
+  const questions = stems.map((stem) => ({
+    id: crypto.randomUUID(), version: 1, topic: 'logic', skill: 'x', stem, stimulus: null,
+    options: [3, 1, 4, 2].map((position) => ({ position, body: `Option ${position}`, visual: null })),
+  }));
+
+  async function openStub(page: Page, q: number) {
+    const id = crypto.randomUUID();
+    await page.route('**/api/sessions/*', (route) =>
+      route.fulfill({ json: { id, kind: 'practice', finishedAt: null, questions } }),
+    );
+    await page.goto(`/practice/${id}?q=${q}`);
+    await expect(heading(page)).toHaveText(`Question ${q} of 2`);
+    await options(page).first().tap();
+  }
+  /** Taps twice at the same place, then waits until taps count again. Returns that place. */
+  async function doubleTap(page: Page, name: string, gap: number) {
+    const target = page.getByRole('main').getByText(name, { exact: true });
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    const place = [box.x + box.width / 2, box.y + box.height / 2] as const;
+    await page.waitForTimeout(500); // apart from the tap before
+    const first = page.touchscreen.tap(...place);
+    await page.waitForTimeout(gap);
+    await Promise.all([first, page.touchscreen.tap(...place)]);
+    await page.waitForTimeout(500);
+    return place;
+  }
+  const controlAt = (page: Page, place: readonly [number, number]) =>
+    page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest('button, a')?.textContent?.trim(), place);
+
+  test('on "Next question" choose nothing in the new question', async ({ page }) => {
+    for (const gap of gaps) {
+      await openStub(page, 1);
+      const place = await doubleTap(page, 'Next question', gap);
+      await expect(heading(page)).toHaveText('Question 2 of 2');
+      expect(await controlAt(page, place)).toMatch(/^Option/); // or this test proves nothing
+      await expect(page.locator('[aria-pressed=true]'), `${gap} ms`).toHaveCount(0);
+      await page.touchscreen.tap(...place);
+      await expect(page.locator('[aria-pressed=true]')).toHaveCount(1);
+    }
+  });
+
+  test('on "Back to Today" do nothing on Today', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 290 }); // brings the link to where Today has a control
+    const sent: string[] = [];
+    page.on('request', (r) => r.method() === 'POST' && sent.push(r.url()));
+    for (const gap of gaps) {
+      await openStub(page, 2);
+      const place = await doubleTap(page, 'Back to Today', gap);
+      await expect(heading(page)).toHaveText('Today');
+      expect(await controlAt(page, place)).toMatch(/^(Mixed practice|Choose a topic|Sign out)$/);
+      expect(page.url(), `${gap} ms`).toMatch(/:\d+\/$/);
+      expect(sent, `${gap} ms`).toEqual([]);
+    }
+  });
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`Today, topics and player fit 375px in ${colorScheme}, with reduced motion`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
