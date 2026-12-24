@@ -1,0 +1,11 @@
+claude/
+.neon
+.env*
+!.env.example
+node_modules/
+dist/
+.angular/
+.vercel/
+test-results/
+playwright-report/
+learner-*.sql

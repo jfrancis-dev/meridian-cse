@@ -1,0 +1,127 @@
+import { expect, test, vi } from 'vitest';
+import { createApp, type Services } from './app.js';
+import { readConfig } from './config.js';
+import type { Db } from './db.js';
+import { AppError } from './errors.js';
+import { firstPartyCookie, signInRoutes } from './sign-in.js';
+
+const upstreamCookie =
+  '__Secure-neon-auth.session_token=secret; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=None; Partitioned';
+
+function setup(overrides: Partial<Services> = {}, upstream = vi.fn<typeof fetch>()) {
+  const lines: string[] = [];
+  const db: Db = {
+    ping: async () => {},
+    withUser: async () => {
+      throw Object.assign(new Error('relation "learner.secret" does not exist'), { code: '42P01' });
+    },
+    close: async () => {},
+  };
+  const app = createApp({
+    db,
+    verifyToken: async (header) => {
+      if (header !== 'Bearer good') throw new AppError('signed_out');
+      return 'user-1';
+    },
+    signIn: signInRoutes('https://auth.test/neondb/auth', upstream),
+    log: (line) => lines.push(line),
+    ...overrides,
+  });
+  return { app, lines, upstream };
+}
+
+const signIn = (origin?: string) => ({
+  method: 'POST',
+  headers: { host: 'app.test', 'content-type': 'application/json', ...(origin && { origin }) },
+  body: JSON.stringify({ email: 'her@example.com', password: 'pass-word-1' }),
+});
+
+test('health needs no token; everything else does', async () => {
+  const { app, lines } = setup();
+  expect((await app.request('/api/health')).status).toBe(200);
+  expect(JSON.parse(lines[0]!)).toMatchObject({ route: 'GET /api/health', status: 200 });
+  for (const path of ['/api/me', '/api/unknown']) {
+    const response = await app.request(path);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ error: 'signed_out', requestId: expect.any(String) });
+  }
+});
+
+test('a database error reaches neither the reader nor the log in words', async () => {
+  const { app, lines } = setup();
+  const response = await app.request('/api/me', { headers: { authorization: 'Bearer good' } });
+  const body = await response.text();
+  expect(response.status).toBe(503);
+  expect(JSON.parse(body).error).toBe('unavailable');
+  expect(body + lines.join()).not.toContain('secret');
+  expect(JSON.parse(lines[0]!)).toMatchObject({
+    route: 'GET /api/me',
+    status: 503,
+    error: 'unavailable',
+    cause: 'Error 42P01',
+  });
+});
+
+test('sign-in sets a first-party cookie and hides the session token', async () => {
+  const { app, lines, upstream } = setup();
+  upstream.mockResolvedValue(
+    Response.json({ token: 'secret' }, { headers: { 'set-cookie': upstreamCookie } }),
+  );
+  const response = await app.request('/api/auth/sign-in/email', signIn('https://app.test'));
+  expect(response.status).toBe(204);
+  expect(await response.text()).toBe('');
+  expect(response.headers.getSetCookie()).toEqual([
+    '__Secure-neon-auth.session_token=secret; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=Lax',
+  ]);
+  expect(JSON.parse(lines[0]!).route).toBe('POST /api/auth/sign-in/email');
+  expect(lines.join()).not.toMatch(/her@example|pass-word|secret/);
+});
+
+test('sign-in from another website is refused before Neon Auth is asked', async () => {
+  const { app, upstream } = setup();
+  for (const origin of ['https://evil.test', undefined]) {
+    expect((await app.request('/api/auth/sign-in/email', signIn(origin))).status).toBe(400);
+  }
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+test('a wrong password and too many tries are told apart', async () => {
+  const { app, upstream } = setup();
+  for (const [status, code] of [[401, 'wrong_login'], [429, 'too_many_tries'], [500, 'unavailable']] as const) {
+    upstream.mockResolvedValueOnce(new Response('{}', { status }));
+    const response = await app.request('/api/auth/sign-in/email', signIn('https://app.test'));
+    expect(((await response.json()) as { error: string }).error).toBe(code);
+  }
+});
+
+test('sign-up and other auth routes do not exist here', async () => {
+  const { app, upstream } = setup();
+  for (const path of ['sign-up/email', 'admin/list-users', 'token']) {
+    const response = await app.request(`/api/auth/${path}`, signIn('https://app.test'));
+    expect(response.status).toBeGreaterThanOrEqual(400);
+  }
+  expect(upstream).not.toHaveBeenCalled();
+});
+
+test('only sign-in cookies are passed on or accepted', async () => {
+  const { app, upstream } = setup();
+  upstream.mockResolvedValue(Response.json(null));
+  const response = await app.request('/api/auth/get-session', {
+    headers: { cookie: 'other=1; __Secure-neon-auth.session_token=abc' },
+  });
+  expect(await response.json()).toEqual({ token: null });
+  const sent = new Headers(upstream.mock.calls[0]![1]!.headers);
+  expect(sent.get('cookie')).toBe('__Secure-neon-auth.session_token=abc');
+  expect(firstPartyCookie('tracker=1; Path=/')).toBeNull();
+});
+
+test('the API will not start as the database owner', () => {
+  const env = {
+    DATABASE_URL: 'postgresql://neondb_owner:hunter2@db.test/neondb',
+    NEON_AUTH_BASE_URL: 'https://auth.test/neondb/auth',
+    NEON_AUTH_JWKS_URL: 'https://auth.test/jwks',
+  };
+  expect(() => readConfig(env)).toThrow(/cse_app/);
+  expect(() => readConfig(env)).not.toThrow(/hunter2/);
+  expect(() => readConfig({ ...env, DATABASE_URL: env.DATABASE_URL.replace('neondb_owner', 'cse_app') })).not.toThrow();
+});

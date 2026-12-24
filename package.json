@@ -1,0 +1,45 @@
+{
+  "name": "cse-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": "24.x" },
+  "scripts": {
+    "dev:api": "tsx watch --env-file=.env.development.local api/_lib/dev-server.ts",
+    "dev:web": "ng serve --port 4200 --proxy-config web/proxy.json",
+    "build": "ng build",
+    "typecheck": "tsc -p api/tsconfig.json",
+    "test": "vitest run --project unit",
+    "test:db": "vitest run --project db",
+    "test:web": "ng test --watch=false",
+    "e2e": "playwright test",
+    "db:setup": "node --env-file=.env.development.local db/setup.mjs"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@vercel/functions": "^4.0.8",
+    "hono": "^5.0.5",
+    "jose": "^6.3.1",
+    "pg": "^8.23.1",
+    "rxjs": "~7.8.0",
+    "tslib": "^2.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.0",
+    "@hono/node-server": "^2.2.0",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.0.0",
+    "jsdom": "^31.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "~6.0.2",
+    "vitest": "^5.0.0"
+  }
+}
