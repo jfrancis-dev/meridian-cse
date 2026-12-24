@@ -50,7 +50,7 @@ test('the browser holds one first-party cookie and no readable secret', async ({
   const cookies = await context.cookies();
   expect(cookies).toHaveLength(1);
   expect(cookies[0]).toMatchObject({
-    name: cookieName, domain: 'localhost', httpOnly: true, secure: true, sameSite: 'Lax',
+    name: cookieName, domain: new URL(page.url()).hostname, httpOnly: true, secure: true, sameSite: 'Lax',
   });
   const secret = decodeURIComponent(cookies[0]!.value).split('.')[0]!;
   expect(bodies.join()).not.toContain(secret);
