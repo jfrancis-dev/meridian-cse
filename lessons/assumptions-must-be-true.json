@@ -1,0 +1,15 @@
+{"slug":"assumptions-must-be-true","topic":"assumptions","skill":"conclusion-must","title":"Must it be true?","sort":1,"status":"draft","steps":[
+{"component":"ConclusionSorter","settings":{"prompt":"Every seat on the bus is taken, and three passengers are standing. Sort each statement.","buckets":["Must be true","Could be true","Contradicted"],"items":[
+{"text":"There are more passengers than seats.","bucket":0,"feedback":"Full seats plus people standing means more passengers than seats."},
+{"text":"It is rush hour.","bucket":1,"feedback":"Likely, but a bus can be full at any time."},
+{"text":"There is an empty seat at the back.","bucket":2,"feedback":"Every seat is taken, so this cannot be true."}]}},
+{"component":"Rule","settings":{"text":"A conclusion must be true only when it cannot be false while the statement is true. Likely is not enough."}},
+{"component":"ConclusionSorter","settings":{"prompt":"Last year 60% passed. This year 40% passed. Sort each statement.","buckets":["Must be true","Could be true","Contradicted"],"items":[
+{"text":"The passing rate fell.","bucket":0,"feedback":"40% is lower than 60%, so this is forced."},
+{"text":"The exam was harder.","bucket":1,"feedback":"This could explain the drop, but no reason is given."},
+{"text":"Fewer people passed.","bucket":1,"feedback":"If many more people took the exam, 40% could be a bigger number than last year's 60%."},
+{"text":"More than half passed this year.","bucket":2,"feedback":"40% is less than half."}]}},
+{"component":"Rule","settings":{"text":"Try to break it: imagine one case where the statement is true and the option is false. If you find one, reject the option."}},
+{"component":"QuestionRef","settings":{"slug":"assumptions-0004","hints":["What facts are actually given?","Which option needs only those facts?"]}},
+{"component":"QuestionRef","settings":{"slug":"assumptions-0001","hints":["Which options explain why, and which only restate?"]}},
+{"component":"Recap","settings":{"text":"Pick what the statement forces, not what usually happens."}}]}
