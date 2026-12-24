@@ -229,7 +229,7 @@ test('a report is saved once, by tap', async ({ page }) => {
   await page.getByRole('button', { name: 'Report a problem' }).tap();
   await page.getByLabel('The question is unclear').tap();
   await page.getByLabel('Note (optional)').fill('Two options look right.');
-  await page.getByRole('button', { name: 'Send' }).tap();
+  await page.getByRole('button', { name: 'Send', exact: true }).tap();
   await expect(page.getByText('Your report was sent.')).toBeFocused();
   const { rows } = await owner.query(
     'select question_id, version, reason, note from learner.reports where id = any($1) and question_id = $2',
@@ -295,7 +295,7 @@ test('works by keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await tabTo(page, page.getByLabel('The answer seems wrong'));
   await page.keyboard.press('Space');
-  await tabTo(page, page.getByRole('button', { name: 'Send' }));
+  await tabTo(page, page.getByRole('button', { name: 'Send', exact: true }));
   await page.keyboard.press('Enter');
   await expect(page.getByText('Your report was sent.')).toBeFocused();
 });
@@ -384,7 +384,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(status(page)).toHaveText('Correct');
     await page.getByRole('button', { name: 'Report a problem' }).tap();
     await look(page);
-    await page.getByRole('button', { name: 'Send' }).tap();
+    await page.getByRole('button', { name: 'Send', exact: true }).tap();
     await expect(page.getByRole('alert')).toContainText('Choose one');
     await check('right-and-report');
 
