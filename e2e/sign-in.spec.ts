@@ -135,11 +135,18 @@ test('sign-in tells a server failure, with its request id, from a lost connectio
     await page.screenshot({ path: `test-results/sign-in-failed-${colorScheme}.png` });
   }
 
+  // A code that sign-in does not expect is the app's fault too, so it shows its id.
+  await page.unroute(address);
+  await page.route(address, (route) => route.fulfill({ status: 404, json: { error: 'not_found', requestId: 'other-id' } }));
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByText('other-id')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong in the app');
+
   // An answer that is not from the API, such as the host's own error page, has no id.
   await page.unroute(address);
   await page.route(address, (route) => route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' }));
   await page.getByRole('button', { name: 'Sign in' }).tap();
-  await expect(page.getByText(requestId)).toBeHidden();
+  await expect(page.getByText('send this code')).toBeHidden();
   await expect(page.getByRole('alert')).toContainText('Something went wrong in the app');
 
   await page.unroute(address);

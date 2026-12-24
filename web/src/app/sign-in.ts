@@ -1,4 +1,5 @@
 import { Component, inject, signal } from '@angular/core';
+import type { ErrorCode } from '../../../shared/api';
 import { Failure } from './failure';
 import { Session } from './session';
 
@@ -86,25 +87,20 @@ export class SignIn {
       await this.session.signIn(email.trim(), password);
     } catch (error) {
       const failure = error instanceof Failure ? error : new Failure('unavailable');
-      this.problem.set(messageFor(failure));
-      if (failure.code === 'unavailable') this.requestId.set(failure.requestId);
+      const known = messages[failure.code];
+      this.problem.set(known ?? (failure.noReply ? noReply : appProblem));
+      if (!known) this.requestId.set(failure.requestId);
     } finally {
       this.busy.set(false);
     }
   }
 }
 
-function messageFor(failure: Failure): string {
-  switch (failure.code) {
-    case 'wrong_login':
-      return 'That email and password do not match. Try again.';
-    case 'invalid':
-      return 'Check that the email address is complete.';
-    case 'too_many_tries':
-      return 'Too many tries. Wait a minute, then try again.';
-    default:
-      return failure.noReply
-        ? 'Could not reach the app. Check your connection and try again.'
-        : 'Something went wrong in the app, not on your side. Try again in a minute.';
-  }
-}
+/** What she can put right herself. Any other code is a fault in the app, shown with its request id. */
+const messages: Partial<Record<ErrorCode, string>> = {
+  wrong_login: 'That email and password do not match. Try again.',
+  invalid: 'Check that the email address is complete.',
+  too_many_tries: 'Too many tries. Wait a minute, then try again.',
+};
+const noReply = 'Could not reach the app. Check your connection and try again.';
+const appProblem = 'Something went wrong in the app, not on your side. Try again in a minute.';
