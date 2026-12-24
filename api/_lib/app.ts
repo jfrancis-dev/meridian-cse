@@ -1,10 +1,14 @@
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { matchedRoutes } from 'hono/route';
+import { z } from 'zod';
 import type { Me } from '../../shared/api.js';
 import { daysBetween, manilaToday } from '../../shared/dates.js';
+import { newSession } from '../../shared/quiz.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
+import { loadSession, startSession, type OnSkip } from './sessions.js';
 import type { VerifyToken } from './token.js';
+import { listTopics } from './topics.js';
 
 export interface Services {
   db: Db;
@@ -72,6 +76,30 @@ export function createApp({ db, verifyToken, signIn, log = console.log }: Servic
       };
     });
     return c.json(body);
+  });
+
+  const skipLog =
+    (c: Context<Env>): OnSkip =>
+    (question) =>
+      log(JSON.stringify({ requestId: c.get('requestId'), skipped: 'format', ...question }));
+
+  app.get('/topics', async (c) => {
+    const userId = c.get('userId');
+    return c.json(await db.withUser(userId, (tx) => listTopics(tx, userId)));
+  });
+
+  app.post('/sessions', async (c) => {
+    const userId = c.get('userId');
+    const body = newSession.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) throw new AppError('invalid');
+    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, body.data, skipLog(c))));
+  });
+
+  app.get('/sessions/:id', async (c) => {
+    const userId = c.get('userId');
+    const id = z.uuid().safeParse(c.req.param('id'));
+    if (!id.success) throw new AppError('not_found');
+    return c.json(await db.withUser(userId, (tx) => loadSession(tx, userId, id.data, skipLog(c))));
   });
 
   return app;

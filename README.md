@@ -19,9 +19,9 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 | Command | Checks |
 |---|---|
-| `npm test` | Dates, tokens, sign-in routes, errors and logs |
-| `npm run test:web` | Token refresh, retries and which screen shows |
-| `npm run test:db` | Row isolation and `cse_app` rights, on the development branch |
+| `npm test` | Dates, tokens, sign-in routes, errors, logs and picking questions |
+| `npm run test:web` | Token refresh, retries, which screen shows, and the practice screens |
+| `npm run test:db` | Row isolation, `cse_app` rights and the practice routes, on the development branch |
 | `npm run e2e` | The app in Chrome at 375px. Start it first, or set `E2E_URL`. |
 | `npm run typecheck` | API and shared types |
 

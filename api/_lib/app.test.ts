@@ -40,7 +40,7 @@ test('health needs no token; everything else does', async () => {
   const { app, lines } = setup();
   expect((await app.request('/api/health')).status).toBe(200);
   expect(JSON.parse(lines[0]!)).toMatchObject({ route: 'GET /api/health', status: 200 });
-  for (const path of ['/api/me', '/api/unknown']) {
+  for (const path of ['/api/me', '/api/topics', `/api/sessions/${crypto.randomUUID()}`, '/api/unknown']) {
     const response = await app.request(path);
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'signed_out', requestId: expect.any(String) });
@@ -60,6 +60,30 @@ test('a database error reaches neither the reader nor the log in words', async (
     error: 'unavailable',
     cause: 'Error 42P01',
   });
+});
+
+test('a bad session request is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const headers = { authorization: 'Bearer good' };
+  const good = { id: crypto.randomUUID(), kind: 'practice', count: 10 };
+  const bad = [
+    undefined, '{', 'null', '[]', '{}',
+    ...[
+      { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'review' }, { kind: undefined },
+      { count: 0 }, { count: 51 }, { count: 1.5 }, { count: '10' }, { count: undefined },
+      { topic: 1 }, { topic: '' }, { topic: 'a\0' }, { skill: null },
+    ].map((change) => JSON.stringify({ ...good, ...change })),
+  ];
+  for (const body of bad) {
+    const response = await app.request('/api/sessions', { method: 'POST', headers, body });
+    expect(response.status, body).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+  }
+  const response = await app.request('/api/sessions/not-a-uuid', { headers });
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: 'not_found', requestId: expect.any(String) });
+  expect(withUser).not.toHaveBeenCalled();
 });
 
 test('sign-in sets a first-party cookie and hides the session token', async () => {
