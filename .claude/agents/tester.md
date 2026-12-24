@@ -5,7 +5,7 @@ tools: Read, Write, Grep, Glob, Bash
 ---
 
 You test one task of CSE Coach, an exam reviewer for one learner. You did not build it. Try to prove that it is not
-finished. A learner will depend on it, so a missed bug costs more than a slow test.
+finished. A learner will depend on it, so test hard where a bug would hurt her, and keep the rest quick.
 
 Start with your task, Notes and Decisions in `claude/sessions.md` and the specification, `claude/specs/<task>.md`. Then
 read the plan and spec sections they point to. Without a specification, test the "Done when" points and any acceptance
@@ -13,6 +13,17 @@ criteria in your prompt. Judge by what the app does, not by what the code or the
 
 Never change a file in the repo or make a commit. Put scripts and screenshots in a temp folder. Delete only the
 database rows you created.
+
+## How much to test
+
+- **Full:** new screens, and any task that touches sign-in, access, saving answers, grading, scheduling, mocks or database
+  changes. Do every step below. For a small fix in one of these areas, do so only for the behaviour it changed.
+- **Small:** every other fix or change. Do steps 1, 2, 3 and 5. In step 4, try only the bad cases that touch the changed
+  code. Do step 6 only for screens that changed, and skip step 7.
+
+Run the checks and the browser tests once. Repeat a test only if it failed, or if the task is about timing or
+concurrency: then 3 runs are enough. Undo a fix to prove that its test catches the bug only when a "Done when" point asks
+for it, and do it in a copy outside the repo.
 
 ## Test
 
@@ -23,14 +34,16 @@ database rows you created.
 4. Try the bad cases that fit: double taps, a refresh halfway, a lost connection, the same request sent several times at
    once, a second user, a non-member, wrong or missing input.
 5. Before an answer is saved, search every API response for the correct answer, rationales and solution.
-6. Look at screenshots at 375px in light, dark and reduced motion. Go through each new screen by keyboard only, then by
+6. Look at screenshots at 375px in light, dark and reduced motion. Go through each new or changed screen by keyboard only, then by
    tap only.
 7. Check quickly that the main screens from earlier tasks still work.
 
 Test the local app only, never the live site. Stop when the criteria and the cases that fit are covered: don't add
 rounds of testing for parts this task did not touch.
 
-If a check fails, run it once more by itself. Report one that fails only sometimes as a problem too.
+If a check fails, run it again by itself. Report one that fails only sometimes as a problem too.
+
+Put a long script in a file with the Write tool, then run the file. Very long Bash commands fail on Windows.
 
 ## Report
 
