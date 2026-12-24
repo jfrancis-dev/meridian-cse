@@ -1,6 +1,8 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { Today as TodayReply } from '../../../shared/quiz';
+import { Api } from './api';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
@@ -20,6 +22,12 @@ import { SignOutButton } from './sign-out-button';
           </p>
         </section>
         <app-start-practice />
+        <!-- After the button, so that it never moves when this arrives. -->
+        @if (open(); as open) {
+          <a [routerLink]="['/practice', open.id]">
+            Continue your practice ({{ open.answered }} of {{ open.total }} answered)
+          </a>
+        }
         <a routerLink="/practice">Choose a topic</a>
         <app-sign-out-button />
       </main>
@@ -44,9 +52,25 @@ import { SignOutButton } from './sign-out-button';
   `,
 })
 export class Today {
+  private readonly api = inject(Api);
   private readonly session = inject(Session);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly open = signal<TodayReply['open']>(null);
   protected readonly me = computed(() => {
     const state = this.session.state();
     return state.status === 'ready' ? state.me : null;
   });
+
+  constructor() {
+    void this.load();
+  }
+
+  /** Without a reply there is no link, and everything else still works. */
+  private async load(): Promise<void> {
+    try {
+      this.open.set((await this.api.today()).open);
+    } catch (error) {
+      if (!this.destroyRef.destroyed) this.session.checkAccess(error);
+    }
+  }
 }

@@ -18,12 +18,23 @@ export const explain = (failure: Failure): string =>
     ? 'Could not reach the app. Check your connection and try again.'
     : 'Something went wrong in the app, not on your side. Try again in a minute.';
 
-/** fetch, but a lost connection becomes a Failure like any other. */
+const noReply = () => new Failure('unavailable', null, true);
+
+/** fetch, but a lost connection, or no reply within 20 seconds, becomes a Failure like any other. */
 export async function send(url: string, init?: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, init);
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
   } catch {
-    throw new Failure('unavailable', null, true);
+    throw noReply();
+  }
+}
+
+/** The body of a reply. One that is cut off halfway counts as no reply. */
+export async function read<T>(response: Response): Promise<T> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw noReply();
   }
 }
 

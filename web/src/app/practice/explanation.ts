@@ -1,0 +1,88 @@
+import { Component, computed, input } from '@angular/core';
+import type { PublicQuestion } from '../../../../shared/question';
+import type { Feedback } from '../../../../shared/quiz';
+import { RichText } from '../question/rich-text';
+
+/** Why the answer is right, and why each other option is wrong. */
+@Component({
+  imports: [RichText],
+  selector: 'app-explanation',
+  template: `
+    @let result = feedback();
+    @if (!result.correct) {
+      <section>
+        <h2>Why your answer is wrong</h2>
+        <p><app-rich-text [text]="result.rationales[result.chosen] ?? ''" /></p>
+      </section>
+    }
+    <section>
+      <h2>Why the correct answer is right</h2>
+      <p><app-rich-text [text]="result.solution" /></p>
+      @if (trap(); as trap) {
+        <p class="soft">The trap: {{ trap }}</p>
+      }
+    </section>
+    <details>
+      <summary>Why the other options are wrong</summary>
+      <ul>
+        @for (option of others(); track option.position) {
+          <li>
+            <strong><app-rich-text [text]="option.body" /></strong>
+            <p><app-rich-text [text]="result.rationales[option.position] ?? ''" /></p>
+          </li>
+        }
+      </ul>
+    </details>
+    @if (result.source; as source) {
+      <p class="soft">
+        Source: <a [href]="source.url" target="_blank" rel="noopener">{{ source.title }}</a>, {{ source.locator }}
+      </p>
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1rem;
+      padding: 1rem;
+      border-radius: 0.75rem;
+      background: var(--card);
+      overflow-wrap: anywhere;
+    }
+    section,
+    ul {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+    }
+    h2 {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.3;
+    }
+    summary {
+      padding-block: 0.75rem;
+      color: var(--accent);
+      font-weight: 650;
+      cursor: pointer;
+    }
+    ul {
+      gap: 1rem;
+      margin: 0.25rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+  `,
+})
+export class Explanation {
+  readonly question = input.required<PublicQuestion>();
+  readonly feedback = input.required<Feedback>();
+
+  /** The bank writes a trap as `likely-not-proven`. */
+  protected readonly trap = computed(() => this.feedback().trap?.replaceAll('-', ' '));
+  /** The wrong options that she did not choose. */
+  protected readonly others = computed(() => {
+    const { answer, chosen } = this.feedback();
+    return this.question().options.filter((o) => o.position !== answer && o.position !== chosen);
+  });
+}

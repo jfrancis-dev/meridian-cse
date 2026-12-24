@@ -1,0 +1,354 @@
+// What the player does when an answer cannot be saved, and the report form.
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { PublicQuestion } from '../../../../shared/question';
+import type { Feedback, NewAnswer, NewReport, QuizSession } from '../../../../shared/quiz';
+import { routes } from '../app.routes';
+import { Session } from '../session';
+
+const question = (n: number): PublicQuestion => ({
+  id: `q-${n}`, version: n, topic: 'logic', skill: 'logic-x', stem: `Stem ${n}`, stimulus: null,
+  options: ([3, 1, 4, 2] as const).map((position) => ({ position, body: `Option ${position}`, visual: null })),
+});
+const right: Feedback = {
+  correct: true, chosen: 3, answer: 3, solution: 'Solution', trap: null, source: null, xp: 0, review: null,
+  rationales: { 1: 'Reason 1', 2: 'Reason 2', 3: 'Reason 3', 4: 'Reason 4' },
+};
+const quizWith = (count: number, change: Partial<QuizSession> = {}): QuizSession => ({
+  id: 's-1', kind: 'practice', finishedAt: null, questions: [1, 2, 3].slice(0, count).map(question), feedback: {}, ...change,
+});
+const refused = (error: string, status: number) => () => Response.json({ error, requestId: 'r-1' }, { status });
+const offline = () => {
+  throw new TypeError('offline');
+};
+const kept: NewAnswer = { id: 'kept-id', questionId: 'q-2', chosen: 3, ms: 1234 };
+const key = 'unsent:s-1';
+
+type Reply = () => Response | Promise<Response>;
+let replies: { session: Reply; answer: Reply; finish: Reply; report: Reply };
+let sent: { url: string; body: unknown }[];
+
+beforeEach(() => {
+  TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
+  localStorage.clear();
+  sent = [];
+  replies = {
+    session: () => Response.json(quizWith(3)),
+    answer: () => Response.json(right),
+    finish: () => Response.json({ answered: 2, correct: 1 }),
+    report: () => new Response(null, { status: 204 }),
+  };
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/auth/get-session') return Response.json({ token: 't' });
+    if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
+    if (url === '/api/today') return Response.json({ open: null });
+    if (url === '/api/topics') return Response.json({ topics: [] });
+    sent.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
+    if (url.endsWith('/answers')) return replies.answer();
+    if (url.endsWith('/finish')) return replies.finish();
+    return url === '/api/reports' ? replies.report() : replies.session();
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+const answersSent = () => sent.filter((s) => s.url === '/api/sessions/s-1/answers').map((s) => s.body as NewAnswer);
+const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+async function open(url = '/practice/s-1') {
+  const harness = await RouterTestingHarness.create(url);
+  const element = harness.fixture.nativeElement as HTMLElement;
+  document.body.append(element); // or nothing can have the focus
+  const button = (name: string) => [...element.querySelectorAll('button')].find((b) => b.textContent!.includes(name));
+  const heading = () => element.querySelector('h1')?.textContent;
+  const status = () => element.querySelector('main > [role=status]')?.textContent?.trim();
+  const pressed = () => element.querySelector('[aria-pressed=true]')?.textContent?.trim();
+  return { element, button, heading, status, pressed, router: TestBed.inject(Router) };
+}
+/** Opens the practice and chooses the right option of the question on the screen. */
+async function answered(url?: string) {
+  const page = await open(url);
+  await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+  page.button('Option 3')!.click();
+  return page;
+}
+
+describe('without a connection', () => {
+  test('the option stays pressed, 4 requests go out with one id, and "Try again" then works', async () => {
+    replies.answer = offline;
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+    vi.useFakeTimers();
+    page.button('Option 3')!.click();
+    const [, stored] = [await vi.advanceTimersByTimeAsync(100), JSON.parse(localStorage.getItem(key)!) as NewAnswer];
+    expect(stored).toEqual(answersSent()[0]);
+    for (const [wait, count] of [[800, 1], [200, 2], [1800, 2], [200, 3], [3800, 3]] as const) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(answersSent()).toHaveLength(count);
+      expect(page.status()).toBe('Checking your answer…');
+      expect(page.pressed()).toBe('Option 3');
+      expect(page.button('Try again')).toBeUndefined();
+    }
+    await vi.advanceTimersByTimeAsync(300);
+    expect(answersSent()).toEqual(Array(4).fill(stored));
+    expect(page.status()).toBe('');
+    expect(page.element.querySelector('[role=alert]')!.textContent).toContain('Check your connection');
+    expect(page.element.textContent).not.toMatch(/Correct|Solution|Next question/);
+
+    let answer!: (response: Response) => void;
+    replies.answer = () => new Promise((resolve) => (answer = resolve));
+    const again = page.button('Try again')!;
+    again.click();
+    again.click();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    expect(page.status()).toBe('Checking your answer…');
+    answer(Response.json(right));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(answersSent()).toEqual(Array(5).fill(stored));
+    expect(page.status()).toBe('Correct');
+    expect(page.button('Try again')).toBeUndefined();
+    expect(document.activeElement).toBe(page.element.querySelector('[role=status]'));
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test('an answer from before is sent again with the same id, before the place in the address', async () => {
+    localStorage.setItem(key, JSON.stringify(kept));
+    let answer!: (response: Response) => void;
+    replies.answer = () => new Promise((resolve) => (answer = resolve));
+    const page = await open('/practice/s-1?q=q-3');
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+    await vi.waitFor(() => expect(answersSent()).toEqual([kept]));
+    expect(page.pressed()).toBe('Option 3');
+    expect(page.status()).toBe('Checking your answer…');
+    await vi.waitFor(() => expect(page.router.url).toBe('/practice/s-1?q=q-2'));
+    answer(Response.json(right));
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test.each([
+    ['its question has feedback', () => quizWith(3, { feedback: { 'q-2': right } }), 'Question 1 of 3'],
+    ['its question is gone', () => quizWith(1), 'Question 1 of 1'],
+    ['the practice is finished', () => quizWith(3, { finishedAt: '2027-01-05T00:00:00.000Z' }), 'You got 1 of 2'],
+  ])('an answer from before is dropped if %s', async (_name, session, title) => {
+    localStorage.setItem(key, JSON.stringify(kept));
+    replies.session = () => Response.json(session());
+    const { heading } = await open();
+    await vi.waitFor(() => expect(heading()).toBe(title));
+    expect(answersSent()).toEqual([]);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test.each(['refuses', 'has something else in'])('it works when the browser %s its storage', async (how) => {
+    if (how === 'refuses')
+      for (const method of ['getItem', 'setItem', 'removeItem'] as const)
+        vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+          throw new DOMException('refused', 'SecurityError');
+        });
+    else localStorage.setItem(key, '{"id":');
+    const page = await answered();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+  });
+});
+
+describe('a refused answer', () => {
+  test('withdrawn: the question is skipped with a note, and the rest goes on', async () => {
+    replies.answer = refused('question_withdrawn', 409);
+    const page = await answered();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 1 of 2'));
+    expect(page.element.querySelector('.stem')!.textContent).toBe('Stem 2');
+    const note = page.element.querySelector('#skipped')!;
+    expect(note.textContent).toBe('That question was withdrawn, so it was skipped.');
+    expect(page.element.querySelector('h1')!.getAttribute('aria-describedby')).toBe('skipped');
+    expect(page.pressed()).toBeUndefined();
+    expect(localStorage).toHaveLength(0);
+
+    replies.answer = () => Response.json(right);
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.button('Next question')).toBeDefined());
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 2'));
+    expect(page.element.querySelector('#skipped')).toBeNull();
+  });
+
+  test('withdrawn, and it was the last one: the results, with the same note', async () => {
+    replies.session = () => Response.json(quizWith(1));
+    replies.answer = refused('question_withdrawn', 409);
+    replies.finish = () => Response.json({ answered: 0, correct: 0 });
+    const page = await answered();
+    await vi.waitFor(() => expect(page.heading()).toBe('Nothing left to practise here'));
+    expect(page.element.textContent).toContain('That question was withdrawn');
+  });
+
+  test('invalid: the problem shows, she can choose again, and it does not come back', async () => {
+    replies.answer = () => pause().then(refused('invalid', 400)); // the press shows first, as with a real server
+    const page = await answered();
+    await vi.waitFor(() => expect(page.element.querySelector('[role=alert]')).not.toBeNull());
+    expect(page.element.textContent).toContain('r-1');
+    expect(page.pressed()).toBeUndefined();
+    expect(page.button('Try again')).toBeUndefined();
+    expect(localStorage).toHaveLength(0);
+    replies.answer = () => Response.json(right);
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(page.element.querySelector('[role=alert]')).toBeNull();
+    const [first, second] = answersSent();
+    expect(second!.id).not.toBe(first!.id);
+  });
+
+  test('the practice is finished: the results show', async () => {
+    replies.answer = refused('session_finished', 409);
+    const page = await answered();
+    await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 2'));
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test('not found: back to Today', async () => {
+    replies.answer = refused('not_found', 404);
+    const page = await answered();
+    await vi.waitFor(() => expect(page.router.url).toBe('/'));
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test('signed out: sign-in shows, and the answer is kept with its place', async () => {
+    replies.answer = refused('signed_out', 401);
+    const page = await answered('/practice/s-1?q=q-2');
+    await vi.waitFor(() => expect(TestBed.inject(Session).state()).toEqual({ status: 'signed-out' }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(answersSent()[0]);
+    expect(page.router.url).toBe('/practice/s-1?q=q-2');
+  });
+
+  test.each([
+    ['saved', () => Response.json(right), 0], ['not_found', refused('not_found', 404), 0],
+    ['session_finished', refused('session_finished', 409), 0], ['signed_out', refused('signed_out', 401), 1],
+  ] as const)('after she left, a late "%s" changes nothing on the screen', async (_name, reply, left) => {
+    const answers: ((response: Response) => void)[] = [];
+    replies.answer = () => new Promise((resolve) => answers.push(resolve));
+    const page = await answered();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await page.router.navigateByUrl('/practice');
+    answers[0]!(reply());
+    if (left) {
+      await vi.waitFor(() => expect(answers).toHaveLength(2)); // once more, with a new token
+      answers[1]!(reply());
+    }
+    await pause();
+    expect(page.router.url).toBe('/practice');
+    expect(page.heading()).toBe('Choose a topic');
+    expect(TestBed.inject(Session).state().status).not.toBe('signed-out');
+    expect(localStorage).toHaveLength(left);
+    expect(sent.some((s) => s.url.endsWith('/finish'))).toBe(false);
+  });
+});
+
+test('if the results do not load, the explanation stays and the button works again', async () => {
+  replies.session = () => Response.json(quizWith(1, { feedback: { 'q-1': right } }));
+  replies.finish = refused('invalid', 400);
+  const page = await open('/practice/s-1?q=q-1');
+  await vi.waitFor(() => expect(page.button('See results')).toBeDefined());
+  page.button('See results')!.click();
+  await vi.waitFor(() => expect(page.element.textContent).toContain('r-1'));
+  expect(page.status()).toBe('Correct');
+  replies.finish = () => Response.json({ answered: 1, correct: 1 });
+  page.button('See results')!.click();
+  await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 1'));
+});
+
+describe('"Report a problem"', () => {
+  async function openForm() {
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Report a problem')).toBeDefined());
+    page.button('Report a problem')!.click();
+    await vi.waitFor(() => expect(page.element.querySelector('form')).not.toBeNull());
+    const form = page.element.querySelector('app-report-problem')!;
+    const choose = (label: string) =>
+      [...form.querySelectorAll('label')].find((l) => l.textContent!.includes(label))!.querySelector('input')!.click();
+    return { ...page, form, choose, note: form.querySelector('textarea')! };
+  }
+
+  test('sends the reason and note, and after a failure the same id and text', async () => {
+    const page = await openForm();
+    expect(document.activeElement).toBe(page.form.querySelector('legend'));
+    expect([...page.form.querySelectorAll('fieldset label')].map((l) => l.textContent!.trim())).toEqual([
+      'The answer seems wrong', 'The question is unclear', "It doesn't display well", 'Something else',
+    ]);
+    page.button('Send')!.click();
+    await vi.waitFor(() => expect(page.form.querySelector('[role=alert]')!.textContent).toContain('Choose one'));
+    expect(sent.some((s) => s.url === '/api/reports')).toBe(false);
+
+    replies.report = refused('invalid', 400);
+    page.choose('unclear');
+    page.note.value = 'Two are right.';
+    page.button('Send')!.click();
+    page.button('Send')!.click();
+    await vi.waitFor(() => expect(page.form.textContent).toContain('r-1'));
+    expect(page.note.value).toBe('Two are right.');
+    replies.report = () => new Response(null, { status: 204 });
+    page.button('Send')!.click();
+    await vi.waitFor(() => expect(page.form.textContent!.trim()).toBe('Your report was sent.'));
+    expect(document.activeElement).toBe(page.form.querySelector('p'));
+
+    const reports = sent.filter((s) => s.url === '/api/reports').map((s) => s.body as NewReport);
+    expect(reports).toHaveLength(2);
+    expect(reports[1]).toEqual(reports[0]);
+    expect(reports[0]).toEqual({
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/), questionId: 'q-1', version: 1, reason: 'unclear', note: 'Two are right.',
+    });
+  });
+
+  test('"Cancel" closes it, answering keeps it open, and the next question has a new one', async () => {
+    const page = await openForm();
+    page.button('Cancel')!.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.button('Report a problem')));
+    page.button('Report a problem')!.click();
+    await vi.waitFor(() => expect(page.form.querySelector('textarea')).not.toBeNull());
+    page.form.querySelector('textarea')!.value = 'Half a note';
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.button('Next question')).toBeDefined());
+    expect(page.form.querySelector('textarea')!.value).toBe('Half a note');
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+    expect(page.element.querySelector('form')).toBeNull();
+    expect(page.button('Report a problem')).toBeDefined();
+  });
+});
+
+describe('Today', () => {
+  async function show(today: Reply) {
+    const reply = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (url === '/api/today' ? today() : reply(url, init)));
+    await TestBed.inject(Session).load();
+    return open('/');
+  }
+
+  test('offers the open practice right after "Mixed practice"', async () => {
+    const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 } }));
+    const link = () => element.querySelector('app-start-practice + a')!;
+    await vi.waitFor(() => expect(link().textContent!.trim()).toBe('Continue your practice (3 of 10 answered)'));
+    expect(link().getAttribute('href')).toBe('/practice/s-9');
+  });
+
+  test('without an open practice, or if the request fails, there is no such link', async () => {
+    for (const reply of [() => Response.json({ open: null }), refused('invalid', 400)]) {
+      const { element } = await show(reply);
+      await pause();
+      expect(element.querySelectorAll('a')).toHaveLength(1);
+      expect(element.querySelector('[role=alert]')).toBeNull();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
+    }
+  });
+
+  test('a token that is refused shows sign-in', async () => {
+    await show(refused('signed_out', 401));
+    await vi.waitFor(() => expect(TestBed.inject(Session).state()).toEqual({ status: 'signed-out' }));
+  });
+});

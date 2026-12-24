@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { TopicList } from '../../../../shared/quiz';
 import { Api } from '../api';
 import type { Failure } from '../failure';
@@ -9,11 +10,12 @@ import { StartPractice } from './start-practice';
 type Topic = TopicList['topics'][number];
 
 @Component({
-  imports: [Problem, StartPractice],
+  imports: [Problem, RouterLink, StartPractice],
   selector: 'app-topics',
   template: `
     <main class="screen">
       <h1>Choose a topic</h1>
+      <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="load()">Try again</button>

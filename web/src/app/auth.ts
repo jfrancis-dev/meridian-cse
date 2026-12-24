@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { failureFrom, send } from './failure';
+import { failureFrom, read, send } from './failure';
 
 /**
  * Signs in through the app's own domain. The browser keeps the long sign-in in an HttpOnly cookie
@@ -42,7 +42,7 @@ export class Auth {
   private async refresh(): Promise<string | null> {
     const response = await send('/api/auth/get-session');
     if (!response.ok) throw await failureFrom(response);
-    this.token = ((await response.json()) as { token: string | null }).token;
+    this.token = (await read<{ token: string | null }>(response)).token;
     // Renew after 10 of the 15 minutes. Counting from now means a wrong phone clock does no harm.
     this.goodUntil = Date.now() + 10 * 60_000;
     return this.token;
