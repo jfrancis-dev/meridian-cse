@@ -241,7 +241,7 @@ test('no reply has a key or a text that reveals an answer', async () => {
   const replies = [await post(body), await get(`/sessions/${body.id}`), await get('/topics')];
   const texts = await Promise.all(replies.map((r) => r.text()));
   const publicKeys = [
-    'id', 'kind', 'finishedAt', 'questions', 'version', 'topic', 'skill', 'stem', 'stimulus', 'options', 'position',
+    'id', 'kind', 'finishedAt', 'questions', 'feedback', 'version', 'topic', 'skill', 'stem', 'stimulus', 'options', 'position',
     'body', 'visual', 'data', 'title', 'paragraphs', 'caption', 'columns', 'rows',
   ];
   const topicKeys = ['topics', 'id', 'name', 'subtest', 'live', 'attempts', 'accuracy', 'skills'];

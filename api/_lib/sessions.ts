@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { publicQuestion } from '../../shared/question.js';
 import type { NewSession, QuizSession } from '../../shared/quiz.js';
+import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
 import { pickQuestions, type Candidate } from './pick.js';
 import { practisable } from './topics.js';
@@ -90,5 +91,12 @@ async function findSession(tx: pg.PoolClient, userId: string, id: string, onSkip
     onSkip({ questionId: row.id, version: row.version });
     return [];
   });
-  return { id: session.id, kind: session.kind, finishedAt: session.finishedAt?.toISOString() ?? null, questions };
+  const saved = await sessionFeedback(tx, userId, id);
+  return {
+    id: session.id,
+    kind: session.kind,
+    finishedAt: session.finishedAt?.toISOString() ?? null,
+    questions,
+    feedback: Object.fromEntries(questions.flatMap((q) => (saved.has(q.id) ? [[q.id, saved.get(q.id)!]] : []))),
+  };
 }

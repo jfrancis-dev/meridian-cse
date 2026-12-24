@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { publicQuestion } from './question.js';
 
-// Postgres cannot store the character NUL, so an id never has one.
-const bankId = z.string().min(1).max(100).refine((id) => !id.includes('\0'));
+// Postgres cannot store the character NUL.
+const storable = (text: string) => !text.includes('\0');
+const bankId = z.string().min(1).max(100).refine(storable);
+const position = z.number().int().min(1).max(4);
 
 /** Starts a session. The browser makes the id, so sending it again never makes a second session. */
 export const newSession = z.object({
@@ -14,14 +16,62 @@ export const newSession = z.object({
 });
 export type NewSession = z.infer<typeof newSession>;
 
+/** One answer. The browser makes the id, so sending it again never saves a second one. */
+export const newAnswer = z.object({
+  id: z.uuid(),
+  questionId: z.uuid(),
+  chosen: position,
+  /** How long she took, at most one hour. */
+  ms: z.number().int().min(0).max(3_600_000),
+});
+export type NewAnswer = z.infer<typeof newAnswer>;
+
+/** Sent only after the answer is saved. */
+export const feedback = z.object({
+  correct: z.boolean(),
+  chosen: position,
+  answer: position,
+  /** By position, for all four options. */
+  rationales: z.record(z.string(), z.string()),
+  solution: z.string(),
+  trap: z.string().nullable(),
+  source: z.object({ title: z.string(), url: z.string(), locator: z.string() }).nullable(),
+  /** 0 until task 5a. */
+  xp: z.number().int(),
+  /** Null until task 4a. */
+  review: z.object({ dueOn: z.iso.date().nullable(), streak: z.number().int(), mastered: z.boolean() }).nullable(),
+});
+export type Feedback = z.infer<typeof feedback>;
+
 /** A practice, review, diagnostic or mock, with its questions in a fixed order. */
 export const quizSession = z.object({
   id: z.uuid(),
   kind: z.enum(['practice', 'review', 'diagnostic', 'mock']),
   finishedAt: z.iso.datetime().nullable(),
   questions: z.array(publicQuestion),
+  /** By question id, only for those she has answered. */
+  feedback: z.record(z.string(), feedback),
 });
 export type QuizSession = z.infer<typeof quizSession>;
+
+export const sessionResult = z.object({ answered: z.number().int(), correct: z.number().int() });
+export type SessionResult = z.infer<typeof sessionResult>;
+
+/** `open` is the newest practice that is not finished. */
+export const today = z.object({
+  open: z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int() }).nullable(),
+});
+export type Today = z.infer<typeof today>;
+
+/** A problem with a question. The limits are those of `db/003_hardening.sql`. */
+export const newReport = z.object({
+  id: z.uuid(),
+  questionId: z.uuid(),
+  version: z.number().int().min(1).max(2_147_483_647),
+  reason: z.enum(['wrong_answer', 'unclear', 'display', 'other']),
+  note: z.string().trim().max(1000).refine(storable).optional(),
+});
+export type NewReport = z.infer<typeof newReport>;
 
 const progress = z.object({
   id: z.string(),
