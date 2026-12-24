@@ -112,7 +112,9 @@ test('double taps are not two quick taps on different places: both count', async
     const box = (await target.boundingBox())!;
     return [box.x + box.width / 2, box.y + box.height / 2] as const;
   };
+  await page.setViewportSize({ width: 375, height: 800 }); // both places must be on the screen without scrolling
   await openStub(page, 0);
+  await expect(nextButton(page)).toBeInViewport({ ratio: 1 });
   const [option, next] = [await centre(options(page).last()), await centre(nextButton(page))];
   await page.reload();
   await expect(options(page)).toHaveCount(4);
