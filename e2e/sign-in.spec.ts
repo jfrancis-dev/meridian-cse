@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 
 process.loadEnvFile('.env.development.local');
@@ -9,12 +12,33 @@ const cookieName = '__Secure-neon-auth.session_token';
 
 async function signIn(page: Page, who: string, password = E2E_PASSWORD!) {
   await page.goto('/');
+  await page.waitForTimeout(2000); // Neon Auth refuses a sixth sign-in within 10 seconds
   await page.getByLabel('Email').fill(`${who}@example.com`);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).tap();
 }
 
 const today = (page: Page) => page.getByRole('heading', { name: 'Today' });
+
+// One sign-in, shared by the tests that are not about signing in. It is a secret, so it stays out of the repo.
+let folder: string;
+const savedSignIn = () => join(folder, 'member.json');
+
+test.beforeAll(async ({ browser }) => {
+  folder = mkdtempSync(join(tmpdir(), 'cse-e2e-'));
+  const page = await browser.newPage();
+  await signIn(page, 'member');
+  await expect(today(page)).toBeVisible();
+  await page.context().storageState({ path: savedSignIn() });
+  await page.close();
+});
+test.afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+async function openSignedIn(page: Page) {
+  await page.context().addCookies(JSON.parse(readFileSync(savedSignIn(), 'utf8')).cookies);
+  await page.goto('/');
+  await expect(today(page)).toBeVisible();
+}
 
 test('signs in by keyboard, survives a refresh, and signs out', async ({ page }) => {
   await page.goto('/');
@@ -110,8 +134,7 @@ test('a wrong password says so in words, and the form still works', async ({ pag
 });
 
 test('a server that fails offers another try and shows the request id', async ({ page }) => {
-  await signIn(page, 'member');
-  await expect(today(page)).toBeVisible();
+  await openSignedIn(page);
   await page.route('**/api/me', (route) =>
     route.fulfill({ status: 503, json: { error: 'unavailable', requestId: 'abc-123' } }),
   );
@@ -170,8 +193,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const button = page.getByRole('button', { name: 'Sign in' });
     expect(await button.evaluate((b) => getComputedStyle(b).transitionDuration)).toBe('0s');
     await page.screenshot({ path: `test-results/sign-in-${colorScheme}.png` });
-    await signIn(page, 'member');
-    await expect(today(page)).toBeVisible();
+    await openSignedIn(page);
     expect(await fits()).toBe(true);
     await page.screenshot({ path: `test-results/today-${colorScheme}.png` });
   });
