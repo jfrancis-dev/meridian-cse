@@ -14,6 +14,7 @@ const other = `test-${run}-other`;
 const stranger = `test-${run}-stranger`; // has an account, but is not a member
 const tables = [
   'sessions', 'attempts', 'mistakes', 'lesson_progress', 'xp_events', 'surprises', 'reports',
+  'mistake_changes',
 ];
 
 let db: Db;
@@ -38,11 +39,12 @@ beforeAll(async () => {
     await tx.query(`insert into learner.lesson_progress (user_id, lesson_slug) values ($1, 'x')`, [her]);
     await tx.query(`insert into learner.xp_events (user_id, kind, ref, xp) values ($1, 'correct', 'q', 10)`, [her]);
     await tx.query(`insert into learner.reports (id, user_id, question_id, version, reason) values ($1, $2, $3, 1, 'other')`, [randomUUID(), her, questionId]);
+    await tx.query(`insert into learner.mistake_changes (user_id, question_id, kind, changed_at) values ($1, $2, 'hidden', now())`, [her, questionId]);
   });
 });
 
 afterAll(async () => {
-  for (const table of ['reports', 'surprises', 'xp_events', 'lesson_progress', 'mistakes', 'attempts', 'sessions', 'members'])
+  for (const table of ['reports', 'surprises', 'xp_events', 'lesson_progress', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
     await owner.query(`delete from learner.${table} where user_id = any($1)`, [[her, other]]);
   await owner.end();
   await db.close();
@@ -74,6 +76,14 @@ describe('one user cannot reach another', () => {
     await expect(
       db.withUser(other, (tx) =>
         tx.query(`insert into learner.xp_events (user_id, kind, ref, xp) values ($1, 'mock', 'x', 100)`, [her]),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      db.withUser(other, (tx) =>
+        tx.query(
+          `insert into learner.mistake_changes (user_id, question_id, kind, changed_at) values ($1, $2, 'restored', now())`,
+          [her, questionId],
+        ),
       ),
     ).rejects.toMatchObject({ code: '42501' });
   });
@@ -161,6 +171,8 @@ describe('cse_app has only the rights it needs', () => {
     ['add a member', `insert into learner.members (user_id) values ('x')`],
     ['edit a saved attempt', `update learner.attempts set correct = true where false`],
     ['delete an attempt', `delete from learner.attempts where false`],
+    ['edit a bank change', `update learner.mistake_changes set kind = 'hidden' where false`],
+    ['delete a bank change', `delete from learner.mistake_changes where false`],
     ['change earned XP', `update learner.xp_events set xp = 1000 where false`],
     ['create a surprise', `insert into learner.surprises (user_id, kind, title) values ('x', 'note', 'x')`],
     ['read sign-in accounts', `select 1 from neon_auth."user"`],
