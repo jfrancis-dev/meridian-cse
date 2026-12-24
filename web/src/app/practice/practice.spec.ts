@@ -77,6 +77,33 @@ describe('the start button', () => {
     expect(sent).toHaveLength(1);
   });
 
+  test('while one practice is opening, another button starts nothing; leaving frees them', async () => {
+    const answers: ((response: Response) => void)[] = [];
+    const sent = fakeServer(() => new Promise((resolve) => answers.push(resolve)));
+    const [first, second] = [await show(), await show()];
+    first.button.click();
+    second.button.click();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await second.fixture.whenStable();
+    expect(second.button.getAttribute('aria-disabled')).toBe('true');
+    expect(second.button.textContent).toContain('Logic');
+    second.button.click();
+
+    first.fixture.destroy(); // she left before the answer came
+    await second.fixture.whenStable();
+    expect(second.button.getAttribute('aria-disabled')).toBe('false');
+    second.button.click();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    answers[0]!(Response.json(quiz)); // the late answer does not free the second one
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    first.button.click();
+    second.button.click();
+    expect(sent).toHaveLength(2);
+    answers[1]!(Response.json(quiz));
+    await vi.waitFor(() => expect(second.button.getAttribute('aria-disabled')).toBe('false'));
+    expect(second.navigate).toHaveBeenCalledTimes(1);
+  });
+
   test('it does not pull her away from a screen she opened in the meantime', async () => {
     let answer!: (response: Response) => void;
     fakeServer(() => new Promise((resolve) => (answer = resolve)));
