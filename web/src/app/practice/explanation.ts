@@ -17,7 +17,10 @@ import { RichText } from '../question/rich-text';
     }
     <section>
       <h2>Why the correct answer is right</h2>
-      <p><app-rich-text [text]="result.solution" /></p>
+      <p><app-rich-text [text]="reason()" /></p>
+      @if (result.solution !== reason()) {
+        <p><app-rich-text [text]="result.solution" /></p>
+      }
       @if (trap(); as trap) {
         <p class="soft">The trap: {{ trap }}</p>
       }
@@ -78,6 +81,8 @@ export class Explanation {
   readonly question = input.required<PublicQuestion>();
   readonly feedback = input.required<Feedback>();
 
+  /** Why this option is right. The solution may only say how to work it out. */
+  protected readonly reason = computed(() => this.feedback().rationales[this.feedback().answer] ?? '');
   /** The bank writes a trap as `likely-not-proven`. */
   protected readonly trap = computed(() => this.feedback().trap?.replaceAll('-', ' '));
   /** The wrong options that she did not choose. */

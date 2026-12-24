@@ -68,7 +68,7 @@ const oneHour = 3_600_000;
           @if (nextId()) {
             <button type="button" (click)="next()">Next question</button>
           } @else {
-            <button type="button" [attr.aria-disabled]="finishing()" (click)="finish()">
+            <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
               {{ finishing() ? 'Opening…' : 'See results' }}
             </button>
           }
@@ -255,8 +255,13 @@ export class Player {
     return this.finish();
   }
 
+  protected seeResults(): void {
+    this.skipped.set(false); // she has answered another question since
+    void this.finish();
+  }
+
   /** Closes the practice and shows the score. Doing it twice changes nothing. */
-  protected async finish(): Promise<void> {
+  private async finish(): Promise<void> {
     if (this.finishing()) return;
     const id = this.id();
     this.failure.set(null);

@@ -198,7 +198,7 @@ describe('the player', () => {
       [...element.querySelectorAll(`app-explanation ${selector}`)].map((e) => e.textContent!.trim());
     expect(text('section :is(h2, p)')).toEqual([
       'Why your answer is wrong', 'Reason 1',
-      'Why the correct answer is right', 'Because of this.', 'The trap: likely not proven',
+      'Why the correct answer is right', 'Reason 3', 'Because of this.', 'The trap: likely not proven',
     ]);
     expect(text('li :is(strong, p)')).toEqual(['Option 4', 'Reason 4', 'Option 2', 'Reason 2']);
     const link = element.querySelector('app-explanation a')!;
@@ -211,8 +211,17 @@ describe('the player', () => {
     await TestBed.inject(Router).navigateByUrl('/practice/s-1?q=q-2');
     await vi.waitFor(() => expect(heading()).toBe('Question 2 of 3'));
     expect(text('li p')).toEqual(['Reason 1', 'Reason 4', 'Reason 2']);
-    expect(text('h2')).toEqual(['Why the correct answer is right']);
+    expect(text('section :is(h2, p)')).toEqual([
+      'Why the correct answer is right', 'Reason 3', 'Because of this.', 'The trap: likely not proven',
+    ]);
     expect(button('Next question')).toBeDefined();
+  });
+
+  test('a solution that repeats the reason of the correct answer shows once', async () => {
+    fakeServer(() => Response.json({ ...quiz, feedback: { 'q-1': { ...feedbackTo(3), solution: 'Reason 3', trap: null } } }));
+    const { element, heading } = await open('/practice/s-1?q=q-1');
+    await vi.waitFor(() => expect(heading()).toBe('Question 1 of 3'));
+    expect([...element.querySelectorAll('app-explanation section p')].map((p) => p.textContent)).toEqual(['Reason 3']);
   });
 
   test('a finished practice, or one with every question answered, shows its score', async () => {

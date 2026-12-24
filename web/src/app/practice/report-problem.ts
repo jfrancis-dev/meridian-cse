@@ -48,7 +48,7 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
             <app-problem [failure]="failure" />
           }
           <button type="submit" [attr.aria-disabled]="busy()">{{ busy() ? 'Sending…' : 'Send' }}</button>
-          <button type="button" class="quiet" (click)="show('closed')">Cancel</button>
+          <button type="button" class="quiet" [attr.aria-disabled]="busy()" (click)="cancel()">Cancel</button>
         </form>
       }
       @case ('sent') {
@@ -114,8 +114,8 @@ export class ReportProblem {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly start = viewChild.required<ElementRef<HTMLElement>>('start');
-  /** The same for every try, so a report that was saved but not answered is not saved again. */
-  private readonly id = crypto.randomUUID();
+  /** The last try. It may have been saved without a reply, so the same report keeps its id and a changed one does not. */
+  private last: Pick<NewReport, 'id' | 'reason' | 'note'> | null = null;
 
   protected readonly reasons = reasons;
   protected readonly state = signal<'closed' | 'open' | 'sent'>('closed');
@@ -133,16 +133,22 @@ export class ReportProblem {
     afterNextRender(() => this.start().nativeElement.focus(), { injector: this.injector });
   }
 
+  /** Not while a report is on its way: its reply would close a second one that she has started. */
+  protected cancel(): void {
+    if (!this.busy()) this.show('closed');
+  }
+
   protected async send(event: Event, note: string): Promise<void> {
     event.preventDefault();
     if (this.busy()) return;
     const reason = this.reason();
     this.missing.set(!reason);
     if (!reason) return;
+    if (this.last?.reason !== reason || this.last.note !== note) this.last = { id: crypto.randomUUID(), reason, note };
     this.busy.set(true);
     this.failure.set(null);
     try {
-      await this.api.report({ id: this.id, questionId: this.questionId(), version: this.version(), reason, note });
+      await this.api.report({ ...this.last, questionId: this.questionId(), version: this.version() });
       if (!this.destroyRef.destroyed) this.show('sent');
     } catch (error) {
       if (!this.destroyRef.destroyed) this.failure.set(this.session.checkAccess(error));

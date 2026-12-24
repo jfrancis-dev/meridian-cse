@@ -179,6 +179,19 @@ describe('a refused answer', () => {
     expect(page.element.querySelector('#skipped')).toBeNull();
   });
 
+  test('withdrawn, then the last one is answered: the results do not say that it was skipped', async () => {
+    replies.session = () => Response.json(quizWith(2));
+    replies.answer = refused('question_withdrawn', 409);
+    const page = await answered();
+    await vi.waitFor(() => expect(page.element.querySelector('#skipped')).not.toBeNull());
+    replies.answer = () => Response.json(right);
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.button('See results')).toBeDefined());
+    page.button('See results')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 2'));
+    expect(page.element.querySelector('#skipped')).toBeNull();
+  });
+
   test('withdrawn, and it was the last one: the results, with the same note', async () => {
     replies.session = () => Response.json(quizWith(1));
     replies.answer = refused('question_withdrawn', 409);
@@ -302,6 +315,52 @@ describe('"Report a problem"', () => {
     expect(reports[0]).toEqual({
       id: expect.stringMatching(/^[0-9a-f-]{36}$/), questionId: 'q-1', version: 1, reason: 'unclear', note: 'Two are right.',
     });
+  });
+
+  test('a changed report gets a new id, because the one before may have been saved', async () => {
+    const page = await openForm();
+    const reports = () => sent.filter((s) => s.url === '/api/reports').map((s) => s.body as NewReport);
+    const send = async () => {
+      const count = reports().length;
+      page.button('Send')!.click();
+      await vi.waitFor(() => expect(reports()).toHaveLength(count + 1));
+      await pause(); // until the refusal is on the screen
+      expect(page.form.textContent).toContain('r-1');
+    };
+    replies.report = refused('invalid', 400);
+    page.choose('unclear');
+    page.note.value = 'First';
+    await send();
+    await send();
+    page.note.value = 'Second';
+    await send();
+    page.choose('Something else');
+    await send();
+    page.button('Cancel')!.click();
+    await vi.waitFor(() => expect(page.button('Report a problem')).toBeDefined());
+    page.button('Report a problem')!.click();
+    await vi.waitFor(() => expect(page.form.querySelector('textarea')).not.toBeNull());
+    page.choose('unclear');
+    page.form.querySelector('textarea')!.value = 'Third';
+    await send();
+    expect(reports().map((r) => r.note)).toEqual(['First', 'First', 'Second', 'Second', 'Third']);
+    const ids = reports().map((r) => r.id);
+    expect(ids[1]).toBe(ids[0]);
+    expect(new Set(ids).size).toBe(4);
+  });
+
+  test('"Cancel" waits while a report is being sent, so its reply cannot wipe a second one', async () => {
+    const page = await openForm();
+    let answer!: (response: Response) => void;
+    replies.report = () => new Promise((resolve) => (answer = resolve));
+    page.choose('unclear');
+    page.button('Send')!.click();
+    await vi.waitFor(() => expect(page.button('Cancel')!.getAttribute('aria-disabled')).toBe('true'));
+    page.button('Cancel')!.click();
+    await pause();
+    expect(page.form.querySelector('form')).not.toBeNull();
+    answer(new Response(null, { status: 204 }));
+    await vi.waitFor(() => expect(page.form.textContent!.trim()).toBe('Your report was sent.'));
   });
 
   test('"Cancel" closes it, answering keeps it open, and the next question has a new one', async () => {
