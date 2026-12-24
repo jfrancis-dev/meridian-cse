@@ -15,11 +15,13 @@ export interface Item {
 
 /** Never answered first, then answered longest ago. Questions about the same passage or table stay together. */
 export function pickQuestions(candidates: Candidate[], count: number, random: () => number): Item[] {
-  const groups = groupBy(shuffle(candidates, random), (q) =>
+  const groups = groupBy(candidates, (q) =>
     q.stimulusId === null ? q.id : `${q.stimulusId} ${q.lastAnsweredAt ? 'answered' : 'new'}`,
   );
+  // Shuffles whole groups, so a passage with many questions is not more likely to come early.
+  const shuffled = shuffle(groups, random).map((group) => shuffle(group, random));
   // The sort is stable, so groups with the same time stay shuffled.
-  const picked = groups.sort((a, b) => oldest(a) - oldest(b)).flat().slice(0, count);
+  const picked = shuffled.sort((a, b) => oldest(a) - oldest(b)).flat().slice(0, count);
   // New and answered questions about one passage were two groups until here.
   return groupBy(picked, (q) => q.stimulusId ?? q.id)
     .flat()

@@ -19,11 +19,11 @@ export async function startSession(
   if (stored) return stored;
 
   const { rows } = await tx.query<Candidate>(
-    `select q.id, q.version, q.stimulus_id as "stimulusId",
-       (select max(a.answered_at) from learner.attempts a
-         where a.user_id = $1 and a.question_id = q.id) as "lastAnsweredAt"
-     from ${practisable}
-       and ($2::text is null or q.topic_id = $2) and ($3::text is null or q.skill_id = $3)`,
+    `select c.id, c.version, c."stimulusId", a."lastAnsweredAt"
+     from (select q.id, q.version, q.stimulus_id as "stimulusId" from ${practisable}
+       and ($2::text is null or q.topic_id = $2) and ($3::text is null or q.skill_id = $3)) c
+     left join (select question_id, max(answered_at) as "lastAnsweredAt" from learner.attempts
+       where user_id = $1 group by question_id) a on a.question_id = c.id`,
     [userId, wanted.topic ?? null, wanted.skill ?? null],
   );
   if (rows.length === 0) throw new AppError('not_found');

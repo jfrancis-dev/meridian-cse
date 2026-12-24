@@ -61,6 +61,24 @@ describe('picking', () => {
     }
   });
 
+  test('a passage with many questions comes first as often as a single question does', () => {
+    const candidates = [...many(5, (i) => q(`p${i}`, null, 'p')), ...many(5, (i) => q(`s${i}`))];
+    const random = seeded(3);
+    const first: Record<string, number> = {};
+    for (let i = 0; i < 6000; i++) {
+      const { question_id } = pickQuestions(candidates, 1, random)[0]!;
+      first[question_id] = (first[question_id] ?? 0) + 1;
+    }
+    // Six groups with 1000 each on average. The passage shares its turns between its five questions.
+    const passage = many(5, (i) => q(`p${i}`)).map(({ id }) => first[id]!);
+    const total = passage.reduce((sum, n) => sum + n, 0);
+    for (const count of [total, ...many(5, (i) => q(`s${i}`)).map(({ id }) => first[id]!)]) {
+      expect(count).toBeGreaterThan(850);
+      expect(count).toBeLessThan(1150);
+    }
+    for (const count of passage) expect(count).toBeGreaterThan(130);
+  });
+
   test('the size is exact, even if it cuts a passage, or everything if there are fewer; nothing repeats', () => {
     const candidates = [...many(7, (i) => q(`p${i}`, null, 'p')), ...many(7, (i) => q(`t${i}`, null, 't'))];
     for (const seed of seeds) {
