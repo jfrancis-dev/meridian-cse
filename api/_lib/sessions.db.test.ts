@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { publicQuestion } from '../../shared/question.js';
 import { quizSession, topicList, type QuizSession, type TopicList } from '../../shared/quiz.js';
 import { createApp } from './app.js';
+import { systemClock } from './clock.js';
 import { createDb, type Db } from './db.js';
 
 process.loadEnvFile('.env.development.local');
@@ -25,7 +26,9 @@ const owner = new pg.Client({ connectionString: OWNER_DATABASE_URL });
 beforeAll(async () => {
   db = createDb(DATABASE_URL!);
   // The token is the user id here. token.test.ts covers real tokens.
-  app = createApp({ db, verifyToken: async (header) => header!, signIn: new Hono(), log: (line) => logs.push(line) });
+  app = createApp({
+    db, verifyToken: async (header) => header!, signIn: new Hono(), clock: systemClock, log: (line) => logs.push(line),
+  });
   await owner.connect();
   await owner.query('insert into learner.members (user_id) values ($1), ($2)', [her, other]);
 });

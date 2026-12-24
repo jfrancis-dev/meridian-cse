@@ -24,6 +24,7 @@ function setup(overrides: Partial<Services> = {}, upstream = vi.fn<typeof fetch>
       return 'user-1';
     },
     signIn: signInRoutes('https://auth.test/neondb/auth', upstream),
+    clock: () => new Date('2027-01-03T16:00:00Z'),
     log: (line) => lines.push(line),
     ...overrides,
   });

@@ -7,7 +7,7 @@ const manila = new Intl.DateTimeFormat('en-CA', {
 });
 
 /** The date in Manila as YYYY-MM-DD. */
-export function manilaToday(now: Date = new Date()): string {
+export function manilaToday(now: Date): string {
   return manila.format(now);
 }
 

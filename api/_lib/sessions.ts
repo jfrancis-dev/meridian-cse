@@ -13,6 +13,7 @@ export async function startSession(
   tx: pg.PoolClient,
   userId: string,
   wanted: NewSession,
+  now: Date,
   onSkip: OnSkip,
 ): Promise<QuizSession> {
   const stored = await findSession(tx, userId, wanted.id, onSkip);
@@ -30,8 +31,9 @@ export async function startSession(
   const items = pickQuestions(rows, wanted.count, Math.random);
   // The same request may be running twice. The second insert waits for the first, then does nothing.
   await tx.query(
-    `insert into learner.sessions (id, user_id, kind, items) values ($1, $2, $3, $4) on conflict (id) do nothing`,
-    [wanted.id, userId, wanted.kind, JSON.stringify(items)],
+    `insert into learner.sessions (id, user_id, kind, items, started_at)
+     values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
+    [wanted.id, userId, wanted.kind, JSON.stringify(items), now],
   );
   return loadSession(tx, userId, wanted.id, onSkip);
 }

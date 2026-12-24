@@ -4,6 +4,7 @@ import { z } from 'zod';
 import type { Me } from '../../shared/api.js';
 import { daysBetween, manilaToday } from '../../shared/dates.js';
 import { newSession } from '../../shared/quiz.js';
+import type { Clock } from './clock.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
@@ -14,12 +15,14 @@ export interface Services {
   db: Db;
   verifyToken: VerifyToken;
   signIn: Hono;
+  /** Each request reads it once and passes the time on. */
+  clock: Clock;
   log?: (line: string) => void;
 }
 
 type Env = { Variables: { requestId: string; userId: string } };
 
-export function createApp({ db, verifyToken, signIn, log = console.log }: Services) {
+export function createApp({ db, verifyToken, signIn, clock, log = console.log }: Services) {
   const app = new Hono<Env>().basePath('/api');
 
   // One line per request. Never log answers, notes, tokens or email addresses.
@@ -64,6 +67,7 @@ export function createApp({ db, verifyToken, signIn, log = console.log }: Servic
   });
 
   app.get('/me', async (c) => {
+    const now = clock();
     const body = await db.withUser(c.get('userId'), async (tx, member): Promise<Me> => {
       const { rows } = await tx.query<{ xp: number }>(
         'select coalesce(sum(xp), 0)::int as xp from learner.xp_events where user_id = $1',
@@ -71,7 +75,7 @@ export function createApp({ db, verifyToken, signIn, log = console.log }: Servic
       );
       return {
         ...member,
-        daysLeft: Math.max(0, daysBetween(manilaToday(), member.examDate)),
+        daysLeft: Math.max(0, daysBetween(manilaToday(now), member.examDate)),
         xp: rows[0]?.xp ?? 0,
       };
     });
@@ -92,7 +96,7 @@ export function createApp({ db, verifyToken, signIn, log = console.log }: Servic
     const userId = c.get('userId');
     const body = newSession.safeParse(await c.req.json().catch(() => null));
     if (!body.success) throw new AppError('invalid');
-    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, body.data, skipLog(c))));
+    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, body.data, clock(), skipLog(c))));
   });
 
   app.get('/sessions/:id', async (c) => {
