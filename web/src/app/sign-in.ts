@@ -29,6 +29,9 @@ import { Session } from './session';
         @if (problem(); as text) {
           <p class="problem" role="alert">{{ text }}</p>
         }
+        @if (requestId(); as id) {
+          <p class="soft code">If it keeps happening, send this code: {{ id }}</p>
+        }
         <button type="submit" [attr.aria-disabled]="busy()">
           {{ busy() ? 'Signing in…' : 'Sign in' }}
         </button>
@@ -55,6 +58,9 @@ import { Session } from './session';
       /* At least 16px, or iPhone zooms in when the field gets focus. */
       font: inherit;
     }
+    .code {
+      overflow-wrap: anywhere;
+    }
     button {
       margin-top: 0.5rem;
     }
@@ -64,10 +70,12 @@ export class SignIn {
   private readonly session = inject(Session);
   protected readonly busy = signal(false);
   protected readonly problem = signal<string | null>(null);
+  protected readonly requestId = signal<string | null>(null);
 
   protected async submit(event: Event, email: string, password: string): Promise<void> {
     event.preventDefault();
     if (this.busy()) return;
+    this.requestId.set(null);
     if (!email.trim() || !password) {
       this.problem.set('Enter your email and password.');
       return;
@@ -77,15 +85,17 @@ export class SignIn {
     try {
       await this.session.signIn(email.trim(), password);
     } catch (error) {
-      this.problem.set(messageFor(error));
+      const failure = error instanceof Failure ? error : new Failure('unavailable');
+      this.problem.set(messageFor(failure));
+      if (failure.code === 'unavailable') this.requestId.set(failure.requestId);
     } finally {
       this.busy.set(false);
     }
   }
 }
 
-function messageFor(error: unknown): string {
-  switch (error instanceof Failure ? error.code : 'unavailable') {
+function messageFor(failure: Failure): string {
+  switch (failure.code) {
     case 'wrong_login':
       return 'That email and password do not match. Try again.';
     case 'invalid':
@@ -93,6 +103,8 @@ function messageFor(error: unknown): string {
     case 'too_many_tries':
       return 'Too many tries. Wait a minute, then try again.';
     default:
-      return 'Could not reach the app. Check your connection and try again.';
+      return failure.noReply
+        ? 'Could not reach the app. Check your connection and try again.'
+        : 'Something went wrong in the app, not on your side. Try again in a minute.';
   }
 }

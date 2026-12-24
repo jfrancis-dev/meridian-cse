@@ -122,6 +122,36 @@ test('a server that fails offers another try and shows the request id', async ({
   await expect(today(page)).toBeVisible();
 });
 
+test('sign-in tells a server failure, with its request id, from a lost connection', async ({ page }) => {
+  const address = '**/api/auth/sign-in/email';
+  const requestId = '3f2b8c1e-5d47-4a90-9e6b-7c1d2f3a4b5c';
+  await page.route(address, (route) => route.fulfill({ status: 503, json: { error: 'unavailable', requestId } }));
+  await signIn(page, 'member');
+  await expect(page.getByText(requestId)).toBeVisible();
+  await expect(page.getByRole('alert')).not.toContainText('connection');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: `test-results/sign-in-failed-${colorScheme}.png` });
+  }
+
+  // An answer that is not from the API, such as the host's own error page, has no id.
+  await page.unroute(address);
+  await page.route(address, (route) => route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' }));
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByText(requestId)).toBeHidden();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong in the app');
+
+  await page.unroute(address);
+  await page.route(address, (route) => route.abort());
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByRole('alert')).toContainText('Check your connection');
+
+  await page.unroute(address);
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(today(page)).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`fits a 375px screen in ${colorScheme}, with reduced motion`, async ({ page }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });

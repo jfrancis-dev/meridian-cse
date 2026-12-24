@@ -5,6 +5,8 @@ export class Failure extends Error {
   constructor(
     readonly code: ErrorCode,
     readonly requestId: string | null = null,
+    /** True when no answer came back at all, so her connection may be the cause. */
+    readonly noReply = false,
   ) {
     super(code);
   }
@@ -15,7 +17,7 @@ export async function send(url: string, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(url, init);
   } catch {
-    throw new Failure('unavailable');
+    throw new Failure('unavailable', null, true);
   }
 }
 
