@@ -100,15 +100,21 @@ describe('withUser', () => {
     // One query for everything, so it runs on one connection, with the id of that connection.
     const look = `select pg_backend_pid() as pid,
       ${['members', ...tables].map((t) => `(select count(*) from learner.${t})`).join(' + ')} as seen`;
-    let pooled!: pg.PoolClient;
-    const inside = await db.withUser(her, async (tx) => {
-      pooled = tx;
-      return (await tx.query(look)).rows[0];
-    });
-    expect(Number(inside.seen)).toBe(1 + tables.length);
-    // The same connection, back in the pool, with no user set.
-    const after = (await pooled.query(look)).rows[0];
-    expect(after).toEqual({ pid: inside.pid, seen: '0' });
+    // Straight to the database: Neon's pooler may use another connection after each commit.
+    const direct = createDb(DATABASE_URL!.replace('-pooler.', '.'));
+    try {
+      let pooled!: pg.PoolClient;
+      const inside = await direct.withUser(her, async (tx) => {
+        pooled = tx;
+        return (await tx.query(look)).rows[0];
+      });
+      expect(Number(inside.seen)).toBe(1 + tables.length);
+      // The same connection, back in the pool, with no user set.
+      const after = (await pooled.query(look)).rows[0];
+      expect(after).toEqual({ pid: inside.pid, seen: '0' });
+    } finally {
+      await direct.close();
+    }
   });
 
   test('a connection that drops while in use is a normal failure, and is replaced', async () => {
