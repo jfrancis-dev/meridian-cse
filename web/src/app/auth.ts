@@ -18,6 +18,16 @@ export class Auth {
     return (this.pending ??= this.refresh().finally(() => (this.pending = null)));
   }
 
+  /** The user id of who is signed in, to tell people on the same browser apart. The API alone decides who may do what. */
+  person(): string | null {
+    try {
+      const payload = this.token!.split('.')[1]!.replaceAll('-', '+').replaceAll('_', '/');
+      return (JSON.parse(atob(payload)) as { sub?: string }).sub ?? null;
+    } catch {
+      return null; // nobody, or a token without an id
+    }
+  }
+
   /** The API refused this token, so the next getToken() must fetch a new one. */
   forgetToken(): void {
     this.token = null;

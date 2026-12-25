@@ -32,10 +32,15 @@ const refused = (error: string, status: number) => () => Response.json({ error, 
 type Reply = (url: string) => Response | Promise<Response>;
 let replies: { list: Reply; detail: Reply; change: Reply; start: Reply };
 let sent: { method: string; url: string; body: unknown }[];
+/** A sign-in token of this person, or null when nobody is signed in. */
+let token: string | null;
+const tokenOf = (person: string) => `head.${btoa(JSON.stringify({ sub: person, email: `${person}@example.com` }))}.sign`;
 const sentBy = (method: string) => sent.filter((s) => s.method === method);
 
 beforeEach(() => {
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
+  localStorage.clear();
+  token = tokenOf('her-id');
   sent = [];
   replies = {
     list: () => Response.json(listOf(card(1))),
@@ -44,7 +49,7 @@ beforeEach(() => {
     start: refused('not_found', 404),
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url === '/api/auth/get-session') return Response.json({ token: 't' });
+    if (url === '/api/auth/get-session') return Response.json({ token });
     if (url === '/api/today') return Response.json({ open: null, due: 0 });
     sent.push({ method: init!.method!, url, body: init!.body ? JSON.parse(init!.body as string) : null });
     if (init!.method === 'PATCH') return replies.change(url);
@@ -52,7 +57,10 @@ beforeEach(() => {
     return url.startsWith('/api/mistakes/') ? replies.detail(url) : replies.list(url);
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
 
@@ -102,6 +110,18 @@ describe('the notebook', () => {
     button('Start reviews')!.click();
     await vi.waitFor(() => expect(alert()).toBe('There is nothing to review here any more.'));
     expect(sentBy('POST').map((s) => s.body)).toEqual([{ id: expect.any(String), kind: 'review', count: 10 }]);
+  });
+
+  test('opens with the focus on its heading, and a filter leaves the focus alone', async () => {
+    const { element, status, select, pick, router } = await open('/');
+    await router.navigateByUrl('/mistakes');
+    await vi.waitFor(() => expect(document.activeElement).toBe(element.querySelector('h1')));
+    await vi.waitFor(() => expect(status()).toBe('1 mistake'));
+    select('Reason')!.focus();
+    replies.list = () => Response.json(listOf(card(1), card(2)));
+    pick('Reason', 'rushed');
+    await vi.waitFor(() => expect(status()).toBe('2 mistakes'));
+    expect(document.activeElement).toBe(select('Reason'));
   });
 
   test('takes the filters from the address, and puts them there', async () => {
@@ -278,6 +298,163 @@ describe('one mistake', () => {
     expect(said()).toBe(''); // the newer text is not saved yet
     expect(sentBy('PATCH').at(-1)!.body).toEqual({ note: '' });
     expect(sentBy('PATCH')).toHaveLength(3);
+  });
+
+  test('after a lost reply it shows the reason that the server has, or none if it cannot ask', async () => {
+    const { button, pressed, alert, element } = await show({ reason: 'rushed' });
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    replies.change = lost;
+    replies.detail = () => Response.json(detail({ reason: 'guessed' })); // it was saved
+    button('Guessed')!.click();
+    await vi.waitFor(() => expect(button('Guessed')!.getAttribute('aria-disabled')).toBe('true'));
+    await vi.waitFor(() => expect(button('Guessed')!.getAttribute('aria-disabled')).toBe('false'), 5000);
+    expect(pressed()).toEqual(['✓ Guessed']);
+    expect(alert()).toBeUndefined();
+
+    button('Misread it')!.click(); // this one was not
+    await vi.waitFor(() => expect(alert()).toContain('Could not reach the app.'), 5000);
+    expect(pressed()).toEqual(['✓ Guessed']);
+
+    replies.detail = lost;
+    button('Misread it')!.click();
+    await vi.waitFor(() => expect(element.textContent).toContain('Your choice may not be saved.'), 5000);
+    expect(alert()).toContain('Could not reach the app.');
+    expect(pressed()).toEqual([]);
+
+    replies.change = () => Response.json(card(1));
+    button('Guessed')!.click(); // also the one that showed before
+    await vi.waitFor(() => expect(alert()).toBeUndefined());
+    expect(pressed()).toEqual(['✓ Guessed']);
+    expect(element.textContent).not.toContain('may not be saved');
+  }, 15_000);
+
+  describe('a note that is not saved yet', () => {
+    const unsaved = 'Your note (not saved yet)';
+    type Page = Awaited<ReturnType<typeof show>>;
+    const field = (page: Page) => page.element.querySelector('textarea')!;
+    const label = (page: Page) => text(page.element.querySelector('form label span'));
+    const type = (page: Page, value: string) => {
+      field(page).value = value;
+      field(page).dispatchEvent(new Event('input'));
+    };
+    /** Leaves for the notebook and opens a mistake again, which now has this note on the server. */
+    const reopen = async (page: Page, note: string | null, url = '/mistakes/q-1') => {
+      await page.router.navigateByUrl('/mistakes');
+      replies.detail = () => Response.json(detail({ note }));
+      await page.router.navigateByUrl(url);
+      await vi.waitFor(() => expect(text(page.element.querySelector('h1'))).toBe('Your mistake'));
+    };
+
+    test('is back in the field of its mistake, wins over the saved one, and is sent only by a tap', async () => {
+      const page = await show({ note: 'Old note' });
+      expect(label(page)).toBe('Your note');
+      type(page, 'New note');
+      await vi.waitFor(() => expect(label(page)).toBe(unsaved));
+      await reopen(page, 'From my phone');
+      expect([field(page).value, label(page)]).toEqual(['New note', unsaved]);
+      await reopen(page, null, '/mistakes/q-2');
+      expect([field(page).value, label(page)]).toEqual(['', 'Your note']);
+      await reopen(page, 'From my phone');
+      expect(sentBy('PATCH')).toEqual([]);
+
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(label(page)).toBe('Your note'));
+      expect(sentBy('PATCH').map((s) => s.body)).toEqual([{ note: 'New note' }]);
+      expect(localStorage).toHaveLength(0);
+      await reopen(page, 'Changed later');
+      expect([field(page).value, label(page)]).toEqual(['Changed later', 'Your note']);
+    });
+
+    test('is not marked, or kept, when it equals the saved one', async () => {
+      const page = await show({ note: 'Old note' });
+      type(page, 'Old');
+      await vi.waitFor(() => expect(label(page)).toBe(unsaved));
+      type(page, 'Old note ');
+      await vi.waitFor(() => expect(label(page)).toBe('Your note'));
+      expect(localStorage).toHaveLength(0);
+      type(page, ''); // clearing it is a change too
+      await reopen(page, 'Old note');
+      expect([field(page).value, label(page)]).toEqual(['', unsaved]);
+      await reopen(page, null); // it was saved, but the reply was lost
+      expect([field(page).value, label(page)]).toEqual(['', 'Your note']);
+      expect(localStorage).toHaveLength(0);
+    });
+
+    test('stays when saving fails, and when she types on while it is saved', async () => {
+      const page = await show({ note: 'Old note' });
+      replies.change = refused('invalid', 400);
+      type(page, 'New note');
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(page.alert()).toBeDefined());
+      expect(label(page)).toBe(unsaved);
+      await reopen(page, 'Old note');
+      expect(field(page).value).toBe('New note');
+
+      let answer!: (response: Response) => void;
+      replies.change = () => new Promise((resolve) => (answer = resolve));
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(sentBy('PATCH')).toHaveLength(2));
+      type(page, 'Old note'); // no longer the saved one, once the reply is here
+      answer(Response.json(card(1)));
+      await vi.waitFor(() => expect(page.button('Save note')).toBeDefined());
+      expect(label(page)).toBe(unsaved);
+      await reopen(page, 'New note');
+      expect([field(page).value, label(page)]).toEqual(['Old note', unsaved]);
+    });
+
+    test('is dropped if she left while it was saved, but not what she typed since', async () => {
+      const page = await show();
+      const answers: ((response: Response) => void)[] = [];
+      replies.change = () => new Promise((resolve) => answers.push(resolve));
+      type(page, 'First');
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(answers).toHaveLength(1));
+      await reopen(page, null);
+      type(page, 'Second');
+      answers[0]!(Response.json(card(1)));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      await reopen(page, 'First');
+      expect(field(page).value).toBe('Second');
+
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(answers).toHaveLength(2));
+      await page.router.navigateByUrl('/mistakes');
+      answers[1]!(Response.json(card(1)));
+      await vi.waitFor(() => expect(localStorage).toHaveLength(0));
+    });
+
+    test.each([
+      ['with storage', false],
+      ['with storage refused', true],
+    ])('never shows for another person, and is back when she signs in again, %s', async (_, refuse) => {
+      if (refuse) {
+        const no = () => { throw new DOMException('refused', 'SecurityError'); };
+        vi.stubGlobal('localStorage', { getItem: no, setItem: no, removeItem: no });
+      }
+      const session = TestBed.inject(Session);
+      /** Her sign-in ends, and this person signs in with the same browser. */
+      const signsIn = async (person: string) => {
+        token = null;
+        replies.detail = refused('signed_out', 401);
+        await page.router.navigateByUrl('/mistakes');
+        await page.router.navigateByUrl('/mistakes/q-1');
+        await vi.waitFor(() => expect(session.state().status).toBe('signed-out'));
+        token = tokenOf(person);
+        await session.load();
+      };
+      const page = await show({ note: 'Old note' });
+      type(page, 'Only for me');
+      await signsIn('other-id');
+      await reopen(page, 'Their note');
+      expect([field(page).value, label(page)]).toEqual(['Their note', 'Your note']);
+      await signsIn('her-id');
+      await reopen(page, 'Old note');
+      expect([field(page).value, label(page)]).toEqual(['Only for me', unsaved]);
+      if (refuse) return;
+      const stored = JSON.stringify(Object.entries(localStorage));
+      expect(stored).toContain('Only for me');
+      expect(stored).not.toMatch(/@|head\.|sign/);
+    });
   });
 
   test('one that is not hers leads to Today; other failures offer another try', async () => {

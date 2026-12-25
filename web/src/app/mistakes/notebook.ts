@@ -1,4 +1,6 @@
-import { Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { MistakeFilter, MistakeList, MistakeState as State } from '../../../../shared/mistakes';
 import { Api } from '../api';
@@ -170,6 +172,7 @@ export class Notebook {
   private readonly session = inject(Session);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly reasons = reasons;
   protected readonly states = states;
   protected readonly list = signal<MistakeList | null>(null);
@@ -198,6 +201,8 @@ export class Notebook {
   });
 
   constructor() {
+    // A screen reader says where she is. Only on opening: a filter keeps the focus.
+    afterNextRender(() => this.heading().nativeElement.focus());
     effect(() => {
       const filter = this.filter();
       untracked(() => void this.load(filter));

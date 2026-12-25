@@ -1,7 +1,7 @@
 import { Component, DestroyRef, inject, input, model, signal } from '@angular/core';
 import type { MissReason as Reason } from '../../../../shared/quiz';
 import { Api } from '../api';
-import type { Failure } from '../failure';
+import { Failure } from '../failure';
 import { Problem } from '../practice/problem';
 import { Session } from '../session';
 
@@ -32,6 +32,9 @@ export const reasons: { value: Reason; label: string }[] = [
     </div>
     @if (failure(); as failure) {
       <app-problem [failure]="failure" />
+      @if (unknown()) {
+        <p>Your choice may not be saved. Tap it again.</p>
+      }
     }
   `,
   styles: `
@@ -85,21 +88,39 @@ export class MissReason {
   protected readonly reasons = reasons;
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
+  /** True if the reply was lost and the server could not be asked. Then nothing shows as chosen. */
+  protected readonly unknown = signal(false);
 
   protected async choose(reason: Reason): Promise<void> {
     const before = this.reason();
     if (this.saving() || reason === before) return;
     this.saving.set(true);
     this.failure.set(null);
+    this.unknown.set(false);
     this.reason.set(reason);
     try {
       await this.api.changeMistake(this.questionId(), { reason });
     } catch (error) {
       if (this.destroyRef.destroyed) return;
+      if (error instanceof Failure && error.code === 'unavailable') return await this.askServer(reason, error);
       this.reason.set(before);
       this.failure.set(this.session.checkAccess(error));
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** The reply was lost, so the reason may be saved or not. Shows what the server has. */
+  private async askServer(reason: Reason, lost: Failure): Promise<void> {
+    try {
+      const saved = (await this.api.mistake(this.questionId())).reason;
+      this.reason.set(saved);
+      if (saved !== reason) this.failure.set(lost);
+    } catch (error) {
+      if (this.destroyRef.destroyed) return;
+      this.reason.set(null);
+      this.unknown.set(true);
+      this.failure.set(this.session.checkAccess(error));
     }
   }
 }

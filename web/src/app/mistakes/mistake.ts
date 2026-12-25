@@ -12,6 +12,7 @@ import { Question } from '../question/question';
 import { Session } from '../session';
 import { MissReason } from './miss-reason';
 import { MistakeState } from './mistake-state';
+import { UnsavedNotes } from './unsaved-notes';
 
 /** One mistake in full, with her reason and note. It shows the saved copy, so it stays when the question is withdrawn. */
 @Component({
@@ -29,9 +30,9 @@ import { MistakeState } from './mistake-state';
         <app-miss-reason [questionId]="mistake.questionId" [reason]="mistake.reason" />
         <form (submit)="saveNote($event, note)" novalidate>
           <label>
-            Your note
+            <span>Your note{{ unsaved() ? ' (not saved yet)' : '' }}</span>
             <textarea
-              #note name="note" rows="3" maxlength="1000" [value]="mistake.note ?? ''" (input)="saved.set(false)"
+              #note name="note" rows="3" maxlength="1000" [value]="firstNote()" (input)="typed(note.value)"
             ></textarea>
           </label>
           @if (noteFailure(); as failure) {
@@ -92,6 +93,7 @@ export class Mistake {
 
   private readonly api = inject(Api);
   private readonly session = inject(Session);
+  private readonly notes = inject(UnsavedNotes);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -101,6 +103,14 @@ export class Mistake {
   protected readonly noteFailure = signal<Failure | null>(null);
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
+  /** What the field starts with: the note she typed but did not save, or else the saved one. */
+  protected readonly firstNote = signal('');
+  /** True while the text in the field differs from the saved note, or may differ. */
+  protected readonly unsaved = signal(false);
+  /** The note on the server. Null while that is not known, because a change was sent and no reply came. */
+  private savedNote: string | null = null;
+  /** Set when the mistake loads, so that a note stays with the person it was typed by. */
+  private place: string | null = null;
 
   constructor() {
     effect(() => {
@@ -116,6 +126,10 @@ export class Mistake {
     try {
       const mistake = await this.api.mistake(id);
       if (isGone()) return;
+      this.place = this.notes.placeOf(id);
+      this.savedNote = mistake.note ?? '';
+      this.firstNote.set(this.notes.read(this.place) ?? this.savedNote);
+      this.typed(this.firstNote());
       this.mistake.set(mistake);
       // Opens at its top, and a screen reader says where she is.
       afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
@@ -127,17 +141,33 @@ export class Mistake {
     }
   }
 
+  /** Keeps the text in the browser until it is saved. The server cuts the spaces around it, so they don't count. */
+  protected typed(note: string): void {
+    const unsaved = note.trim() !== this.savedNote?.trim();
+    this.saved.set(false);
+    this.unsaved.set(unsaved);
+    if (unsaved) this.notes.keep(this.place, note);
+    else this.notes.drop(this.place, this.notes.read(this.place) ?? '');
+  }
+
   /** The text stays in the field, whatever happens. */
   protected async saveNote(event: Event, field: HTMLTextAreaElement): Promise<void> {
     event.preventDefault();
     if (this.saving()) return;
     const note = field.value;
+    const place = this.place;
     this.saving.set(true);
     this.saved.set(false);
     this.noteFailure.set(null);
+    this.savedNote = null;
     try {
       await this.api.changeMistake(this.questionId(), { note });
-      this.saved.set(field.value === note); // she may have typed on in the meantime
+      this.notes.drop(place, note);
+      if (this.destroyRef.destroyed) return;
+      this.savedNote = note;
+      if (field.value !== note) return this.typed(field.value); // she typed on in the meantime
+      this.unsaved.set(false);
+      this.saved.set(true);
     } catch (error) {
       if (!this.destroyRef.destroyed) this.noteFailure.set(this.session.checkAccess(error));
     } finally {

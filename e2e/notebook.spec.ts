@@ -45,12 +45,16 @@ const filter = (page: Page, name: string) => page.getByRole('combobox', { name: 
 let shown: MistakeDetail;
 /** False if the server refuses a reason or a note. */
 let saves: boolean;
+/** The sign-in token, or null when nobody is signed in. */
+let token: string | null;
+const tokenOf = (person: string) => `head.${Buffer.from(JSON.stringify({ sub: person })).toString('base64url')}.sign`;
 
 test.beforeEach(async ({ page }) => {
   shown = withdrawn(null);
   saves = true;
+  token = tokenOf('her-id');
+  await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token } }));
   const replies = {
-    '/api/auth/get-session': { token: 't' },
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
     '/api/today': { open: { id: crypto.randomUUID(), answered: 3, total: 10 }, due: 5 },
   };
@@ -188,4 +192,112 @@ test('works by keyboard, and Back keeps the filters', async ({ page }) => {
   await expect(page).toHaveURL(/\/mistakes\?reason=guessed$/);
   await expect(filter(page, 'Reason')).toHaveValue('guessed');
   await expect(page.getByRole('status')).toHaveText('1 mistake');
+});
+
+for (const by of ['tap', 'keyboard'] as const)
+  test(`opening the notebook by ${by} puts the focus on its heading, and a filter does not move it`, async ({ page }) => {
+    await page.goto('/');
+    const link = page.getByRole('link', { name: 'Mistake Notebook' });
+    if (by === 'tap') await link.tap();
+    else {
+      await link.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(page.getByRole('status')).toHaveText('6 mistakes');
+    await expect(heading(page)).toHaveText('Mistake Notebook');
+    await expect(heading(page)).toBeFocused();
+    await filter(page, 'Reason').focus();
+    await filter(page, 'Reason').selectOption('Guessed');
+    await expect(page.getByRole('status')).toHaveText('1 mistake');
+    await expect(filter(page, 'Reason')).toBeFocused();
+  });
+
+test('a reason whose reply is lost shows as the server has it', async ({ page }) => {
+  shown = withdrawn(null, { reason: 'rushed' });
+  const guessed = page.getByRole('button', { name: 'Guessed' });
+  const chosen = page.locator('app-miss-reason [aria-pressed=true]');
+  let offline = false;
+  await page.route('**/api/mistakes/*', (route) => {
+    if (route.request().method() === 'PATCH') shown = { ...shown, ...route.request().postDataJSON() }; // saved, but she never hears it
+    return route.request().method() === 'PATCH' || offline ? route.abort() : route.fallback();
+  });
+  await page.goto(`/mistakes/${shown.questionId}`);
+  await guessed.tap();
+  await expect(guessed).toHaveAttribute('aria-disabled', 'false');
+  await expect(chosen).toHaveText(/Guessed/);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+
+  offline = true;
+  await page.getByRole('button', { name: 'Misread it' }).tap();
+  await expect(page.getByText('Your choice may not be saved.')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Could not reach the app.');
+  await expect(chosen).toHaveCount(0);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    expect((await faintTexts(page)).faint).toEqual([]);
+    expect(await pageFits(page)).toBe(true);
+    await page.screenshot({ path: `test-results/notebook-reason-unknown-${colorScheme}.png`, fullPage: true });
+  }
+});
+
+test('a typed note survives leaving, "Retry", a reload and the end of her sign-in, until it is saved', async ({ page }) => {
+  shown = withdrawn(null, { state: 'learning', notice: null, canRetry: true, note: 'Old note' });
+  const field = page.getByLabel('Your note');
+  const save = page.getByRole('button', { name: 'Save note' });
+  const waits = async () => {
+    await expect(field).toHaveValue('Read every line.');
+    await expect(page.getByText('Your note (not saved yet)')).toBeVisible();
+  };
+  const signIn = async () => {
+    await page.getByLabel('Email').fill('someone@example.com');
+    await page.getByLabel('Password').fill('not-a-real-one');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+  };
+  const session = { id: crypto.randomUUID(), kind: 'review', questions: [shown.question], feedback: {}, finishedAt: null };
+  await page.route('**/api/sessions', (route) => route.fulfill({ json: session }));
+  await page.route('**/api/sessions/*', (route) => route.fulfill({ json: session }));
+  await page.route('**/api/auth/sign-in/email', (route) => route.fulfill({ json: {} }));
+  await page.goto(`/mistakes/${shown.questionId}`);
+  await expect(field).toHaveValue('Old note');
+  await field.fill('Read every line.');
+  await waits();
+
+  await page.getByRole('link', { name: 'Back to Mistake Notebook' }).click();
+  await expect(heading(page)).toHaveText('Mistake Notebook');
+  await page.goBack();
+  await waits();
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(heading(page)).toHaveText(/^Question 1/);
+  await page.goBack();
+  await waits();
+  await page.reload();
+  await waits();
+
+  // Her sign-in has ended when she taps "Save note".
+  token = null;
+  await page.route('**/api/mistakes/*', (route) =>
+    token ? route.fallback() : route.fulfill({ status: 401, json: { error: 'signed_out', requestId: 'r-1' } }));
+  await save.click();
+  await expect(page.getByLabel('Email')).toBeVisible();
+  token = tokenOf('other-id');
+  await signIn();
+  await expect(field).toHaveValue('Old note');
+  await expect(page.getByText('not saved yet')).toHaveCount(0);
+
+  await page.reload();
+  await expect(field).toHaveValue('Old note');
+  token = tokenOf('her-id');
+  await page.reload();
+  await waits();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    expect((await faintTexts(page)).faint).toEqual([]);
+    expect(await pageFits(page)).toBe(true);
+    await page.screenshot({ path: `test-results/notebook-unsaved-${colorScheme}.png`, fullPage: true });
+  }
+  await save.click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await expect(page.getByText('not saved yet')).toHaveCount(0);
+  await page.reload(); // the stub still has the old note, so the typed one is gone from the browser
+  await expect(field).toHaveValue('Old note');
 });
