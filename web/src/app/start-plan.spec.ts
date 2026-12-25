@@ -268,3 +268,34 @@ test('a mixed practice that fails says so in the same room, and the next try of 
   await vi.waitFor(() => expect(page.label()).toBe('Opening…'));
   expect(alerts()).toEqual([]);
 });
+
+describe('a reply that never comes', () => {
+  const mixedOf = (page: { element: HTMLElement }) => page.element.querySelector<HTMLButtonElement>('app-start-practice button')!;
+
+  test('of a lesson: two taps start one practice after 10 seconds at most', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const stuck: Provider = { provide: TODAY_ENTRY, multi: true, useValue: { sendUnsent: () => new Promise<boolean>(() => {}), next: async () => lesson } satisfies TodayEntry };
+    const page = await open(() => Response.json(replyOf(20, { plan: { size: 20, left: 20, lessonDone: false } })), [stuck]);
+    page.main()!.click();
+    page.main()!.click();
+    await vi.waitFor(() => expect(page.label()).toBe('Opening…'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(page.element.textContent).toContain('Another screen'));
+    expect(started).toEqual([{ id: expect.any(String), kind: 'practice', count: 20 }]);
+  });
+
+  test('of the plan: after 10 seconds it says so, and both buttons work', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const page = await open(() => new Promise(() => {}));
+    page.main()!.click();
+    await vi.waitFor(() => expect(page.label()).toBe('Opening…'));
+    expect(mixedOf(page).getAttribute('aria-disabled')).toBe('true');
+    await vi.advanceTimersByTimeAsync(10_100);
+    await vi.waitFor(() => expect(page.label()).toBe("Start today's plan"));
+    expect(page.element.querySelector('[role=alert]')!.textContent).toContain('Could not reach the app');
+    expect([page.main()!.getAttribute('aria-disabled'), mixedOf(page).getAttribute('aria-disabled')]).toEqual(['false', 'false']);
+    mixedOf(page).click();
+    await vi.waitFor(() => expect(page.element.textContent).toContain('Another screen'));
+    expect(started).toEqual([{ id: expect.any(String), kind: 'practice', count: 10 }]);
+  });
+});

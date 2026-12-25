@@ -17,6 +17,8 @@ const at = (step: number, completed = false): LessonPlace => ({ step, completed 
 let sent: { place: LessonPlace; reply: (error?: Failure) => void }[];
 let saved: { slug: string; step: number; completed: boolean }[];
 let order: string[];
+/** The list of lessons never comes. */
+let hangs: boolean;
 /** Who is signed in. */
 let person: string | null;
 
@@ -31,6 +33,7 @@ function start(providers = lessonEntry) {
     },
     lessons: async () => {
       order.push('get');
+      if (hangs) await new Promise(() => {});
       return { lessons: saved };
     },
   };
@@ -42,8 +45,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve));
 beforeEach(() => {
   localStorage.clear();
   person = 'her-id';
+  hangs = false;
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
 });
@@ -229,5 +234,66 @@ describe('the end of a lesson that is still kept when Today opens', () => {
     arrives();
     await vi.waitFor(() => expect(plan.step()).toEqual({ kind: 'practice', count: 15 }));
     expect(localStorage).toHaveLength(0);
+  });
+});
+
+describe('the plan does not wait long for a lesson', () => {
+  function openPlan(kept?: LessonPlace) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    if (kept) localStorage.setItem(key, JSON.stringify(kept));
+    start();
+    const today = async () => {
+      const lessonDone = saved.some(({ completed }) => completed);
+      return { open: null, due: 0, diagnostic: undefined, plan: { size: 20, left: lessonDone ? 15 : 20, lessonDone } };
+    };
+    Object.assign(TestBed.inject(Api), { today });
+    const plan = TestBed.inject(DayPlan);
+    plan.open();
+    return plan;
+  }
+
+  test.each([['its end', at(6, true)], ['a place in it', at(3)]])('if %s is never answered: it is sent once and stays kept', async (_name, kept) => {
+    const plan = openPlan(kept);
+    await vi.advanceTimersByTimeAsync(7_000);
+    expect(plan.step()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(plan.step()).toEqual({ kind: 'practice', count: 20 });
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(kept);
+    expect(order).toEqual([`put ${kept.step}`]);
+    // It arrives after all, and counts once.
+    saved = [{ slug, ...kept }];
+    sent[0]!.reply();
+    await vi.waitFor(() => expect(plan.saved()).toBe(1));
+    await vi.waitFor(() => expect(plan.step()).toMatchObject(kept.completed ? { kind: 'practice', count: 15 } : { kind: 'lesson' }));
+    expect(order.filter((what) => what !== 'get')).toEqual([`put ${kept.step}`]);
+    expect(localStorage).toHaveLength(0);
+  });
+
+  test('if the list of lessons never comes', async () => {
+    hangs = true;
+    const plan = openPlan();
+    await vi.advanceTimersByTimeAsync(8_500);
+    expect(plan.step()).toEqual({ kind: 'practice', count: 20 });
+  });
+
+  test('and a place that could not be saved is not sent again for it, but counts as hers', async () => {
+    const plan = openPlan(at(3));
+    await vi.advanceTimersByTimeAsync(10);
+    sent[0]!.reply(new Failure('unavailable'));
+    await vi.waitFor(() => expect(plan.step()).toMatchObject({ kind: 'lesson', link: '/lessons/must-be-true' }));
+    expect(order).toEqual(['put 3', 'get']);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(3));
+  });
+
+  test('a second load does not send again what is on its way', async () => {
+    const plan = openPlan(at(3));
+    await vi.advanceTimersByTimeAsync(10);
+    void plan.load();
+    await vi.advanceTimersByTimeAsync(10);
+    saved = [{ slug, ...at(3) }];
+    sent[0]!.reply();
+    await vi.waitFor(() => expect(plan.step()).toMatchObject({ kind: 'lesson' }));
+    await vi.advanceTimersByTimeAsync(100);
+    expect(sent).toHaveLength(1);
   });
 });

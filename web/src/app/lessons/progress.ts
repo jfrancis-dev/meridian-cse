@@ -49,6 +49,8 @@ export class LessonProgress {
   async sendUnsent(): Promise<boolean> {
     let saved = false;
     for (const { slug } of lessons) {
+      if (!this.kept(slug)) continue;
+      await this.last; // it may be on its way already
       const place = this.kept(slug);
       if (!place) continue;
       await this.save(slug, place).catch(() => {});
@@ -60,6 +62,16 @@ export class LessonProgress {
   /** True if the server doesn't know yet that she finished a lesson. */
   keepsAnEnd(): boolean {
     return lessons.some(({ slug }) => this.kept(slug)?.completed);
+  }
+
+  /** What the server knows, and over it what is still kept. It sends nothing, for one who has just tried that. */
+  async places(): Promise<LessonList['lessons']> {
+    const known = new Map((await this.api.lessons()).lessons.map((place) => [place.slug, place]));
+    for (const { slug } of lessons) {
+      const place = this.kept(slug);
+      if (place) known.set(slug, { slug, step: place.step, completed: place.completed || !!known.get(slug)?.completed });
+    }
+    return [...known.values()];
   }
 
   /** What the server knows, after sending what it doesn't know yet. */

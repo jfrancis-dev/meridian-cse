@@ -5,7 +5,7 @@ import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
 import type { NewSession } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
-import { explain, type Failure } from './failure';
+import { explain, Failure } from './failure';
 import { Opening } from './practice/opening';
 import { injectReward } from './today-entries';
 
@@ -137,7 +137,10 @@ export class StartPlan {
     this.tell(null);
     const step = await this.plan.next();
     // She may have left Today in the meantime.
-    if (step && this.busy()) await this.begin(step);
+    if (this.busy()) {
+      if (step) await this.begin(step);
+      else if (!this.plan.failure()) this.failure.set(new Failure('unavailable', null, true)); // it takes too long
+    }
     this.opening.release(this.id);
   }
 

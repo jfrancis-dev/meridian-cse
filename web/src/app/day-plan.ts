@@ -7,6 +7,11 @@ import { sendUnsent } from './practice/unsent';
 import { Session } from './session';
 import { TODAY_ENTRY } from './today-entries';
 
+/** How long the plan may wait for a lesson, and a tap for the plan, in milliseconds. Then it goes on without. */
+const lessonPatience = 8_000;
+const tapPatience = 10_000;
+const late = (after: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), after));
+
 /** Her plan of today: what the server says, and what she does next. Today, its main button and the modules share it. */
 @Injectable({ providedIn: 'root' })
 export class DayPlan {
@@ -65,9 +70,7 @@ export class DayPlan {
       const today = await this.api.today();
       let lesson: NextLesson | null = null;
       if (needsLesson(today)) {
-        await sending; // a lesson that she has finished may be on its way
-        if (mine !== this.newest) return;
-        lesson = await this.nextLesson();
+        lesson = await this.lessonInTime(sending, mine);
       }
       step = nextStep(today, lesson);
       reply = today;
@@ -82,11 +85,11 @@ export class DayPlan {
     for (const go of this.waiting.splice(0)) go();
   }
 
-  /** What she does next, once no load is running. Without a plan it loads again first. Null if that fails. */
+  /** What she does next, once no load is running. Without a plan it loads again first. Null if that fails or takes too long. */
   async next(): Promise<Step | null> {
     if (!this.loading && !this.step()) void this.load();
-    if (this.loading) await new Promise<void>((go) => this.waiting.push(go));
-    return this.step();
+    if (!this.loading) return this.step();
+    return Promise.race([new Promise<Step | null>((go) => this.waiting.push(() => go(this.step()))), late(tapPatience)]);
   }
 
   /** Something that waited was saved, so there is less to do now. */
@@ -99,6 +102,16 @@ export class DayPlan {
     const visit = this.visit;
     const saved = await Promise.all(this.entries.map((entry) => entry.sendUnsent?.()));
     if (saved.includes(true)) this.countAgain(visit);
+  }
+
+  /** Null if it takes too long. What is on its way then still arrives, and counts with the next load. */
+  private lessonInTime(sending: Promise<void>, mine: number): Promise<NextLesson | null> {
+    let over = false;
+    const find = async () => {
+      await sending; // a lesson that she has finished may be on its way
+      return over || mine !== this.newest ? null : this.nextLesson();
+    };
+    return Promise.race([find(), late(lessonPatience).then(() => ((over = true), null))]);
   }
 
   /** The first lesson that a module offers. If it can't say, the plan has no lesson. */
