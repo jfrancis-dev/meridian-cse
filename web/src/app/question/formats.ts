@@ -1,6 +1,8 @@
 import type { InputSignal, Type } from '@angular/core';
 import type { Format } from '../../../../shared/formats';
-import type { Stimulus } from '../../../../shared/question';
+import type { Figure, Stimulus } from '../../../../shared/question';
+import { FigurePicture } from '../figures/figure';
+import { FigureSeries } from '../figures/figure-series';
 import { DataTable } from './data-table';
 import { Passage } from './passage';
 
@@ -10,4 +12,8 @@ export const components: {
 } = {
   passage: Passage,
   table: DataTable,
+  figure_series: FigureSeries,
 };
+
+/** Draws the picture of an option. Null: no module draws them, and the options show their words. */
+export const optionPicture: Type<{ data: InputSignal<Figure> }> | null = FigurePicture;

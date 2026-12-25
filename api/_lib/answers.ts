@@ -106,7 +106,7 @@ async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promi
 
 /** What the bank says about a question once it is answered. */
 export interface Solved {
-  options: { body: string; correct: boolean; rationale: string }[];
+  options: { body: string; correct: boolean; rationale: string; visual?: unknown }[];
   solution: string;
   trap: string | null;
   source: Explanation['source'];

@@ -10,6 +10,7 @@ import type { Stimulus } from './question.js';
 export const formats = {
   passage: ['title', 'paragraphs'],
   table: ['caption', 'columns', 'rows'],
+  figure_series: ['renderer', 'figures'],
 } as const satisfies { [S in Stimulus as S['kind']]?: readonly (keyof S['data'])[] };
 
 export type Format = keyof typeof formats;

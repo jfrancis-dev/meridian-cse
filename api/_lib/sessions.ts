@@ -88,7 +88,8 @@ async function findSession(tx: pg.PoolClient, userId: string, id: string, onSkip
        v.snapshot->>'stem' as stem,
        ${publicStimulus} as stimulus,
        (select jsonb_agg(jsonb_build_object('position', o.position::int,
-            'body', v.snapshot->'options'->(o.position::int - 1)->>'body', 'visual', null) order by o.place)
+            'body', v.snapshot->'options'->(o.position::int - 1)->>'body',
+            'visual', v.snapshot->'options'->(o.position::int - 1)->'visual') order by o.place)
           from jsonb_array_elements_text(i.item->'order') with ordinality o(position, place)) as options
      from learner.sessions x
      cross join lateral jsonb_array_elements(x.items) with ordinality i(item, place)

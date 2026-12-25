@@ -129,8 +129,9 @@ Row-level security in `public` applies this. The app never reads or tests `statu
 - Nothing tells the app about a change. `syncWithBank` in `api/_lib/reviews.ts` compares before anything shows her mistakes. Call it
   first in every new read of mistakes or due reviews.
 - **Formats:** `shared/formats.ts` lists each kind the app can draw and the fields that may be sent. A question of another kind is
-  left out and logged. **Built:** `passage`, `table`. **Planned:** `figure_series` (8a), `chart` (11a). To add one: its shape in
+  left out and logged. **Built:** `passage`, `table`, `figure_series`. **Planned:** `chart` (11a). To add one: its shape in
   `shared/question.ts`, one line in `shared/formats.ts`, one line in `web/src/app/question/formats.ts`. Never list a field that states the answer.
+  The picture of an option (`visual`) is drawn by `optionPicture` in that same file of `web/`.
 
 ## 5. API
 

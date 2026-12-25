@@ -90,7 +90,7 @@ export async function loadMistake(
       skill: rest.skill.id,
       stem: rest.stem,
       stimulus: copy.stimulus_kind === null ? null : { kind: copy.stimulus_kind, data: copy.stimulus_data },
-      options: copy.options.map(({ body }, index) => ({ position: index + 1, body, visual: null })),
+      options: copy.options.map(({ body, visual }, index) => ({ position: index + 1, body, visual: visual ?? null })),
     }),
     explanation: explain(copy, chosen),
   };

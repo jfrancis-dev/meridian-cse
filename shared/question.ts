@@ -1,6 +1,16 @@
 import { z } from 'zod';
 
-/** What a question is about, shown above it. Charts and figures get their exact shape when they are built. */
+/**
+ * One figure of a series, or the picture of an option. It says only what is drawn. The bank's `alt` is not here,
+ * because one of them states the pattern.
+ */
+const figure = z.object({
+  dot: z.enum(['top-left', 'top-right', 'bottom-left', 'bottom-right']),
+  bars: z.number().int().min(1).max(6),
+});
+export type Figure = z.infer<typeof figure>;
+
+/** What a question is about, shown above it. Charts get their exact shape when they are built. */
 export const stimulus = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('passage'),
@@ -15,14 +25,17 @@ export const stimulus = z.discriminatedUnion('kind', [
     }),
   }),
   z.object({ kind: z.literal('chart'), data: z.unknown() }),
-  z.object({ kind: z.literal('figure_series'), data: z.unknown() }),
+  z.object({
+    kind: z.literal('figure_series'),
+    data: z.object({ renderer: z.literal('dot-and-bars'), figures: z.array(figure).min(3).max(5) }),
+  }),
 ]);
 export type Stimulus = z.infer<typeof stimulus>;
 
 const option = z.object({
   position: z.literal([1, 2, 3, 4]),
   body: z.string(),
-  visual: z.unknown(),
+  visual: figure.nullable(),
 });
 
 /**

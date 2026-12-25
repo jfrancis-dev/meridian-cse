@@ -1,11 +1,13 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import type { PublicQuestion } from '../../../../shared/question';
 import type { Explanation as Solved } from '../../../../shared/quiz';
+import { optionPicture } from '../question/formats';
 import { RichText } from '../question/rich-text';
 
 /** Why the answer is right, and why each other option is wrong. */
 @Component({
-  imports: [RichText],
+  imports: [NgComponentOutlet, RichText],
   selector: 'app-explanation',
   host: { class: 'panel' },
   template: `
@@ -31,6 +33,11 @@ import { RichText } from '../question/rich-text';
       <ul>
         @for (option of others(); track option.position) {
           <li>
+            @if (option.visual && picture) {
+              <div class="drawing">
+                <ng-container [ngComponentOutlet]="picture" [ngComponentOutletInputs]="{ data: option.visual }" />
+              </div>
+            }
             <strong><app-rich-text [text]="option.body" /></strong>
             <p><app-rich-text [text]="result.rationales[option.position] ?? ''" /></p>
           </li>
@@ -75,12 +82,16 @@ import { RichText } from '../question/rich-text';
       padding: 0;
       list-style: none;
     }
+    .drawing {
+      margin-bottom: 0.25rem;
+    }
   `,
 })
 export class Explanation {
   readonly question = input.required<PublicQuestion>();
   readonly explanation = input.required<Solved>();
 
+  protected readonly picture = optionPicture;
   /** Why this option is right. The solution may only say how to work it out. */
   protected readonly reason = computed(() => this.explanation().rationales[this.explanation().answer] ?? '');
   /** The bank writes a trap as `likely-not-proven`. */
