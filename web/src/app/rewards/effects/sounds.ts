@@ -37,14 +37,29 @@ export class Sounds {
   /** The last tick that was scheduled while the sound was stopped. */
   private waiting: OscillatorNode | null = null;
 
+  constructor() {
+    // The first one in a browser takes 150 ms and more. Inside a tap, the option would show as pressed only after that.
+    setTimeout(() => {
+      if (this.on()) this.prepare();
+    });
+  }
+
+  private prepare(): void {
+    try {
+      this.context ??= new AudioContext();
+    } catch {
+      // This browser has no sound, or refuses it.
+    }
+  }
+
   /** Call this inside each tap: iPhone allows sound only from there, and stops it when she leaves the app. */
   wake(): void {
     if (!this.on()) return;
+    this.prepare();
     try {
-      this.context ??= new AudioContext();
-      if (this.context.state !== 'running') this.context.resume().catch(() => {});
+      if (this.context && this.context.state !== 'running') this.context.resume().catch(() => {});
     } catch {
-      // This browser has no sound, or refuses it.
+      // Stay silent.
     }
   }
 

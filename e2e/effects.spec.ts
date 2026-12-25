@@ -101,7 +101,8 @@ test('a tap ticks at once, and the effect starts within 100 ms of the reply', as
     const place = document.querySelector('app-effect-view .place')!;
     new MutationObserver(() => (window.times.effect ||= performance.now())).observe(place, { childList: true });
   });
-  expect(await heard(page)).toEqual({ contexts: 0, notes: 0, notesInClick: 0, vibrations: 0 });
+  // The sound is ready before the tap, because making it ready takes 150 ms and more in a new browser. Nothing plays yet.
+  expect(await heard(page)).toEqual({ contexts: 1, notes: 0, notesInClick: 0, vibrations: 0 });
   await options(page).first().tap();
   await expect(effect(page)).toHaveText('+10 XP');
   const { reply, effect: start } = await page.evaluate(() => window.times);

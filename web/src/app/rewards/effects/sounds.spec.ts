@@ -41,6 +41,7 @@ class FakeContext {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
   contexts = [];
   startState = 'running';
   vibrate = vi.fn();
@@ -49,6 +50,7 @@ beforeEach(() => {
   vi.stubGlobal('navigator', { vibrate });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -71,6 +73,23 @@ test('the sound starts once, in a tap, and each sound has its notes', () => {
     for (const note of context.notes) expect(note.stops[0]!).toBeLessThanOrEqual(1.2);
   }
   expect(Math.max(...context.peaks)).toBeLessThanOrEqual(0.2);
+});
+
+test('the slow part comes before her first tap, still silent, and not at all when it is off', () => {
+  startState = 'suspended';
+  const sounds = TestBed.inject(Sounds);
+  vi.runAllTimers();
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0]!.resume).not.toHaveBeenCalled();
+  sounds.wake();
+  expect(contexts).toHaveLength(1);
+  expect(contexts[0]!.resume).toHaveBeenCalledTimes(1);
+
+  sounds.toggle();
+  TestBed.resetTestingModule();
+  TestBed.inject(Sounds);
+  vi.runAllTimers();
+  expect(contexts).toHaveLength(1);
 });
 
 test('the chime climbs the C major scale from C5', () => {
