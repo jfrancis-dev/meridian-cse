@@ -174,6 +174,7 @@ test.concurrent('8 of 10 win and pay once, also for five requests at once, and a
   const app = appFor(winner, '2027-01-05T10:00:00.567+08:00');
   await practised(winner, 'number-sequence', 20, '2027-01-05T09:00:00+08:00');
   await practised(winner, 'word-problems', 20, '2027-01-05T09:00:00+08:00');
+  await owner.query(`insert into learner.lesson_progress (user_id, lesson_slug, completed_at) values ($1, 'what-is-left', '2027-01-05')`, [winner]);
   const boss = await app.begin('number-sequence');
   await answered(boss, 'rrwrrwrrr', '2027-01-05T09:59:00+08:00');
   const last = boss.questions[9]!.id;

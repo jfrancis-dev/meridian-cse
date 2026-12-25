@@ -47,7 +47,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -521,6 +521,50 @@ test('"Which way does “if” point?" is finished by clicks, and a refresh retu
         await page.press(n < last - 1 ? 'Next sighting' : 'Continue');
       }
     } else await page.press(index < 6 ? 'Continue' : 'Finish lesson');
+  }
+  await page.shows('Lesson finished');
+  expect(refreshed).toBe(3);
+  expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+  expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+});
+
+test.each(['same-size-pieces', 'what-is-left'] as const)('%s is finished by clicks, and a refresh returns to the first part of its puzzle', async (slug) => {
+  const address = `/lessons/${slug}`;
+  const steps = contents[slug];
+  const page = await open(address);
+  const refresh = async () => {
+    await page.harness.navigateByUrl('/lessons');
+    await page.harness.navigateByUrl(address);
+  };
+  const says = (text: string) => vi.waitFor(() => expect(page.element.textContent).toContain(text));
+  let refreshed = 0;
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === 'practice') {
+      await page.shows('Question 1 of 3');
+      const { id, skill, count } = starts().at(-1)!;
+      expect([skill, count]).toEqual([step.skill, step.count]);
+      server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+      await refresh();
+      await page.shows('You got 2 of 3');
+      expect(starts().map((s) => s.id)).toEqual([id, id]);
+      await page.press('Continue');
+      continue;
+    }
+    await page.shows(`Step ${index + 1} of ${steps.length}`);
+    if (step.kind === 'bars') {
+      const last = step.asks.length;
+      const answer = async (n: number) => {
+        await says(`Part ${n + 1} of ${last}`);
+        await page.press(step.asks[n]!.choices.find(({ right }) => right)!.text);
+        await page.press(n < last - 1 ? 'Next part' : 'Continue');
+      };
+      await answer(0);
+      await says(`Part 2 of ${last}`);
+      await refresh();
+      await page.shows(`Step ${index + 1} of ${steps.length}`);
+      refreshed++;
+      for (const n of step.asks.keys()) await answer(n);
+    } else await page.press(index < steps.length - 1 ? 'Continue' : 'Finish lesson');
   }
   await page.shows('Lesson finished');
   expect(refreshed).toBe(3);

@@ -1,5 +1,6 @@
 import { lessons, type LessonInfo } from '../../../shared/lessons';
 import type { Step } from '../app/lessons/step-kinds';
+import type { Bar } from '../app/lessons/steps/bars';
 import { layouts } from '../app/lessons/steps/venn';
 import { contents } from './contents';
 
@@ -61,6 +62,18 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       check(new Set(sightings.map(({ part, named }) => `${part} ${named}`)).size === sightings.length, `${name}: a sighting twice`);
       for (const { text, feedback } of sightings) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: sighting`);
     }
+    if (step.kind === 'bars') {
+      const { prompt, bars, asks } = step;
+      const drawings = [bars, ...asks.flatMap(({ choices }) => choices.flatMap((choice) => (choice.bars ? [choice.bars] : [])))];
+      check(wordsIn(`${prompt} ${bars.map(({ text }) => text).join(' ')}`) <= 40, `${name}: bars`);
+      check(bars.length <= 4 && drawings.every(({ length }) => length === bars.length), `${name}: number of bars`);
+      check(drawings.flat().every(({ text }) => text.length <= 26), `${name}: long text of a bar`);
+      check(drawings.flat().every(({ size, pieces, filled }) => size >= 0 && filled >= 0 && filled <= pieces && pieces >= 1 && pieces <= 15), `${name}: pieces`);
+      for (const { question, choices } of asks) {
+        check(isChoice(choices, choices.filter(({ right }) => right).length), `${name}: one right choice`);
+        for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
+      }
+    }
     if (step.kind !== 'sorter') continue;
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
     for (const item of step.items) {
@@ -80,6 +93,7 @@ test.each(lessons.map((lesson) => [lesson.slug, lesson] as const))('%s follows t
 });
 
 test('the rules find a bad lesson', () => {
+  const bar = (change: Partial<Bar> = {}): Bar => ({ text: 'T', size: 1, pieces: 1, filled: 1, ...change });
   const bad: LessonInfo = { slug: 'Bad slug', topic: 't', skills: ['a'], title: 'T', minutes: 9 };
   const steps: Step[] = [
     { kind: 'recap', text: 'word '.repeat(41) },
@@ -135,6 +149,17 @@ test('the rules find a bad lesson', () => {
         { text: 'T', part: 0, named: true, feedback: 'F' },
       ],
     },
+    {
+      kind: 'bars', prompt: 'word '.repeat(39), bars: [bar(), bar({ text: 'Twenty-seven letters, in all' })],
+      asks: [
+        { question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F', bars: [bar()] }, { text: 'A', right: false, feedback: 'F' }] },
+        { question: 'word '.repeat(20), choices: [{ text: 'A', right: true, feedback: 'word '.repeat(20) }, { text: 'B', right: true, feedback: 'F' }] },
+      ],
+    },
+    ...[{ pieces: 16 }, { pieces: 2, filled: 2.5 }, { filled: -1 }, { size: -1 }].map((wrong): Step => ({
+      kind: 'bars', prompt: 'P', bars: [bar()],
+      asks: [{ question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F', bars: [bar(wrong)] }, { text: 'B', right: false, feedback: 'F' }] }],
+    })),
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
@@ -144,5 +169,7 @@ test('the rules find a bad lesson', () => {
     'step 7: circles', 'step 7: someone', 'step 7: venn', 'step 7: one must be true and one could be false', 'step 7: conclusion',
     'step 8: circles', 'step 9: someone',
     'step 10: switch', 'step 10: states', "step 10: one can tell and one can't", 'step 10: a sighting twice', 'step 10: sighting',
+    'step 11: bars', 'step 11: number of bars', 'step 11: long text of a bar', 'step 11: one right choice', 'step 11: one right choice', 'step 11: choice',
+    'step 12: pieces', 'step 13: pieces', 'step 14: pieces', 'step 15: pieces',
   ]);
 });

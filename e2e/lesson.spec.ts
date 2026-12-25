@@ -3,7 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import type { LessonPlace } from '../shared/lesson-progress.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
-import { faintTexts, heading, nextButton, options, pageFits } from './page-checks.js';
+import { sameSizePieces } from '../web/src/lessons/basic-operations/same-size-pieces.js';
+import { whatIsLeft } from '../web/src/lessons/word-problems/what-is-left.js';
+import { faintTexts, heading, measure, nextButton, options, pageFits } from './page-checks.js';
 
 const slug = 'must-be-true';
 const address = `/lessons/${slug}`;
@@ -39,6 +41,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
       topics: [
         { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },
         { id: 'logic', skills: ['logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) },
+        { id: 'basic-operations', skills: [{ id: 'operations-fraction', live: 10 }] },
+        { id: 'word-problems', skills: [{ id: 'problems-percent', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -1008,6 +1012,166 @@ test('the switches work by keyboard alone on a phone on its side, and fit with t
     );
     expect(cut).toEqual([]);
     const { after, height } = await switchParts(page);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(after.top).toBeLessThan(height - 48); // its first line
+  });
+});
+
+const barsStep = (page: Page) => page.locator('app-bars');
+const barsReply = (page: Page) => barsStep(page).getByRole('status');
+/** The questions of a puzzle with bars. */
+const asksOf = (lesson: typeof sameSizePieces, step: number) => {
+  const found = lesson[step - 1]!;
+  if (found.kind !== 'bars') throw new Error(`step ${step} has no bars`);
+  return found.asks;
+};
+/** Where the parts of a `bars` step are. `all`: the drawing with the card and its choices, `places`: of the choices on the page. */
+const barsParts = (page: Page) =>
+  barsStep(page).evaluate((root) => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const [drawing, card, answers, after] = [box('.panel'), box('.card'), box('.answers'), box('.after')];
+    return {
+      height: innerHeight,
+      all: Math.max(drawing.bottom, answers.bottom) - Math.min(drawing.top, card.top),
+      isBeside: drawing.right <= card.left,
+      after: { top: after.top, bottom: after.bottom },
+      // In the layout, because a button that was tapped is still moving back.
+      places: [...root.querySelectorAll<HTMLElement>('.answers button')].map((button) => {
+        let [x, y] = [0, 0];
+        for (let at: HTMLElement | null = button; at; at = at.offsetParent as HTMLElement | null) [x, y] = [x + at.offsetLeft, y + at.offsetTop];
+        return [x, y, button.offsetWidth, button.offsetHeight].join(' ');
+      }),
+      cut: [...root.querySelectorAll('p, button, div')].filter((e) => !e.closest('.visually-hidden') && e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.textContent),
+    };
+  });
+/** The drawing, the card and the choices fit one screen, and the reply is on it. */
+async function barsFit(page: Page) {
+  const { all, after, height, cut } = await barsParts(page);
+  expect(all).toBeLessThanOrEqual(height);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.bottom).toBeLessThanOrEqual(height);
+  expect(cut).toEqual([]);
+  expect(await pageFits(page)).toBe(true);
+}
+/** Taps every wrong choice of each question, then the right one. No choice moves. */
+async function solveBars(page: Page, asks: ReturnType<typeof asksOf>, doubled = false) {
+  for (const [index, { choices }] of asks.entries()) {
+    await expect(page.getByText(`Part ${index + 1} of ${asks.length}`)).toBeVisible();
+    await expect(barsReply(page)).toHaveText('');
+    const { places } = await barsParts(page);
+    for (const { text, right } of [...choices].sort((a, b) => Number(a.right) - Number(b.right))) {
+      await look(page);
+      if (doubled && right) await doubleTap(page, text, [60, 200, 300][index]!);
+      else await button(page, text).tap();
+      await expect(barsReply(page)).toContainText(right ? `✓ ${text}.` : `✗ Not “${text}”.`);
+      await barsFit(page);
+      expect((await barsParts(page)).places, text).toEqual(places);
+    }
+    if (index === asks.length - 1) break;
+    if (doubled) await doubleTap(page, 'Next part', [60, 120][index]!);
+    else {
+      await look(page);
+      await button(page, 'Next part').tap();
+    }
+  }
+}
+
+test('"Same-size pieces first" can be finished by tap, each reply is on the screen, and a double tap gives no answer', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 375, height: 667 });
+  const server = await stub(page, 0, 'same-size-pieces');
+  server.place = null;
+  const passOn = async (title: string, name = 'Continue') => {
+    await expect(heading(page)).toHaveText(title);
+    await look(page);
+    await button(page, name).tap();
+  };
+  await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
+  await solveBars(page, asksOf(sameSizePieces, 1), true);
+  await passOn('Step 1 of 7');
+  await passOn('Step 2 of 7');
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await look(page);
+  await button(page, '2 pieces').tap();
+  await look(page);
+  await button(page, 'Next part').tap();
+  await expect(page.getByText('Part 2 of 2')).toBeVisible();
+  await page.reload();
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await solveBars(page, asksOf(sameSizePieces, 3));
+  await passOn('Step 3 of 7');
+  await passOn('Step 4 of 7');
+  for (const number of [1, 2, 3]) {
+    await expect(heading(page)).toHaveText(`Question ${number} of 3`);
+    await look(page);
+    await options(page).first().tap();
+    await look(page);
+    await button(page, number < 3 ? 'Next question' : 'See results').tap();
+  }
+  await passOn('You got 3 of 3');
+  await expect(heading(page)).toHaveText('Step 6 of 7');
+  await solveBars(page, asksOf(sameSizePieces, 6));
+  await passOn('Step 6 of 7');
+  await passOn('Step 7 of 7', 'Finish lesson');
+  await expect(heading(page)).toHaveText('Lesson finished');
+  expect(server.place).toEqual({ step: 0, completed: true });
+});
+
+for (const [width, height, colorScheme] of [[375, 667, 'dark'], [768, 1024, 'light'], [844, 390, 'light']] as const)
+  test(`the bars of "Percent of what is left" fit, and each reply is on the screen, at ${width}px in ${colorScheme}`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme });
+    const server = await stub(page, 0, 'what-is-left');
+    for (const step of [1, 3, 6]) {
+      server.place = { step: step - 1, completed: false };
+      await open(page, `Step ${step} of 7`, '/lessons/what-is-left');
+      await solveBars(page, asksOf(whatIsLeft, step));
+      expect((await barsParts(page)).isBeside).toBe(width >= 768);
+      const { faint, small, faintBorders } = await measure(page, 'app-bars');
+      expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+    }
+  });
+
+test('the bars work by keyboard alone on a phone on its side, and fit with text at 200%', async ({ page }) => {
+  const server = await stub(page, 0, 'same-size-pieces');
+  await page.setViewportSize({ width: 844, height: 390 });
+  const press = async (name: string, key: 'Enter' | 'Space' = 'Enter') => {
+    const isOn = () => button(page, name).evaluate((e) => e === document.activeElement);
+    for (let i = 0; i < 12 && !(await isOn()); i++) await page.keyboard.press('Tab');
+    await expect(button(page, name)).toBeFocused();
+    await page.keyboard.press(key);
+  };
+  const solve = async (check: () => Promise<void>) => {
+    const asks = asksOf(sameSizePieces, 1);
+    for (const [index, { choices }] of asks.entries()) {
+      if (index > 0) await expect(barsStep(page).locator('.card')).toBeFocused();
+      const [wrong, right] = [choices[0]!, choices.find((choice) => choice.right)!];
+      for (const [name, key, mark] of [[wrong.text, 'Space', '✗'], [right.text, 'Enter', '✓']] as const) {
+        await press(name, key);
+        await expect(barsReply(page)).toContainText(mark);
+        await expect(button(page, name)).toBeFocused();
+        await check();
+      }
+      await press(index < asks.length - 1 ? 'Next part' : 'Continue');
+    }
+    await expect(heading(page)).toHaveText('Step 2 of 7');
+    await expect(heading(page)).toBeFocused();
+  };
+  await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
+  await solve(async () => {
+    expect((await barsParts(page)).isBeside).toBe(true);
+    await barsFit(page);
+  });
+
+  server.place = null;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  await solve(async () => {
+    expect(await pageFits(page)).toBe(true);
+    const { after, height, cut } = await barsParts(page);
+    expect(cut).toEqual([]);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });
