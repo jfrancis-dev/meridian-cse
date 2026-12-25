@@ -4,17 +4,16 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { ErrorCode } from '../../../../shared/api';
-import type { NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
+import type { Feedback, NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
-import { MissReason } from '../mistakes/miss-reason';
 import { Moments } from '../moments';
 import { Question } from '../question/question';
-import { RichText } from '../question/rich-text';
 import { Session } from '../session';
-import { Explanation } from './explanation';
 import { Problem } from './problem';
 import { ReportProblem } from './report-problem';
+import { ResultPanel } from './result-panel';
+import { Results } from './results';
 import { dropUnsent, keepUnsent, readUnsent } from './unsent';
 
 /** After these replies, sending the same answer again would change nothing. */
@@ -26,10 +25,10 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [Explanation, MissReason, Problem, Question, ReportProblem, RichText, RouterLink],
+  imports: [Problem, Question, ReportProblem, ResultPanel, Results, RouterLink],
   selector: 'app-player',
   template: `
-    <main class="screen">
+    <main class="screen" [class.asking]="!results() && question()" [class.wide]="!results() && question()?.stimulus">
       @if (results(); as results) {
         <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null">{{
           results.answered ? 'You got ' + results.correct + ' of ' + results.answered : 'Nothing left to practise here'
@@ -37,60 +36,49 @@ const oneHour = 3_600_000;
         @if (skipped()) {
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
+        @if (results.answered) {
+          <app-results [questions]="questions()" [feedback]="quiz()?.feedback ?? {}" [cards]="cards()" />
+        }
         <!-- A lesson puts its own button here instead. -->
         <ng-content>
-          <a routerLink="/">Back to Today</a>
+          <a class="main" routerLink="/">Back to Today</a>
           <a routerLink="/mistakes">Mistake Notebook</a>
         </ng-content>
       } @else if (question(); as current) {
-        <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
-          >Question {{ index() + 1 }} of {{ questions().length }}</h1>
+        <div class="top">
+          <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
+            >Question {{ index() + 1 }} of {{ questions().length }}</h1>
+          <div class="bar" aria-hidden="true"><div [style.width.%]="((index() + 1) / questions().length) * 100"></div></div>
+        </div>
         @if (skipped()) {
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
         @for (item of [current]; track item.id) {
           <app-question
-            [question]="item" [result]="feedback() ?? null" [chosen]="chosen()" (chosenChange)="answer($event)"
-          />
-        }
-        <p #status class="status" role="status" tabindex="-1">
-          @if (feedback(); as feedback) {
-            @if (feedback.correct) {
-              Correct
-            } @else {
-              Not correct. The correct answer is: <app-rich-text [text]="correctAnswer()" />
-            }
-          } @else if (saving()?.trying) {
-            Checking your answer…
-          }
-        </p>
-        @if (feedback()?.xp; as xp) {
-          <p class="soft">+{{ xp }} XP</p>
-        }
-        @if (feedback(); as feedback) {
-          <app-explanation [question]="current" [explanation]="feedback" />
-          @if (!feedback.correct) {
-            @for (item of [current]; track item.id) {
-              <app-miss-reason [questionId]="item.id" [reason]="feedback.reason" />
-            }
-          }
-        }
-        @if (failure(); as failure) {
-          <app-problem [failure]="failure" />
-        }
-        @if (feedback()) {
-          @if (nextId()) {
-            <button type="button" (click)="next()">Next question</button>
-          } @else {
-            <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
-              {{ finishing() ? 'Opening…' : 'See results' }}
-            </button>
-          }
-        } @else if (saving()?.again) {
-          <button type="button" [attr.aria-disabled]="saving()?.trying" (click)="tryAgain()">Try again</button>
-        }
-        @for (item of [current]; track item.id) {
-          <app-report-problem [questionId]="item.id" [version]="item.version" />
+            [class.split]="item.stimulus" [question]="item" [result]="feedback() ?? null"
+            [chosen]="chosen()" (chosenChange)="answer($event)"
+          >
+            <app-report-problem [questionId]="item.id" [version]="item.version" />
+            <app-result-panel
+              [question]="item" [feedback]="feedback() ?? null"
+              [checking]="!!saving()?.trying" [failed]="!!failure() || !!saving()?.again"
+            >
+              @if (failure(); as failure) {
+                <app-problem [failure]="failure" />
+              }
+              @if (feedback()) {
+                @if (nextId()) {
+                  <button type="button" (click)="next()">Next question</button>
+                } @else {
+                  <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
+                    {{ finishing() ? 'Opening…' : 'See results' }}
+                  </button>
+                }
+              } @else if (saving()?.again) {
+                <button type="button" [attr.aria-disabled]="saving()?.trying" (click)="tryAgain()">Try again</button>
+              }
+            </app-result-panel>
+          </app-question>
         }
       } @else if (failure(); as failure) {
         <h1>The practice could not load</h1>
@@ -102,11 +90,68 @@ const oneHour = 3_600_000;
     </main>
   `,
   styles: `
-    /* Keeps its line while it is empty, so the screen does not jump when the text comes. */
-    .status {
-      min-height: 1.5em;
-      font-size: 1.125rem;
-      font-weight: 650;
+    main {
+      gap: 0.75rem;
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    /* On a phone the question fills the screen, so that the result is at the bottom of it. */
+    .asking {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      min-height: 100svh;
+    }
+    .asking:has(app-result-panel.open) {
+      padding-bottom: 0;
+    }
+    app-question {
+      flex: 1;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .top h1 {
+      font-size: 1rem;
+    }
+    /* It has the focus for screen readers, but it is not a control. */
+    h1 {
+      outline: none;
+    }
+    .bar {
+      flex: 1;
+      height: 0.5rem;
+      border: 1px solid var(--control-line);
+      border-radius: 1rem;
+      background: var(--muted);
+      overflow: hidden;
+    }
+    .bar div {
+      height: 100%;
+      background: var(--accent);
+    }
+    app-result-panel button {
+      flex: 1 1 auto;
+    }
+    .main {
+      justify-self: stretch;
+      padding: 0.75rem 1.25rem;
+      border: 2px solid var(--accent);
+      border-radius: 0.75rem;
+      background: var(--accent);
+      box-shadow: 0 3px 0 var(--control-line);
+      color: var(--on-accent);
+      text-align: center;
+      text-decoration: none;
+    }
+    @media (min-width: 64rem) {
+      .asking {
+        min-height: 0;
+      }
+      .wide {
+        width: min(100%, 72rem);
+      }
     }
     /* A text already says that these are busy, so they stay easy to read. */
     button[aria-disabled='true'] {
@@ -126,9 +171,9 @@ export class Player {
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
-  private readonly status = viewChild<ElementRef<HTMLElement>>('status');
+  private readonly panel = viewChild(ResultPanel);
 
-  private readonly quiz = signal<QuizSession | null>(null);
+  protected readonly quiz = signal<QuizSession | null>(null);
   /** The id of the question on the screen. */
   private readonly place = signal<string | null>(null);
   private shownAt = 0;
@@ -143,11 +188,17 @@ export class Player {
   protected readonly index = computed(() => this.questions().findIndex((q) => q.id === this.place()));
   protected readonly question = computed(() => this.questions()[this.index()]);
   protected readonly feedback = computed(() => this.quiz()?.feedback[this.place() ?? '']);
-  protected readonly correctAnswer = computed(
-    () => this.question()?.options.find((o) => o.position === this.feedback()?.answer)?.body ?? '',
-  );
   /** The first question without an answer. */
   protected readonly nextId = computed(() => this.questions().find((q) => !this.quiz()?.feedback[q.id])?.id);
+  /** The questions she answered since the practice loaded. */
+  private readonly answeredNow = signal<string[]>([]);
+  /** Only the reply to an answer says exactly what it did to a card, a practice opened again does not. */
+  protected readonly cards = computed(() => {
+    const answered = Object.entries(this.quiz()?.feedback ?? {});
+    if (answered.some(([id]) => !this.answeredNow().includes(id))) return null;
+    const count = (card: Feedback['card']) => answered.filter(([, feedback]) => feedback.card === card).length;
+    return { cracked: count('cracked'), gold: count('mastered') };
+  });
   /** Goes back to null with each new question. */
   protected readonly chosen = linkedSignal<string | null, number | null>({
     source: this.place,
@@ -163,6 +214,7 @@ export class Player {
 
   protected async load(id: string): Promise<void> {
     this.quiz.set(null);
+    this.answeredNow.set([]);
     this.place.set(null);
     this.results.set(null);
     this.failure.set(null);
@@ -203,7 +255,7 @@ export class Player {
     this.place.set(questionId);
     this.shownAt = performance.now();
     void this.router.navigate([], { queryParams: { q: questionId }, replaceUrl: true });
-    this.focus(this.heading);
+    this.focusHeading();
   }
 
   protected next(): void {
@@ -240,8 +292,9 @@ export class Player {
       dropUnsent(id, answer.id);
       if (this.isGone(id)) return;
       this.quiz.update((quiz) => quiz && { ...quiz, feedback: { ...quiz.feedback, [answer.questionId]: feedback } });
+      this.answeredNow.update((ids) => [...ids, answer.questionId]);
       this.saving.set(null);
-      if (again) this.focus(this.status); // "Try again" is gone
+      if (again) afterNextRender(() => this.panel()?.focusStatus(), { injector: this.injector }); // "Try again" is gone
       this.moments.report({ kind: feedback.correct ? 'correct' : 'missed', feedback });
       if (feedback.card) this.moments.report({ kind: feedback.card });
     } catch (error) {
@@ -290,7 +343,7 @@ export class Player {
       const results = await this.api.finish(id);
       if (this.isGone(id)) return;
       this.results.set(results);
-      this.focus(this.heading);
+      this.focusHeading();
     } catch (error) {
       if (!this.isGone(id)) await this.fail(error);
     } finally {
@@ -305,8 +358,8 @@ export class Player {
     else this.failure.set(failure);
   }
 
-  private focus(target: () => ElementRef<HTMLElement> | undefined): void {
+  private focusHeading(): void {
     if (this.destroyRef.destroyed) return;
-    afterNextRender(() => target()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => this.heading()?.nativeElement.focus(), { injector: this.injector });
   }
 }

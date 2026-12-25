@@ -45,7 +45,7 @@ async function open(url: string) {
   const harness = await RouterTestingHarness.create(url);
   const element = harness.fixture.nativeElement as HTMLElement;
   const button = (name: string) => [...element.querySelectorAll('button')].find((b) => b.textContent!.includes(name));
-  const status = () => element.querySelector('main > [role=status]')?.textContent?.trim();
+  const status = () => element.querySelector('app-result-panel .status')?.textContent?.trim();
   return { harness, element, button, status, heading: () => element.querySelector('h1')?.textContent };
 }
 
@@ -194,6 +194,8 @@ describe('the player', () => {
     fakeServer(() => Response.json({ ...quiz, feedback: { 'q-1': feedbackTo(1), 'q-2': feedbackTo(3) } }));
     const { element, button, heading } = await open('/practice/s-1?q=q-1');
     await vi.waitFor(() => expect(heading()).toBe('Question 1 of 3'));
+    button('Explain more')!.click();
+    await vi.waitFor(() => expect(element.querySelector('app-explanation')).not.toBeNull());
     const text = (selector: string) =>
       [...element.querySelectorAll(`app-explanation ${selector}`)].map((e) => e.textContent!.trim());
     expect(text('section :is(h2, p)')).toEqual([
@@ -210,6 +212,8 @@ describe('the player', () => {
     await TestBed.inject(Router).navigateByUrl('/'); // a correct answer has three wrong options left
     await TestBed.inject(Router).navigateByUrl('/practice/s-1?q=q-2');
     await vi.waitFor(() => expect(heading()).toBe('Question 2 of 3'));
+    button('Explain more')!.click();
+    await vi.waitFor(() => expect(element.querySelector('app-explanation')).not.toBeNull());
     expect(text('li p')).toEqual(['Reason 1', 'Reason 4', 'Reason 2']);
     expect(text('section :is(h2, p)')).toEqual([
       'Why the correct answer is right', 'Reason 3', 'Because of this.', 'The trap: likely not proven',
@@ -219,8 +223,10 @@ describe('the player', () => {
 
   test('a solution that repeats the reason of the correct answer shows once', async () => {
     fakeServer(() => Response.json({ ...quiz, feedback: { 'q-1': { ...feedbackTo(3), solution: 'Reason 3', trap: null } } }));
-    const { element, heading } = await open('/practice/s-1?q=q-1');
+    const { element, button, heading } = await open('/practice/s-1?q=q-1');
     await vi.waitFor(() => expect(heading()).toBe('Question 1 of 3'));
+    button('Explain more')!.click();
+    await vi.waitFor(() => expect(element.querySelector('app-explanation')).not.toBeNull());
     expect([...element.querySelectorAll('app-explanation section p')].map((p) => p.textContent)).toEqual(['Reason 3']);
   });
 

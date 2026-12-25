@@ -69,7 +69,7 @@ async function open(url = '/practice/s-1') {
   document.body.append(element); // or nothing can have the focus
   const button = (name: string) => [...element.querySelectorAll('button')].find((b) => b.textContent!.includes(name));
   const heading = () => element.querySelector('h1')?.textContent;
-  const status = () => element.querySelector('main > [role=status]')?.textContent?.trim();
+  const status = () => element.querySelector('app-result-panel .status')?.textContent?.trim();
   const pressed = () => element.querySelector('[aria-pressed=true]')?.textContent?.trim();
   return { element, button, heading, status, pressed, router: TestBed.inject(Router) };
 }
@@ -456,6 +456,80 @@ describe('"Report a problem"', () => {
     await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
     expect(page.element.querySelector('form')).toBeNull();
     expect(page.button('Report a problem')).toBeDefined();
+  });
+});
+
+describe('the short result and "Explain more"', () => {
+  const wrong: Feedback = { ...right, correct: false, chosen: 1, xp: 0 };
+  const reason = (element: HTMLElement) => element.querySelector('app-result-panel .reason')?.textContent;
+
+  test('it gives the reason of the right option after a right answer, and of her own after a miss', async () => {
+    const page = await answered();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(reason(page.element)).toBe('Reason 3');
+    expect(page.element.querySelector('app-miss-reason, app-explanation')).toBeNull();
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+    expect(page.status()).toBe('');
+    replies.answer = () => Response.json(wrong);
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.status()).toBe('Not correct. The correct answer is: Option 3'));
+    expect(reason(page.element)).toBe('Reason 1');
+    expect(page.element.querySelectorAll('app-miss-reason button')).toHaveLength(4);
+  });
+
+  test('"Explain more" moves the focus to the explanation, keeps her reason, and the next question starts closed', async () => {
+    replies.answer = () => Response.json(wrong);
+    const page = await answered();
+    await vi.waitFor(() => expect(page.button('Misread it')).toBeDefined());
+    const reasons = page.element.querySelector('app-miss-reason');
+    page.button('Misread it')!.click();
+    page.button('Explain more')!.click();
+    await vi.waitFor(() => expect(document.activeElement?.localName).toBe('app-explanation'));
+    expect(document.activeElement!.getAttribute('aria-label')).toBe('Explanation');
+    expect(page.element.querySelector('app-miss-reason')).toBe(reasons);
+    expect(reasons!.querySelector('[aria-pressed=true]')!.textContent).toContain('Misread it');
+    expect(page.button('Explain more')).toBeUndefined();
+    expect(reason(page.element)).toBeUndefined();
+    expect(sent.filter((s) => s.url.startsWith('/api/mistakes'))).toHaveLength(1);
+
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.button('Explain more')).toBeDefined());
+    expect(page.element.querySelector('app-explanation')).toBeNull();
+  });
+});
+
+describe('the results', () => {
+  const results = (element: HTMLElement) => element.querySelector('app-results')?.textContent;
+
+  test('they show the cards of this visit, and none after the practice is opened again', async () => {
+    const paid: Feedback = { ...right, xp: 30, card: 'cracked' };
+    replies.session = () => Response.json(quizWith(1));
+    replies.answer = () => Response.json(paid);
+    replies.finish = () => Response.json({ answered: 1, correct: 1 });
+    const page = await answered();
+    await vi.waitFor(() => expect(page.button('See results')).toBeDefined());
+    page.button('See results')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 1'));
+    expect(results(page.element)).toContain('+30 XP');
+    expect(results(page.element)).toContain('1 card cracked');
+
+    replies.session = () => Response.json(quizWith(1, { feedback: { 'q-1': paid }, finishedAt: '2027-01-05T00:00:00.000Z' }));
+    await page.router.navigateByUrl('/');
+    await page.router.navigateByUrl('/practice/s-1');
+    await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 1'));
+    expect(results(page.element)).toContain('+30 XP');
+    expect(results(page.element)).not.toContain('card cracked');
+  });
+
+  test('without an answer there are no dots and no sentence', async () => {
+    replies.session = () => Response.json(quizWith(1, { finishedAt: '2027-01-05T00:00:00.000Z' }));
+    replies.finish = () => Response.json({ answered: 0, correct: 0 });
+    const page = await open();
+    await vi.waitFor(() => expect(page.heading()).toBe('Nothing left to practise here'));
+    expect(page.element.querySelector('app-results')).toBeNull();
   });
 });
 

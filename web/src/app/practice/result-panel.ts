@@ -1,0 +1,256 @@
+import {
+  afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, signal, viewChild,
+} from '@angular/core';
+import type { PublicQuestion } from '../../../../shared/question';
+import type { Feedback } from '../../../../shared/quiz';
+import { MissReason } from '../mistakes/miss-reason';
+import { RichText } from '../question/rich-text';
+import { Explanation } from './explanation';
+
+/**
+ * What an answer led to, at the bottom of the screen: a short result, and the full explanation if she asks for it.
+ * The player puts its problem and its one main button into it. Give each question its own, or it would start open.
+ */
+@Component({
+  imports: [Explanation, MissReason, RichText],
+  selector: 'app-result-panel',
+  host: {
+    '[class.open]': 'open()',
+    '[class.checking]': 'checking() && !failed()',
+    '[class.explained]': 'explained()',
+    '(document:focusin)': 'focused($event.target)',
+  },
+  template: `
+    @let result = feedback();
+    <div class="summary">
+      <!-- Always there, or a screen reader would not say what comes into it. -->
+      <p #status class="status" [class.right]="result?.correct" [class.wrong]="result && !result.correct" role="status" tabindex="-1">
+        @if (result) {
+          @if (result.correct) {
+            Correct
+          } @else {
+            Not correct.<span class="visually-hidden"> The correct answer is: <app-rich-text [text]="correctAnswer()" /></span>
+          }
+        } @else if (checking()) {
+          Checking your answer…
+        }
+      </p>
+      @if (result?.xp; as xp) {
+        <p class="soft">+{{ xp }} XP</p>
+      }
+      <ng-content select="app-problem" />
+      @if (result) {
+        @if (!explained()) {
+          <p class="reason"><app-rich-text [text]="result.rationales[result.chosen] ?? ''" /></p>
+        }
+        @if (!result.correct) {
+          <app-miss-reason [questionId]="question().id" [reason]="result.reason" />
+        }
+      }
+    </div>
+    @if (result && explained()) {
+      <app-explanation
+        #explanation tabindex="-1" role="region" aria-label="Explanation" [question]="question()" [explanation]="result"
+      />
+    }
+    <div #actions class="actions">
+      @if (result && !explained()) {
+        <button type="button" class="quiet" (click)="explain()">Explain more</button>
+      }
+      <ng-content />
+    </div>
+  `,
+  styles: `
+    /* Until there is something to show, it takes no place. */
+    :host {
+      position: absolute;
+    }
+    :host(.open) {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      max-height: 60vh;
+      max-height: 60svh;
+      margin: auto -1.25rem 0;
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      border-radius: 1rem 1rem 0 0;
+      background: var(--card);
+      animation: slide 180ms ease-out;
+    }
+    /* A normal save is faster than this, and then it doesn't flicker. */
+    :host(.checking) {
+      animation: appear 1ms 400ms backwards;
+    }
+    @keyframes slide {
+      from {
+        transform: translateY(100%);
+      }
+    }
+    @keyframes appear {
+      from {
+        visibility: hidden;
+      }
+    }
+    .summary {
+      position: relative;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 0.5rem 1rem;
+    }
+    .summary > * {
+      grid-column: 1 / -1;
+    }
+    .status {
+      font-size: 1.125rem;
+      font-weight: 650;
+    }
+    .status:has(+ .soft) {
+      grid-column: 1;
+    }
+    .status + .soft {
+      grid-column: 2;
+    }
+    .right {
+      color: var(--right);
+    }
+    .wrong {
+      color: var(--problem);
+    }
+    .right::before {
+      content: '✓ ';
+      content: '✓ ' / '';
+    }
+    .wrong::before {
+      content: '✗ ';
+      content: '✗ ' / '';
+    }
+    .reason {
+      overflow-wrap: anywhere;
+    }
+    /* The padding leaves room for the ring of what has the focus. */
+    :host(.open) .summary {
+      min-height: 0;
+      padding: 0.75rem 1.25rem 0.5rem;
+      overflow-y: auto;
+    }
+    :host(.open) .actions {
+      display: flex;
+      flex: none;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding: 0.5rem 1.25rem max(0.75rem, env(safe-area-inset-bottom));
+    }
+    .actions button {
+      flex: 1 1 auto;
+    }
+    .actions:empty {
+      display: none;
+    }
+    /* Now the result is a part of the page, and only the buttons stay at the bottom. */
+    :host(.explained) {
+      display: contents;
+    }
+    :host(.explained) .summary {
+      padding: 0;
+      overflow: visible;
+    }
+    :host(.explained) .actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      margin: auto -1.25rem 0;
+      border-top: 1px solid var(--line);
+      background: var(--page);
+    }
+    app-explanation {
+      scroll-margin-top: 0.5rem;
+      outline: none;
+    }
+    @media (min-width: 64rem) {
+      :host(.open),
+      :host(.explained) .actions {
+        margin-inline: 0;
+      }
+    }
+  `,
+})
+export class ResultPanel {
+  readonly question = input.required<PublicQuestion>();
+  readonly feedback = input<Feedback | null>(null);
+  /** The answer is on its way. */
+  readonly checking = input(false);
+  /** Something went wrong, now or in an earlier try for the same answer. */
+  readonly failed = input(false);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly status = viewChild.required<ElementRef<HTMLElement>>('status');
+  private readonly actions = viewChild.required<ElementRef<HTMLElement>>('actions');
+  private readonly explanation = viewChild('explanation', { read: ElementRef<HTMLElement> });
+
+  protected readonly explained = signal(false);
+  protected readonly open = computed(() => !!this.feedback() || this.checking() || this.failed());
+  protected readonly correctAnswer = computed(
+    () => this.question().options.find((o) => o.position === this.feedback()?.answer)?.body ?? '',
+  );
+
+  constructor() {
+    let asked = false;
+    effect(() => {
+      if (!this.feedback()) asked = true;
+      else if (asked) afterNextRender(() => this.showMarks(), { injector: this.injector }); // not after a refresh
+    });
+  }
+
+  focusStatus(): void {
+    this.status().nativeElement.focus();
+  }
+
+  protected explain(): void {
+    this.explained.set(true);
+    afterNextRender(
+      () => {
+        const explanation = this.explanation()?.nativeElement;
+        explanation?.focus({ preventScroll: true });
+        explanation?.scrollIntoView?.({ block: 'start' });
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The panel has just come, perhaps over the options. The last one of these is the most important. */
+  private showMarks(): void {
+    const question = this.host.nativeElement.closest('app-question');
+    const focused = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
+    const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this.keepClear(
+      [question?.querySelector('.options'), question?.querySelector('button.right'), focused],
+      calm ? 'instant' : 'smooth',
+    );
+  }
+
+  /** What the keyboard has reached must not be under the panel. The browser has scrolled it only into the window. */
+  protected focused(target: EventTarget | null): void {
+    if (!this.open() || !(target instanceof HTMLElement)) return;
+    requestAnimationFrame(() => {
+      if (target.matches(':focus-visible')) this.keepClear([target], 'instant');
+    });
+  }
+
+  /** Scrolls down until each of these ends above what sticks at the bottom, but never so far that its top is lost. */
+  private keepClear(elements: (Element | null | undefined)[], behavior: ScrollBehavior): void {
+    const cover = (this.explained() ? this.actions() : this.host).nativeElement;
+    // Its place once it stands still: it may be sliding in now.
+    const edge = window.innerHeight - cover.offsetHeight - 8;
+    let by = 0;
+    for (const element of elements) {
+      if (!element || cover.contains(element)) continue;
+      const { top, bottom } = element.getBoundingClientRect();
+      by += Math.max(0, Math.min(bottom - by - edge, top - by - 8));
+    }
+    if (by > 0) window.scrollBy({ top: by, behavior });
+  }
+}

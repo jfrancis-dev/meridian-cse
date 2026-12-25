@@ -51,7 +51,7 @@ async function open(url = '/practice/s-1') {
   const harness = await RouterTestingHarness.create(url);
   const element = harness.fixture.nativeElement as HTMLElement;
   const button = (name: string) => [...element.querySelectorAll('button')].find((b) => b.textContent!.includes(name));
-  const status = () => element.querySelector('main > [role=status]')?.textContent?.trim();
+  const status = () => element.querySelector('app-result-panel .status')?.textContent?.trim();
   await vi.waitFor(() => expect(button('Option 3')).toBeDefined());
   return { element, button, status };
 }
@@ -128,7 +128,7 @@ test.each(['cracked', 'mastered'] as const)('a "%s" card is reported once, after
   await vi.waitFor(() => expect(page.button('Next question')).toBeDefined());
   expect(heard).toEqual([{ kind: 'correct', feedback: paid }, { kind: card }]);
   expect(page.status()).toBe('Correct');
-  expect(page.element.querySelector('main > [role=status] + p')!.textContent).toBe('+30 XP');
+  expect(page.element.querySelector('app-result-panel .status + p')!.textContent).toBe('+30 XP');
 });
 
 test('an answer that earns nothing shows no XP', async () => {
@@ -172,7 +172,7 @@ test('a listener that throws disturbs neither the player nor the next listener',
   const page = await open();
   page.button('Option 3')!.click();
   await vi.waitFor(() => expect(page.status()).toBe('Correct'));
-  expect(page.element.textContent).toContain('Solution');
+  expect(page.element.textContent).toContain('Reason 3');
   expect(page.button('Try again')).toBeUndefined();
   expect(page.element.querySelector('[role=alert]')).toBeNull();
   expect(heard).toEqual([{ kind: 'correct', feedback: right }]);

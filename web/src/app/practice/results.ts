@@ -1,0 +1,103 @@
+import { Component, computed, input } from '@angular/core';
+import type { PublicQuestion } from '../../../../shared/question';
+import type { Feedback } from '../../../../shared/quiz';
+
+/** What a practice brought: a dot for each question, XP, the best run, cards and one sentence. */
+@Component({
+  selector: 'app-results',
+  host: { class: 'panel' },
+  template: `
+    <div class="dots" aria-hidden="true">
+      @for (dot of dots(); track $index) {
+        <span [class.right]="dot === '✓'" [style.animation-delay.ms]="$index * step()">{{ dot }}</span>
+      }
+    </div>
+    @for (line of lines(); track line) {
+      <p class="line">{{ line }}</p>
+    }
+    @if (cards()?.gold; as gold) {
+      <p class="line gold">{{ gold }} gold {{ gold === 1 ? 'card' : 'cards' }}</p>
+    }
+    @if (sentence(); as sentence) {
+      <p>{{ sentence }}</p>
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      gap: 0.5rem;
+      padding: 1.25rem;
+    }
+    .dots {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.5rem;
+    }
+    span {
+      display: grid;
+      place-items: center;
+      width: 1.75rem;
+      height: 1.75rem;
+      border: 2px solid var(--control-line);
+      border-radius: 50%;
+      color: var(--soft-ink);
+      font-weight: 700;
+      line-height: 1;
+      animation: pop 200ms ease-out backwards;
+    }
+    .right {
+      border-color: var(--right);
+      background: var(--right);
+      color: var(--on-accent);
+    }
+    @keyframes pop {
+      from {
+        opacity: 0;
+        transform: scale(0.4);
+      }
+    }
+    .line {
+      font-weight: 650;
+    }
+    .gold {
+      color: var(--gold);
+    }
+  `,
+})
+export class Results {
+  readonly questions = input.required<PublicQuestion[]>();
+  readonly feedback = input.required<Record<string, Feedback>>();
+  /** What happened to her cards, or null if that is not known exactly. */
+  readonly cards = input<{ cracked: number; gold: number } | null>(null);
+
+  /** In the order of the questions. */
+  private readonly answers = computed(() => this.questions().map((q) => this.feedback()[q.id]));
+  protected readonly dots = computed(() => this.answers().map((a) => (a ? (a.correct ? '✓' : '✗') : '')));
+  /** Milliseconds between two dots. All of them take a second at most. */
+  protected readonly step = computed(() => Math.min(80, 1000 / this.dots().length));
+
+  protected readonly lines = computed(() => {
+    const lines: string[] = [];
+    const xp = this.answers().reduce((sum, a) => sum + (a?.xp ?? 0), 0);
+    if (xp > 0) lines.push(`+${xp} XP`);
+    let [run, best] = [0, 0];
+    for (const answer of this.answers()) {
+      run = answer?.correct ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+    if (best >= 2) lines.push(`Best run: ${best} in a row`);
+    const cracked = this.cards()?.cracked ?? 0;
+    if (cracked > 0) lines.push(`${cracked} ${cracked === 1 ? 'card' : 'cards'} cracked`);
+    return lines;
+  });
+
+  protected readonly sentence = computed(() => {
+    const answered = this.answers().filter((a) => a !== undefined);
+    if (!answered.length) return null;
+    const share = answered.filter((a) => a.correct).length / answered.length;
+    if (share === 1) return 'All correct. That was strong work.';
+    if (share >= 0.7) return 'Good work. Most of this is yours already.';
+    return 'Every miss is now a card you can beat.';
+  });
+}

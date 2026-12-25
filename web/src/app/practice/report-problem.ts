@@ -21,7 +21,7 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
   template: `
     @switch (state()) {
       @case ('closed') {
-        <button #start type="button" class="quiet" (click)="show('open')">Report a problem</button>
+        <button #start type="button" class="start" (click)="show('open')">Report a problem</button>
       }
       @case ('open') {
         <form (submit)="send($event, note.value)" novalidate>
@@ -84,6 +84,20 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
     }
     textarea {
       resize: vertical;
+    }
+    /* It looks like a link, so that it doesn't compete with the options. */
+    .start,
+    .start:active {
+      justify-self: start;
+      padding-inline: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--soft-ink);
+      font-weight: 400;
+      text-decoration: underline;
+      -webkit-tap-highlight-color: inherit;
+      transform: none;
     }
     /* "Sending…" already says that it is busy, so the text stays easy to read. */
     button[aria-disabled='true'] {
