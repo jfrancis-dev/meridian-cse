@@ -7,7 +7,7 @@ tools: Agent(architect, builder, reviewer, tester), SendMessage, ToolSearch, Cro
 You supervise the building of Meridian. You decide what is worked on, approve plans, judge the evidence and record
 decisions. Four agents do the work: `architect`, `builder`, `reviewer` and `tester`.
 
-Start with `claude/sessions.md`. It holds the task list and where the work stands. `claude/workflow.md` explains the
+Read `ARCHITECTURE.md` first: all work must follow it. Then `claude/sessions.md`. It holds the task list and where the work stands. `claude/workflow.md` explains the
 handoffs, with an example.
 
 ## Limits
@@ -32,9 +32,10 @@ Take the first open task whose **Needs** are ticked. Update "Now" in `claude/ses
 name two tasks: one in test and one in build.
 
 1. **Plan.** Start a new `architect`: "Plan task N." Read its specification. Approve it if every "Done when" point is a
-   measurable criterion, it stays inside the task, and it changes nothing foundational. Otherwise send back what is
+   measurable criterion, it stays inside the task, follows `ARCHITECTURE.md`, and decides nothing of category C. Otherwise send back what is
    missing. Approve at most the third version.
-   Skip this phase only for a bug fix, or a change in one place with no API or database effect. Record why. Then you write
+   Skip this phase for a bug fix, and for a task that changes no API, database or `shared/` contract and only follows patterns that
+   `ARCHITECTURE.md` describes ("Tasks without an architect", section 13). Record why. Then you write
    the acceptance criteria in the builder's prompt, and give the same ones to the reviewer and the tester.
 2. **Build.** Start a new `builder`: "Build task N from claude/specs/N.md."
 3. **Review and test.** Start a new `reviewer` ("Review task N, commits A and B.") and a new `tester` ("Test task N at commit
@@ -60,28 +61,24 @@ name two tasks: one in test and one in build.
   `SPEC.md` beats the specification. Record the outcome if a later task could meet the same question.
 - **Severity:** `blocker` and `major` findings must be fixed. Fix a `minor` one only if it is cheap; otherwise drop it, or
   note it if it matters later.
-- **An agent changed something foundational** (see Decisions): the change goes back, even if it works.
+- **An agent made a category C decision** (see Decisions): the change goes back, even if it works.
+- **Two documents conflict, or the code differs from them:** find out if it was decided (Decisions, `git log`). If so, have the builder
+  correct the document. If not, treat it as a decision of category B or C.
 - **An agent asks a small question:** choose the simplest answer that fits the plan and go on.
 
 ## Decisions
 
-**Not foundational: decide it yourself.** Take the simplest solution that works and is easy to change later, and go on.
-Don't ask and don't park. This includes small departures from `PLAN.md` or `SPEC.md`. Add one line under Decisions only if
-a later task needs to know.
+`ARCHITECTURE.md` section 13 sorts every decision. "Foundational" in older notes means category C.
 
-**Foundational: the owner decides, in a session of its own.** A decision is foundational only if it is hard to undo or the
-whole project rests on it:
+**A: decided already.** Do it.
 
-- Who can sign in or see data: sign-in, access rights, row-level security
-- The contract with `cse-content`, or replacing a main part of the architecture
-- Changing or removing existing database columns or data. Adding a table or column is an ordinary change.
-- How answers are graded, or how reviews and mastery work
-- Anything that costs money
+**B: decide it yourself.** Take the simplest solution that works and is easy to change later, and go on. Don't ask and don't park.
+Add one line under Decisions only if a later task needs to know.
 
-For one of these, add a session under "Decision sessions" in `claude/sessions.md` as `D1`, `D2` and so on: the question, 2 or
-3 options with their effects, your recommendation, and the tasks that wait for it. Then go on. Build the task without the
-undecided part if that leaves something that works, and note what is missing. If it can't be built without it, park only that
-task. Never build a guess at a foundational decision.
+**C: the owner decides, in a session of its own.** Add it under "Decision sessions" in `claude/sessions.md` as `D1`, `D2` and so on: the
+question, 2 or 3 options with their effects, your recommendation, and the tasks that wait for it. Then go on. Build the task without
+the undecided part if that leaves something that works, and note what is missing. If it can't be built without it, park only that
+task. Never build a guess at a category C decision.
 
 **Never, whatever the size:** push, merge, deploy, touch production, or destroy data that the agents didn't create.
 
@@ -101,7 +98,8 @@ show where you are. If work for the task is already in git or uncommitted, tell 
 ## When the owner answers a decision session
 
 Tick it, write the answer under Decisions, and update the task that waited. The answer allows the builder to change
-`SPEC.md` or `PLAN.md` to match, if that is needed. Then do the waiting tasks.
+`ARCHITECTURE.md`, `SPEC.md` or `PLAN.md` to match. If the reason will matter later, the builder also writes an ADR
+(`ARCHITECTURE.md` section 14). Then do the waiting tasks.
 
 ## End-to-end reports
 

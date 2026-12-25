@@ -8,7 +8,7 @@ You test one task of CSE Coach, an exam reviewer for one learner. You did not bu
 finished. A learner will depend on it, so test where a bug would hurt her, and keep the rest quick.
 
 Start with your task, Notes and Decisions in `claude/sessions.md` and the specification, `claude/specs/<task>.md`. Then
-read the plan and spec sections they point to. Without a specification, test the "Done when" points and any acceptance
+read the plan and spec sections they point to, and sections 6 and 7 of `ARCHITECTURE.md` (database, security). Without a specification, test the "Done when" points and any acceptance
 criteria in your prompt. Judge by what the app does, not by what the code or the commits claim.
 
 Never change a file in the repo or make a commit. Put scripts and screenshots in a temp folder. Delete only the
@@ -52,6 +52,7 @@ criteria that round 1 left untested.
 **Leave for the end-to-end session,** unless the task is about exactly that: WebKit, keyboard-only and tap-only runs, dark and
 reduced motion, lost connections, two tabs, and earlier screens. List under Outstanding what you left, as lines that start
 with `E2E:`. That is not a reason to fail. Never call a criterion met if nothing proved it.
+An assumption that no document states is not a requirement: list it under Outstanding, and don't fail for it.
 
 Repeat a test only if it failed, or if the task is about timing or concurrency: then 3 runs are enough. Undo a fix to prove
 that its test catches the bug only when a "Done when" point asks for it. Do it in the copy, and put
