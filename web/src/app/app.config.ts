@@ -1,6 +1,7 @@
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
+import { effects } from './rewards/effects/effects';
 import { rewards } from './rewards/providers';
 
 export const appConfig: ApplicationConfig = {
@@ -10,5 +11,6 @@ export const appConfig: ApplicationConfig = {
     // A module adds one line here, with its list of providers: its entry on Today (`today-entries.ts`), and
     // `provideAppInitializer` to listen to moments. Today shows the entries in this order.
     ...rewards,
+    ...effects,
   ],
 };

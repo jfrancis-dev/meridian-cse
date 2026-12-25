@@ -49,11 +49,11 @@ test('the level card is never in the way of the keyboard', async ({ page }) => {
   await expect(card(page)).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   const reached: string[] = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab');
     reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim()));
   }
-  expect(reached).toEqual(['Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Sign out']);
+  expect(reached).toEqual(['Mixed practice', 'Choose a topic', 'Mistake Notebook', 'My cards', 'Sounds and vibration On', 'Sign out']);
 });
 
 for (const colorScheme of ['light', 'dark'] as const)

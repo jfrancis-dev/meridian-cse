@@ -3,6 +3,7 @@ import { Mistake } from './mistakes/mistake';
 import { Notebook } from './mistakes/notebook';
 import { Player } from './practice/player';
 import { Topics } from './practice/topics';
+import { effectScreens } from './rewards/effects/screens';
 import { Today } from './today';
 
 // The production build replaces ngDevMode with false, which drops the preview page.
@@ -23,5 +24,6 @@ export const routes: Routes = [
   { path: 'mistakes/:questionId', component: Mistake },
   ...development,
   // A module adds one line here, with the route list from its folder.
+  ...effectScreens,
   { path: '**', redirectTo: '' },
 ];

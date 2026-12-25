@@ -9,9 +9,9 @@ export const nextButton = (page: Page) => page.getByRole('button', { name: 'Next
 export const pageFits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-/** Every text on the page whose contrast with what is behind it is below 4.5:1. */
-export const faintTexts = (page: Page) =>
-  page.evaluate(() => {
+/** Every text in `root` whose contrast with what is behind it is below 4.5:1. */
+export const faintTexts = (page: Page, root = 'main') =>
+  page.evaluate((root) => {
     const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     const rgba = (color: string) => {
       pen.clearRect(0, 0, 1, 1);
@@ -25,7 +25,7 @@ export const faintTexts = (page: Page) =>
     };
     const faint: string[] = [];
     let checked = 0;
-    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(document.querySelector(root)!, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const text = walker.currentNode.textContent!.trim();
       if (!text) continue;
@@ -39,4 +39,4 @@ export const faintTexts = (page: Page) =>
       if (contrast < 4.5 || styles.some((s) => s.opacity !== '1')) faint.push(`${contrast.toFixed(2)} ${text}`);
     }
     return { checked, faint };
-  });
+  }, root);

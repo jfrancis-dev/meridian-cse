@@ -55,8 +55,8 @@ test('signs in by keyboard, survives a refresh, and signs out', async ({ page })
   await expect(today(page)).toBeVisible();
 
   const signOut = page.getByRole('button', { name: 'Sign out' });
-  // Practice, perhaps "Continue your practice", topics, sign out.
-  for (let i = 0; i < 5 && !(await signOut.evaluate((b) => b === document.activeElement)); i++)
+  // Practice, perhaps reviews and "Continue your practice", topics, notebook, what the modules add, sign out.
+  for (let i = 0; i < 12 && !(await signOut.evaluate((b) => b === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Enter');
