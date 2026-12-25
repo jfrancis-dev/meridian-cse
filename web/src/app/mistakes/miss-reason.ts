@@ -57,9 +57,6 @@ export const reasons: { value: Reason; label: string }[] = [
       align-items: center;
       gap: 0.25rem;
       padding-inline: 0.375rem;
-      border-color: var(--line);
-      background: var(--card);
-      color: var(--ink);
       text-align: start;
     }
     /* Always takes its place, so that a tap moves nothing below. */
@@ -69,7 +66,7 @@ export const reasons: { value: Reason; label: string }[] = [
     }
     .chosen {
       border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 12%, var(--card));
+      background: var(--muted);
     }
     /* The choice already shows, so the text stays easy to read while it is saved. */
     button[aria-disabled='true'] {

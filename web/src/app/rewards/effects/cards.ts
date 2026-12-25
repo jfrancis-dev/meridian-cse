@@ -45,14 +45,6 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
     </main>
   `,
   styles: `
-    :host {
-      --gold: #7a5600;
-    }
-    @media (prefers-color-scheme: dark) {
-      :host {
-        --gold: #f0c75e;
-      }
-    }
     ul {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -67,7 +59,7 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
       gap: 0.5rem;
       padding: 1rem;
       border: 1px solid var(--gold);
-      border-radius: 0.75rem;
+      border-radius: 1rem;
       background: var(--card);
       color: var(--ink);
       font-weight: 400;
@@ -79,7 +71,6 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
     }
     li a.rare-3 {
       border: 6px double var(--gold);
-      box-shadow: 0 0 0.75rem var(--gold);
     }
     .stem {
       display: -webkit-box;

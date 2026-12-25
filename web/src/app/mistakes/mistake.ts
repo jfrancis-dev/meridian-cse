@@ -67,14 +67,6 @@ import { UnsavedNotes } from './unsaved-notes';
       font-weight: 650;
     }
     textarea {
-      padding: 0.5rem 0.75rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
-      color: var(--ink);
-      /* At least 16px, or iPhone zooms in when the field gets focus. */
-      font: inherit;
-      font-weight: 400;
       resize: vertical;
     }
     /* Keeps its line while it is empty, so that "Retry" does not move. */

@@ -84,7 +84,7 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
           <ul>
             @for (mistake of all.mistakes; track mistake.questionId) {
               <li>
-                <a [routerLink]="['/mistakes', mistake.questionId]" queryParamsHandling="preserve">
+                <a class="panel" [routerLink]="['/mistakes', mistake.questionId]" queryParamsHandling="preserve">
                   <p class="soft">{{ mistake.topic.name }} · {{ mistake.skill.name }}</p>
                   <p class="stem"><app-rich-text [text]="mistake.stem" /></p>
                   <app-mistake-state [mistake]="mistake" />
@@ -118,15 +118,6 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
     }
     select {
       width: 100%;
-      min-height: 3rem;
-      padding: 0.5rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
-      color: var(--ink);
-      /* At least 16px, or iPhone zooms in when the field gets focus. */
-      font: inherit;
-      font-weight: 400;
       text-overflow: ellipsis;
     }
     ul {
@@ -142,9 +133,7 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       grid-template-columns: minmax(0, 1fr);
       gap: 0.5rem;
       padding: 1rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
+      border-color: var(--control-line);
       color: var(--ink);
       font-weight: 400;
       overflow-wrap: anywhere;

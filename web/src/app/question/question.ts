@@ -30,6 +30,7 @@ let count = 0;
           @let verdict = verdictFor(option.position);
           <button
             type="button"
+            class="quiet"
             [class.right]="verdict === 'right'"
             [class.wrong]="verdict === 'wrong'"
             [class.pressed]="!result() && picked() === option.position"
@@ -56,7 +57,7 @@ let count = 0;
       min-width: 0;
     }
     .stem {
-      font-size: 1.125rem;
+      font-size: 1.25rem;
     }
     .options {
       display: grid;
@@ -68,29 +69,24 @@ let count = 0;
       align-content: center;
       gap: 0.25rem;
       padding: 0.75rem 1rem;
-      border-color: var(--line);
-      background: var(--card);
-      color: var(--ink);
       font-weight: 400;
       text-align: start;
-      transition:
-        transform 80ms ease-out,
-        border-color 80ms ease-out;
     }
     /* The global style fades a disabled button. Here the text must stay easy to read. */
     button[aria-disabled='true'] {
       opacity: 1;
       cursor: default;
-      transform: none;
     }
     .pressed {
       border-color: var(--accent);
-      background: color-mix(in srgb, var(--accent) 12%, var(--card));
+      background: var(--muted);
     }
     .right {
+      --edge: var(--right);
       border-color: var(--right);
     }
     .wrong {
+      --edge: var(--problem);
       border-color: var(--problem);
     }
     .verdict {
@@ -101,8 +97,9 @@ let count = 0;
       color: var(--problem);
     }
     @media (prefers-reduced-motion: no-preference) {
-      button.pressed[aria-disabled='true'] {
-        transform: scale(0.98);
+      .pressed {
+        box-shadow: none;
+        transform: translateY(3px);
       }
     }
   `,

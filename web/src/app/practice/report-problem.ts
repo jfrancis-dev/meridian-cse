@@ -82,21 +82,7 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
       gap: 0.75rem;
       min-height: 3rem;
     }
-    input {
-      flex: none;
-      width: 1.25rem;
-      height: 1.25rem;
-      margin: 0;
-      accent-color: var(--accent);
-    }
     textarea {
-      padding: 0.5rem 0.75rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
-      color: var(--ink);
-      /* At least 16px, or iPhone zooms in when the field gets focus. */
-      font: inherit;
       resize: vertical;
     }
     /* "Sending…" already says that it is busy, so the text stays easy to read. */

@@ -23,7 +23,7 @@ import { LessonProgress } from './progress';
       <ul>
         @for (lesson of lessons; track lesson.slug) {
           <li>
-            <a [routerLink]="['/lessons', lesson.slug]">
+            <a class="panel" [routerLink]="['/lessons', lesson.slug]">
               <span class="title">{{ lesson.title }}</span>
               <span class="soft">{{ lesson.minutes }} minutes</span>
               @if (stateOf(lesson.slug); as state) {
@@ -49,9 +49,7 @@ import { LessonProgress } from './progress';
       justify-self: stretch;
       gap: 0.25rem;
       padding: 1rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
+      border-color: var(--control-line);
       color: var(--ink);
       font-weight: 400;
       overflow-wrap: anywhere;

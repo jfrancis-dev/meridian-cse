@@ -7,6 +7,11 @@ export interface Shown {
   option: Element | null;
 }
 
+/** The colour of an effect says what happened. The others are in the accent colour. */
+const tones: Partial<Record<Effect['kind'], 'right' | 'gold' | 'quiet'>> = {
+  correct: 'right', cracked: 'right', mastered: 'gold', levelUp: 'gold', missed: 'quiet',
+};
+
 /** False if she asked her phone for less motion. */
 export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -24,7 +29,7 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
     <div class="place" aria-live="polite">
       @for (item of items(); track item) {
         @let effect = item.effect;
-        <div [class]="effect.size">
+        <div [class]="effect.size" [attr.data-tone]="tones[effect.kind]">
           <svg viewBox="0 0 60 80" aria-hidden="true">
             @switch (effect.kind) {
               @case ('correct') {
@@ -97,12 +102,13 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
     .small,
     .medium,
     .big {
+      --tone: var(--accent);
       display: flex;
       align-items: center;
       gap: 0.6rem;
       max-width: 100%;
       padding: 0.4rem 1rem;
-      border: 2px solid var(--accent);
+      border: 2px solid var(--tone);
       border-radius: 1.5rem;
       background: var(--card);
       color: var(--ink);
@@ -110,10 +116,18 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
       line-height: 1.3;
       animation: drop 180ms ease-out;
     }
+    [data-tone='right'] {
+      --tone: var(--right);
+    }
+    [data-tone='gold'] {
+      --tone: var(--gold);
+    }
+    [data-tone='quiet'] {
+      --tone: var(--soft-ink);
+    }
     .medium {
       padding: 0.6rem 1.4rem;
       font-size: 1.25rem;
-      box-shadow: 0 0 1.5rem 0.25rem var(--accent);
     }
     .big {
       flex-direction: column;
@@ -121,7 +135,6 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
       padding: 1rem 2rem;
       font-size: 1.5rem;
       text-align: center;
-      box-shadow: 0 0 2rem 0.25rem var(--accent);
       animation-name: grow;
     }
     svg {
@@ -138,22 +151,22 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
     .points {
       padding: 0.1rem 0.6rem;
       border-radius: 1rem;
-      background: var(--accent);
+      background: var(--tone);
       color: var(--on-accent);
       white-space: nowrap;
     }
     .full {
-      fill: var(--accent);
+      fill: var(--tone);
     }
     .card {
       fill: var(--page);
-      stroke: var(--accent);
+      stroke: var(--tone);
       stroke-width: 4;
     }
     .line,
     .sign {
       fill: none;
-      stroke: var(--accent);
+      stroke: var(--tone);
       stroke-width: 4;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -166,17 +179,16 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
       fill: var(--on-accent);
     }
     .gold path {
-      fill: #e9b73c;
-      stroke: #8a6212;
+      fill: var(--gold);
+      stroke: var(--card);
       stroke-width: 1.5;
       stroke-linejoin: round;
       animation: piece 600ms ease-out;
     }
     .gold path:nth-child(even) {
-      fill: #f6d272;
+      fill-opacity: 0.75;
     }
     .gold + .star {
-      fill: #6b4a08;
       animation: appear 700ms ease-in;
     }
     @keyframes appear {
@@ -210,6 +222,7 @@ export class EffectView {
   protected readonly items = computed(() => [this.shown()].filter((shown) => shown !== null));
   private readonly points = viewChild<ElementRef<HTMLElement>>('points');
 
+  protected readonly tones = tones;
   protected readonly star = 'M30 25l4.5 9.5 10.5 1.5-7.5 7.3 1.8 10.4L30 48.8l-9.3 4.9 1.8-10.4L15 36l10.5-1.5z';
   protected readonly cracks = ['M36 5l-9 17 8 10-6 9', 'M29 41l10 12-7 9 5 13', 'M29 41l-11 3-4 10-9 3'];
 

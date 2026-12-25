@@ -4,8 +4,9 @@ import type { Stimulus } from '../../../../shared/question';
 /** Numbers are printed as the bank has them: with separators, a year would become "2,024". */
 @Component({
   selector: 'app-data-table',
+  host: { class: 'panel' },
   template: `
-    <table>
+    <table [class.wide]="data().columns.length > 5">
       <caption>{{ data().caption }}</caption>
       <thead>
         <tr>
@@ -34,13 +35,10 @@ import type { Stimulus } from '../../../../shared/question';
     :host {
       display: block;
       overflow-x: auto;
-      border-radius: 0.75rem;
-      background: var(--card);
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.875rem;
       line-height: 1.35;
     }
     caption {
@@ -53,6 +51,9 @@ import type { Stimulus } from '../../../../shared/question';
       border-top: 1px solid var(--line);
       text-align: start;
       vertical-align: top;
+    }
+    .wide :is(th, td) {
+      padding-inline: 0.25rem;
     }
     thead th {
       vertical-align: bottom;

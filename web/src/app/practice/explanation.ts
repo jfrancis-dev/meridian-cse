@@ -7,6 +7,7 @@ import { RichText } from '../question/rich-text';
 @Component({
   imports: [RichText],
   selector: 'app-explanation',
+  host: { class: 'panel' },
   template: `
     @let result = explanation();
     @if (!result.correct) {
@@ -48,8 +49,7 @@ import { RichText } from '../question/rich-text';
       grid-template-columns: minmax(0, 1fr);
       gap: 1rem;
       padding: 1rem;
-      border-radius: 0.75rem;
-      background: var(--card);
+      line-height: 1.6;
       overflow-wrap: anywhere;
     }
     section,

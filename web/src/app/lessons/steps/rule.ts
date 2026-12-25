@@ -10,7 +10,7 @@ export interface RuleStep {
   imports: [NextStep],
   selector: 'app-rule',
   template: `
-    <div>
+    <div class="panel">
       <h2>The rule</h2>
       <p>{{ step().text }}</p>
     </div>
@@ -24,8 +24,6 @@ export interface RuleStep {
     div {
       padding: 1.25rem;
       border-inline-start: 0.375rem solid var(--accent);
-      border-radius: 0.75rem;
-      background: var(--card);
       font-size: 1.125rem;
     }
     h2 {

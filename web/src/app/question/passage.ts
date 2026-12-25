@@ -4,6 +4,7 @@ import type { Stimulus } from '../../../../shared/question';
 /** Never collapsed: some questions name a paragraph by its place. */
 @Component({
   selector: 'app-passage',
+  host: { class: 'panel' },
   template: `
     <h2>{{ data().title }}</h2>
     @for (paragraph of data().paragraphs; track $index) {
@@ -15,8 +16,7 @@ import type { Stimulus } from '../../../../shared/question';
       display: grid;
       gap: 0.75rem;
       padding: 1rem;
-      border-radius: 0.75rem;
-      background: var(--card);
+      line-height: 1.6;
       overflow-wrap: anywhere;
     }
     h2 {

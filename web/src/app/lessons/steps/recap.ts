@@ -10,7 +10,7 @@ export interface RecapStep {
   imports: [NextStep],
   selector: 'app-recap',
   template: `
-    <div>
+    <div class="panel">
       <h2>Remember</h2>
       <p>{{ step().text }}</p>
     </div>
@@ -24,8 +24,6 @@ export interface RecapStep {
     div {
       padding: 1.25rem;
       border: 2px solid var(--accent);
-      border-radius: 0.75rem;
-      background: var(--card);
       font-size: 1.25rem;
       font-weight: 650;
     }

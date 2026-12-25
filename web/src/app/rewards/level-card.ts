@@ -11,7 +11,7 @@ const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
   selector: 'app-level-card',
   template: `
     @if (me(); as me) {
-      <section aria-label="Your level">
+      <section class="panel" aria-label="Your level">
         @let level = at();
         <div class="top">
           <p class="level">SG {{ level.level }}</p>
@@ -36,8 +36,6 @@ const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
       display: grid;
       gap: 0.5rem;
       padding: 1.25rem;
-      border-radius: 1rem;
-      background: var(--card);
     }
     .top {
       display: flex;
@@ -54,8 +52,9 @@ const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
     }
     .bar {
       height: 0.625rem;
-      border: 1px solid var(--line);
+      border: 1px solid var(--control-line);
       border-radius: 1rem;
+      background: var(--muted);
       overflow: hidden;
     }
     .bar div {

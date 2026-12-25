@@ -49,15 +49,7 @@ import { Session } from './session';
       font-weight: 600;
     }
     input {
-      min-height: 3rem;
       margin-bottom: 0.5rem;
-      padding: 0.5rem 0.75rem;
-      border: 1px solid var(--line);
-      border-radius: 0.75rem;
-      background: var(--card);
-      color: var(--ink);
-      /* At least 16px, or iPhone zooms in when the field gets focus. */
-      font: inherit;
     }
     .code {
       overflow-wrap: anywhere;

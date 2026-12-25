@@ -76,8 +76,8 @@ export interface SorterStep {
     .place::after {
       grid-area: 1 / 1;
       padding: 0.875rem 1rem;
-      border: 2px solid var(--line);
-      border-radius: 0.75rem;
+      border: 2px solid var(--control-line);
+      border-radius: 1rem;
       overflow-wrap: anywhere;
     }
     .card {
@@ -97,7 +97,7 @@ export interface SorterStep {
       visibility: hidden;
     }
     .cdk-drag-preview {
-      box-shadow: 0 0.375rem 1rem rgb(0 0 0 / 0.35);
+      border-color: var(--accent);
     }
     .cdk-drag-placeholder {
       opacity: 0.4;
