@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, Injectable, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { diagnosticSize } from '../../../../shared/picking';
 import type { NewSession } from '../../../../shared/quiz';
 import { Api } from '../api';
 import type { Failure } from '../failure';
@@ -12,7 +13,10 @@ class Opening {
   readonly id = signal<string | null>(null);
 }
 
-/** Starts a practice of 10 questions, mixed or about one topic, or reviews: 10 that are due, or one `question`. */
+/**
+ * Starts a practice of 10 questions, mixed or about one topic, or reviews: 10 that are due, or one `question`. Or opens
+ * the starting test.
+ */
 @Component({
   imports: [Problem],
   selector: 'app-start-practice',
@@ -62,11 +66,14 @@ export class StartPractice {
     this.opening.id.set(this.id);
     this.failure.set(null);
     try {
+      const kind = this.kind();
       const question = this.question();
-      const count = question ? 1 : 10;
-      await this.api.startSession({ id: this.id, kind: this.kind(), topic: this.topic(), question, count });
+      const count = kind === 'diagnostic' ? diagnosticSize : question ? 1 : 10;
+      const session = await this.api.startSession({ id: this.id, kind, topic: this.topic(), question, count });
+      // There is only one starting test, so the server may return the one she already has.
+      const id = kind === 'diagnostic' ? session.id : this.id;
       // She may have opened something else in the meantime.
-      if (!this.destroyRef.destroyed) await this.router.navigate(['/practice', this.id]);
+      if (!this.destroyRef.destroyed) await this.router.navigate(['/practice', id]);
     } catch (error) {
       this.failure.set(this.session.checkAccess(error));
     } finally {

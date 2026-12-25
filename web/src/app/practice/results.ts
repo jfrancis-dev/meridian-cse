@@ -1,8 +1,11 @@
 import { Component, computed, input } from '@angular/core';
 import type { PublicQuestion } from '../../../../shared/question';
-import type { Feedback } from '../../../../shared/quiz';
+import type { Feedback, SubtestResult } from '../../../../shared/quiz';
 
-/** What a practice brought: a dot for each question, XP, the best run, cards and one sentence. */
+/**
+ * What a practice brought: a dot for each question, XP, the best run, cards and one sentence. The starting test adds
+ * her score in each subtest.
+ */
 @Component({
   selector: 'app-results',
   host: { class: 'panel' },
@@ -20,6 +23,12 @@ import type { Feedback } from '../../../../shared/quiz';
     }
     @if (sentence(); as sentence) {
       <p>{{ sentence }}</p>
+    }
+    @if (subtests(); as subtests) {
+      @for (subtest of subtests; track subtest.id) {
+        <p class="line">{{ subtest.name }}: {{ subtest.correct }} of {{ subtest.answered }}</p>
+      }
+      <p>Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.</p>
     }
   `,
   styles: `
@@ -70,6 +79,8 @@ export class Results {
   readonly feedback = input.required<Record<string, Feedback>>();
   /** What happened to her cards, or null if that is not known exactly. */
   readonly cards = input<{ cracked: number; gold: number } | null>(null);
+  /** Only for the starting test. */
+  readonly subtests = input<SubtestResult[]>();
 
   /** In the order of the questions. */
   private readonly answers = computed(() => this.questions().map((q) => this.feedback()[q.id]));

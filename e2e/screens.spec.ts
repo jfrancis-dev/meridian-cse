@@ -1,6 +1,7 @@
 // Today, the notebook and a mistake: only what needs a real browser. Every reply is a stub, so this needs no sign-in.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MistakeCard, MistakeDetail } from '../shared/mistakes.js';
+import type { PublicQuestion } from '../shared/question.js';
 import { heading, pageFits } from './page-checks.js';
 
 const card = (n: number, change: Partial<MistakeCard> = {}): MistakeCard => ({
@@ -26,8 +27,8 @@ const detail: MistakeDetail = {
   },
 };
 
-/** Answers everything, but `/api/today` only when the returned function is called. */
-async function stub(page: Page): Promise<() => void> {
+/** Answers everything, but `/api/today`, with `more` in it, only when the returned function is called. */
+async function stub(page: Page, more: object = {}): Promise<() => void> {
   let arrive!: () => void;
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
   const replies: [string, unknown][] = [
@@ -39,7 +40,7 @@ async function stub(page: Page): Promise<() => void> {
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/today', async (route) => {
     await arrived;
-    await route.fulfill({ json: { open: { id: crypto.randomUUID(), answered: 3, total: 10 }, due: 5 } });
+    await route.fulfill({ json: { open: { id: crypto.randomUUID(), answered: 3, total: 10 }, due: 5, ...more } });
   });
   return arrive;
 }
@@ -48,7 +49,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`"Mixed practice" stays where it is when the reviews arrive, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const arrive = await stub(page);
+    const arrive = await stub(page, { diagnostic: null });
     await page.goto('/');
     const mixed = button(page, 'Mixed practice');
     await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
@@ -58,6 +59,32 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     const reviews = button(page, 'Start reviews (5 due)');
     await expect(reviews).toBeInViewport({ ratio: 1 });
     expect(await mixed.boundingBox()).toEqual(before);
+    const test = button(page, 'Take the starting test (40 questions)');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Tab'); // the last one of the first column
+    await expect(test).toBeFocused();
+    await expect(test).toBeInViewport({ ratio: 1 });
+    expect(await pageFits(page)).toBe(true);
+  });
+
+for (const [width, height] of [[375, 667], [1366, 768]] as const)
+  test(`the result of the starting test fits, and leads back to Today, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    (await stub(page))();
+    const questions = Array.from({ length: 40 }, (_, i): PublicQuestion => ({ ...detail.question!, id: `q-${i}`, stimulus: null }));
+    const feedback = Object.fromEntries(questions.map((q, i) =>
+      [q.id, { ...detail.explanation!, correct: i % 3 > 0, xp: i % 3 > 0 ? 10 : 0, card: null, review: null, reason: null }]));
+    const session = { id: 'd-1', kind: 'diagnostic', finishedAt: '2027-01-05T00:00:00.000Z', questions, feedback };
+    const subtests = ['Verbal Ability', 'Analytical Ability', 'Numerical Ability', 'General Information']
+      .map((name, i) => ({ id: `s-${i}`, name, answered: 10, correct: i < 2 ? 7 : 6 }));
+    await page.route('**/api/sessions/d-1', (route) => route.fulfill({ json: session }));
+    await page.route('**/api/sessions/d-1/finish', (route) => route.fulfill({ json: { answered: 40, correct: 26, subtests } }));
+    await page.goto('/practice/d-1');
+    await expect(heading(page)).toHaveText('You got 26 of 40');
+    await expect(page.locator('.dots span')).toHaveCount(40);
+    for (const line of ['Verbal Ability: 7 of 10', 'General Information: 6 of 10']) await expect(page.getByText(line)).toBeVisible();
+    expect(await pageFits(page)).toBe(true);
+    await page.getByRole('link', { name: 'Back to Today' }).tap();
+    await expect(heading(page)).toHaveText('Today');
   });
 
 test('nothing scrolls sideways at 375px with text at 200%, and no tile or card is cut', async ({ page }) => {

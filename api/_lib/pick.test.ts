@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { pickPractice, pickQuestions, type Candidate, type PracticeCandidate } from './pick.js';
+import {
+  pickDiagnostic, pickPractice, pickQuestions, type Candidate, type DiagnosticCandidate, type PracticeCandidate,
+} from './pick.js';
 
 /** Repeatable random numbers (mulberry32). */
 function seeded(seed: number) {
@@ -189,5 +191,86 @@ describe('a practice', () => {
     const candidates = [...some('weak1', 30), ...some('other', 60)];
     const first = seeds.filter((seed) => picked(candidates, 10, seed)[0]!.startsWith('weak')).length;
     expect(first).toBeLessThan(180);
+  });
+});
+
+describe('the starting test', () => {
+  const day = (n: number) => new Date(Date.UTC(2027, 0, n));
+  /** `count` questions in 5 skills. Their difficulties are 1 to 5 in turn, and `size` of them share a passage. */
+  const topic = (subtest: string, name: string, count: number, size = 1): DiagnosticCandidate[] =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `${name}-${i}`, version: 1, subtest, topic: name, skill: `${name}-skill${i % 5}`, difficulty: (i % 5) + 1,
+      stimulusId: size > 1 ? `${name}-passage${Math.floor(i / size)}` : null, lastAnsweredAt: null,
+    }));
+  const bank = [
+    ...topic('verbal', 'v1', 40, 4), ...['v2', 'v3', 'v4', 'v5', 'v6'].flatMap((name) => topic('verbal', name, 30)),
+    ...['n1', 'n2', 'n3'].flatMap((name) => topic('numerical', name, 30)),
+    ...topic('analytical', 'a1', 40, 5), ...['a2', 'a3', 'a4'].flatMap((name) => topic('analytical', name, 30)),
+    ...['g1', 'g2', 'g3', 'g4'].flatMap((name) => topic('general', name, 30)),
+  ];
+  const pick = (candidates: DiagnosticCandidate[], seed: number) => {
+    const byId = new Map(candidates.map((c) => [c.id, c]));
+    return pickDiagnostic(candidates, seeded(seed)).map((item) => byId.get(item.question_id)!);
+  };
+  const countBy = (list: DiagnosticCandidate[], keyOf: (q: DiagnosticCandidate) => string) => {
+    const counts: Record<string, number> = {};
+    for (const one of list) counts[keyOf(one)] = (counts[keyOf(one)] ?? 0) + 1;
+    return counts;
+  };
+  const placesIn = (list: DiagnosticCandidate[], subtest: string) =>
+    Object.values(countBy(list.filter((c) => c.subtest === subtest), (c) => c.topic)).sort((a, b) => b - a);
+
+  test('has 10 from each subtest, spread over its topics, with 3 easy, 4 medium and 3 hard', () => {
+    for (const seed of seeds) {
+      const picked = pick(bank, seed);
+      expect(new Set(picked).size).toBe(40);
+      expect(placesIn(picked, 'verbal')).toEqual([2, 2, 2, 2, 1, 1]);
+      expect(placesIn(picked, 'numerical')).toEqual([4, 3, 3]);
+      expect(placesIn(picked, 'analytical')).toEqual([3, 3, 2, 2]);
+      expect(placesIn(picked, 'general')).toEqual([3, 3, 2, 2]);
+      for (const subtest of ['verbal', 'numerical', 'analytical', 'general'])
+        expect(countBy(picked.filter((c) => c.subtest === subtest), (c) => (c.difficulty < 3 ? 'easy' : c.difficulty > 3 ? 'hard' : 'medium')))
+          .toEqual({ easy: 3, medium: 4, hard: 3 });
+    }
+  });
+
+  test('asks about one passage in a topic, with its questions next to each other', () => {
+    for (const seed of seeds) {
+      const picked = pick(bank, seed);
+      for (const name of ['v1', 'a1']) {
+        const places = picked.flatMap((c, place) => (c.topic === name ? [place] : []));
+        expect(new Set(places.map((place) => picked[place]!.stimulusId)).size).toBe(1);
+        expect(places.at(-1)! - places[0]!).toBe(places.length - 1);
+      }
+    }
+  });
+
+  test('mixes the subtests, so the first 10 are never from only one', () => {
+    for (const seed of seeds) expect(new Set(pick(bank, seed).slice(0, 10).map((c) => c.subtest)).size).toBeGreaterThan(1);
+  });
+
+  test('prefers what she never answered, even if a passage or the levels then fit less well, and then the longest ago', () => {
+    const seen = bank.map((c, i) => (c.topic === 'n1' || c.topic === 'v1' ? { ...c, lastAnsweredAt: day(1 + (i % 9)) } : c));
+    const fresh = seen.map((c) => (['n1-0', 'n1-5', 'n1-10', 'n1-15', 'v1-0', 'v1-4'].includes(c.id) ? { ...c, lastAnsweredAt: null } : c));
+    for (const seed of seeds)
+      for (const c of pick(fresh, seed)) expect(c.lastAnsweredAt, c.id).toBeNull();
+    // Every one answered, all of the same level and skill: only the time is left to decide.
+    const old = topic('general', 'g1', 30).map((c, i) => ({ ...c, skill: 'one', difficulty: 3, lastAnsweredAt: day(30 - i) }));
+    for (const seed of seeds)
+      expect(pick(old, seed).map((c) => c.id).sort()).toEqual(old.slice(20).map((c) => c.id).sort());
+  });
+
+  test('a dry topic leaves its places to the others, and a dry subtest gives fewer', () => {
+    const dryTopic = [...bank.filter((c) => c.topic !== 'g1'), ...topic('general', 'g1', 1)];
+    const drySubtest = [...bank.filter((c) => c.subtest !== 'numerical'), ...topic('numerical', 'n1', 4), ...topic('numerical', 'n2', 2)];
+    for (const seed of seeds) {
+      const picked = pick(dryTopic, seed);
+      expect(picked).toHaveLength(40);
+      expect(placesIn(picked, 'general')).toEqual([3, 3, 3, 1]);
+      const fewer = pick(drySubtest, seed);
+      expect(countBy(fewer, (c) => c.subtest)).toEqual({ verbal: 10, analytical: 10, general: 10, numerical: 6 });
+      expect(new Set(fewer).size).toBe(36);
+    }
+    expect(pickDiagnostic([], seeded(1))).toEqual([]);
   });
 });

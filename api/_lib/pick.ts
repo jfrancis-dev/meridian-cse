@@ -10,6 +10,14 @@ export interface PracticeCandidate extends Candidate {
   skill: string;
 }
 
+/** A question for the starting test, which measures a bit of everything. */
+export interface DiagnosticCandidate extends PracticeCandidate {
+  topic: string;
+  subtest: string;
+  /** 1 to 5. */
+  difficulty: number;
+}
+
 /** One question of a session, as saved in `learner.sessions.items`. */
 export interface Item {
   question_id: string;
@@ -31,6 +39,58 @@ export function pickPractice(candidates: PracticeCandidate[], weakest: string[],
   const weak = choose(candidates.filter((q) => weakest.includes(q.skill)), Math.round(count * 0.6), random);
   const rest = choose(candidates.filter((q) => !weak.includes(q)), count - weak.length, random);
   return arrange(shuffle(byStimulus([...weak, ...rest]), random).flat(), random);
+}
+
+/** The starting test: 10 from each subtest, mixed, so that a part of it has already measured a bit of everything. */
+export function pickDiagnostic(candidates: DiagnosticCandidate[], random: () => number): Item[] {
+  const picked = groupBy(candidates, (q) => q.subtest).flatMap((subtest) => pickSubtest(subtest, random));
+  return arrange(shuffle(byStimulus(picked), random).flat(), random);
+}
+
+const level = ({ difficulty }: DiagnosticCandidate) => (difficulty <= 2 ? 'easy' : difficulty === 3 ? 'medium' : 'hard');
+
+/** 10 questions, spread over the topics, the levels and the skills. Fewer if the subtest runs dry. */
+function pickSubtest(candidates: DiagnosticCandidate[], random: () => number): DiagnosticCandidate[] {
+  const topics = shuffle(groupBy(candidates, (q) => q.topic), random).map((group) => ({
+    left: shuffle(group, random),
+    places: 0,
+    shares: byStimulus(group).some((same) => same.length > 1),
+  }));
+  let places = Math.min(10, candidates.length);
+  while (places > 0)
+    for (const topic of topics)
+      if (places > 0 && topic.places < topic.left.length) {
+        topic.places++;
+        places--;
+      }
+
+  const room = { easy: 3, medium: 4, hard: 3 };
+  const picked: DiagnosticCandidate[] = [];
+  // Topics with a passage or table for several questions come first, so that the others can balance the levels.
+  for (const topic of topics.sort((a, b) => Number(b.shares) - Number(a.shares))) {
+    const stimuli = new Set<string>();
+    for (; topic.places > 0; topic.places--) {
+      // The first difference decides, and lower is better.
+      const rank = (q: DiagnosticCandidate) => [
+        q.lastAnsweredAt ? 1 : 0,
+        q.stimulusId !== null && stimuli.has(q.stimulusId) ? 0 : 1,
+        room[level(q)] > 0 ? 0 : 1,
+        picked.some((p) => p.skill === q.skill) ? 1 : 0,
+        q.lastAnsweredAt?.getTime() ?? 0,
+      ];
+      const best = topic.left.map((q) => ({ q, rank: rank(q) })).reduce((a, b) => (isLower(b.rank, a.rank) ? b : a)).q;
+      topic.left = topic.left.filter((q) => q !== best);
+      picked.push(best);
+      room[level(best)]--;
+      if (best.stimulusId !== null) stimuli.add(best.stimulusId);
+    }
+  }
+  return picked;
+}
+
+function isLower(a: number[], b: number[]): boolean {
+  const first = a.findIndex((n, i) => n !== b[i]);
+  return first >= 0 && a[first]! < b[first]!;
 }
 
 function choose<T extends Candidate>(candidates: T[], count: number, random: () => number): T[] {

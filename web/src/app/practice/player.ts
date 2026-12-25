@@ -37,7 +37,9 @@ const oneHour = 3_600_000;
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
         @if (results.answered) {
-          <app-results [questions]="questions()" [feedback]="quiz()?.feedback ?? {}" [cards]="cards()" />
+          <app-results
+            [questions]="questions()" [feedback]="quiz()?.feedback ?? {}" [cards]="cards()" [subtests]="results.subtests"
+          />
         }
         <!-- A lesson puts its own button here instead. -->
         <ng-content>

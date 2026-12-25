@@ -50,10 +50,9 @@ async function open(url: string) {
 }
 
 describe('the start button', () => {
-  async function show() {
+  async function show(inputs: object = { topic: 'logic', label: 'Logic' }) {
     const fixture = TestBed.createComponent(StartPractice);
-    fixture.componentRef.setInput('topic', 'logic');
-    fixture.componentRef.setInput('label', 'Logic');
+    for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
     await fixture.whenStable();
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const element = fixture.nativeElement as HTMLElement;
@@ -74,6 +73,14 @@ describe('the start button', () => {
     expect(sent).toEqual([1, 2].map(() => ({ url: '/api/sessions', body: { id, kind: 'practice', topic: 'logic', count: 10 } })));
     expect(navigate).toHaveBeenCalledWith(['/practice', id]);
     await vi.waitFor(() => expect(element.textContent).not.toContain('r-1'));
+  });
+
+  test('the starting test asks for 40, and opens the one that the server returns', async () => {
+    const sent = fakeServer(() => Response.json({ ...quiz, kind: 'diagnostic' }));
+    const { navigate, button } = await show({ kind: 'diagnostic' });
+    button.click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/practice', 's-1']));
+    expect(sent.map((s) => s.body)).toEqual([{ id: expect.stringMatching(/^[0-9a-f-]{36}$/), kind: 'diagnostic', count: 40 }]);
   });
 
   test('a second tap while it is busy does nothing', async () => {
@@ -242,6 +249,15 @@ describe('the player', () => {
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
     }
+  });
+
+  test('the starting test ends with each subtest', async () => {
+    const subtests = [{ id: 'verbal', name: 'Verbal Ability', answered: 3, correct: 2 }];
+    fakeServer((url) => Response.json(url.endsWith('/finish')
+      ? { answered: 3, correct: 2, subtests } : { ...quiz, kind: 'diagnostic', finishedAt: '2027-01-05T00:00:00.000Z' }));
+    const { element, heading } = await open('/practice/s-1');
+    await vi.waitFor(() => expect(heading()).toBe('You got 2 of 3'));
+    expect(element.textContent).toContain('Verbal Ability: 2 of 3');
   });
 
   test('a session that is not hers leads to Today', async () => {

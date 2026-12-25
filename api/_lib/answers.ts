@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
-import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult } from '../../shared/quiz.js';
+import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult, SubtestResult } from '../../shared/quiz.js';
 import { earnedBy } from '../../shared/xp.js';
 import { AppError } from './errors.js';
 import { recordAnswer } from './reviews.js';
@@ -69,7 +69,7 @@ export async function finishSession(
   sessionId: string,
   now: Date,
 ): Promise<SessionResult> {
-  await lockSession(tx, userId, sessionId);
+  const { kind } = await lockSession(tx, userId, sessionId);
   await tx.query(
     'update learner.sessions set finished_at = $3 where id = $1 and user_id = $2 and finished_at is null',
     [sessionId, userId, now],
@@ -79,7 +79,19 @@ export async function finishSession(
      from learner.attempts where session_id = $1 and user_id = $2`,
     [sessionId, userId],
   );
-  return rows[0]!;
+  const result = rows[0]!;
+  return kind === 'diagnostic' ? { ...result, subtests: await bySubtest(tx, userId, sessionId) } : result;
+}
+
+/** Her answers in a session for each subtest, without those that have none. */
+async function bySubtest(tx: pg.PoolClient, userId: string, sessionId: string): Promise<SubtestResult[]> {
+  const { rows } = await tx.query<SubtestResult>(
+    `select b.id, b.name, count(*)::int as answered, count(*) filter (where a.correct)::int as correct
+     from learner.attempts a join public.topics t on t.id = a.topic_id join public.subtests b on b.id = t.subtest_id
+     where a.session_id = $1 and a.user_id = $2 group by b.id order by b.sort`,
+    [sessionId, userId],
+  );
+  return rows;
 }
 
 /** The feedback of every answered question in a session, by question id. Hidden questions have none. */
@@ -93,7 +105,7 @@ export async function sessionFeedback(
 }
 
 /** Holds the session until the end of the transaction, so its answers are saved one at a time. */
-async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promise<{ finished: boolean }> {
+async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promise<{ kind: string; finished: boolean }> {
   const { rows } = await tx.query<{ kind: string; finished: boolean }>(
     `select kind, finished_at is not null as finished from learner.sessions where id = $1 and user_id = $2 for update`,
     [id, userId],

@@ -1,5 +1,8 @@
 // What a practice is made of (SPEC section 10). Without Zod, because the web reads a constant from here.
 
+/** The starting test: 10 questions from each of the four subtests. */
+export const diagnosticSize = 40;
+
 /** Her last 10 answers in one skill. */
 export interface SkillAnswers {
   skill: string;

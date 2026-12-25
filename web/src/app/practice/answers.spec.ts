@@ -733,6 +733,24 @@ describe('Today', () => {
     expect(sent.map((s) => s.url)).toEqual(['/api/sessions/s-1/answers']); // no session is opened or finished
   });
 
+  test('an answer of the starting test counts there, once it is sent', async () => {
+    keep('s-1', kept);
+    let answered = 11;
+    const reply = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/today')
+        return Response.json({ open: null, due: 0, diagnostic: { id: 's-1', answered, total: 40, finished: false } });
+      if (url === '/api/sessions/s-1/answers') answered++;
+      return reply(url, init);
+    });
+    await TestBed.inject(Session).load();
+    const { element } = await open('/');
+    const link = () => element.querySelector('a[href="/practice/s-1"]')?.textContent!.trim();
+    await vi.waitFor(() => expect(link()).toBe('Continue the starting test (12 of 40 answered)'));
+    expect(answersSent()).toEqual([kept]);
+    expect(localStorage).toHaveLength(0);
+  });
+
   test.each([
     ['invalid', 400, 0], ['question_withdrawn', 409, 0], ['session_finished', 409, 0],
     ['not_found', 404, 1], // the practice of another person on this browser, whose answer waits for them

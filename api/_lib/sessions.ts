@@ -5,14 +5,17 @@ import { publicQuestion } from '../../shared/question.js';
 import type { NewSession, QuizSession } from '../../shared/quiz.js';
 import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
-import { pickPractice, pickQuestions, type Candidate, type Item, type PracticeCandidate } from './pick.js';
+import { pickDiagnostic, pickPractice, pickQuestions, type Candidate, type DiagnosticCandidate, type Item } from './pick.js';
 import { askableMistakes, syncWithBank } from './reviews.js';
 import { practisable, publicStimulus } from './topics.js';
 
 /** Called for a question that is left out because the app cannot show its format. */
 export type OnSkip = (question: { questionId: string; version: number }) => void;
 
-/** Starts a session, or returns the stored one if this id is already hers. */
+/**
+ * Starts a session, or returns the stored one if this id is already hers. She has one starting test, so that may come
+ * back with another id than this one.
+ */
 export async function startSession(
   tx: pg.PoolClient,
   userId: string,
@@ -22,6 +25,8 @@ export async function startSession(
 ): Promise<QuizSession> {
   const stored = await findSession(tx, userId, wanted.id, onSkip);
   if (stored) return stored;
+  const first = wanted.kind === 'diagnostic' ? await firstDiagnostic(tx, userId) : null;
+  if (first) return loadSession(tx, userId, first, onSkip);
 
   const items = await pickItems(tx, userId, wanted, now);
   if (items.length === 0) throw new AppError('not_found');
@@ -34,9 +39,21 @@ export async function startSession(
   return loadSession(tx, userId, wanted.id, onSkip);
 }
 
+/** The id of her starting test, open or finished. The lock lets two starts at once save only one. */
+async function firstDiagnostic(tx: pg.PoolClient, userId: string): Promise<string | null> {
+  await tx.query('select 1 from learner.members where user_id = $1 for no key update', [userId]);
+  // A separate query, so it sees a session that the lock has just waited for.
+  const { rows } = await tx.query<{ id: string }>(
+    `select id from learner.sessions where user_id = $1 and kind = 'diagnostic' order by started_at, id limit 1`,
+    [userId],
+  );
+  return rows[0]?.id ?? null;
+}
+
 async function pickItems(tx: pg.PoolClient, userId: string, wanted: NewSession, now: Date): Promise<Item[]> {
   if (wanted.kind === 'review') return pickQuestions(await reviewCandidates(tx, userId, wanted, now), wanted.count, Math.random);
   const candidates = await practiceCandidates(tx, userId, wanted);
+  if (wanted.kind === 'diagnostic') return pickDiagnostic(candidates, Math.random);
   if (wanted.skill) return pickQuestions(candidates, wanted.count, Math.random);
   const skills = [...new Set(candidates.map((q) => q.skill))];
   const weakest = weakestSkills(skills, await lastAnswers(tx, userId), Math.random);
@@ -55,11 +72,12 @@ async function lastAnswers(tx: pg.PoolClient, userId: string): Promise<SkillAnsw
   return rows;
 }
 
-async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<PracticeCandidate[]> {
-  const { rows } = await tx.query<PracticeCandidate>(
-    `select c.id, c.version, c.skill, c."stimulusId", a."lastAnsweredAt"
-     from (select q.id, q.version, q.skill_id as skill, q.stimulus_id as "stimulusId" from ${practisable}
+async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<DiagnosticCandidate[]> {
+  const { rows } = await tx.query<DiagnosticCandidate>(
+    `select c.*, t.subtest_id as subtest, a."lastAnsweredAt"
+     from (select q.id, q.version, q.topic_id as topic, q.skill_id as skill, q.difficulty, q.stimulus_id as "stimulusId" from ${practisable}
        and ($2::text is null or q.topic_id = $2) and ($3::text is null or q.skill_id = $3)) c
+     join public.topics t on t.id = c.topic
      left join (select question_id, max(answered_at) as "lastAnsweredAt" from learner.attempts
        where user_id = $1 group by question_id) a on a.question_id = c.id`,
     [userId, wanted.topic ?? null, wanted.skill ?? null],

@@ -8,7 +8,7 @@ import { TODAY_ENTRY } from './today-entries';
 @Component({ template: `<a class="tile" href="/one">A module</a>` })
 class Entry {}
 
-const replyOf = (due: number) => async () => Response.json({ open: { id: 'p-1', answered: 3, total: 10 }, due });
+const replyOf = (due: number, more = {}) => async () => Response.json({ open: { id: 'p-1', answered: 3, total: 10 }, due, ...more });
 
 async function open(today: () => Promise<Response>, providers: Provider[] = []) {
   vi.stubGlobal('fetch', async (url: string) => {
@@ -66,4 +66,39 @@ test('the entries of the modules stand among the tiles, and without any the tile
   const without = await open(replyOf(0));
   expect(without.textsOf('.tiles a.tile')).toEqual(['Choose a topic', 'Mistake Notebook']);
   expect(without.element.querySelector('.tiles')!.children).toHaveLength(2);
+});
+
+describe('the starting test', () => {
+  const offer = 'Take the starting test (40 questions)';
+  const all = ({ textsOf }: Awaited<ReturnType<typeof open>>) => textsOf('.halves > :first-child :is(button, a)');
+
+  test('is offered last in its column until she starts it, by a quiet button', async () => {
+    const page = await open(replyOf(5, { diagnostic: null }));
+    await vi.waitFor(() => expect(all(page)).toEqual([
+      'Mixed practice', 'Start reviews (5 due)', 'Continue your practice (3 of 10 answered)', offer,
+    ]));
+    expect(page.filled()).toEqual(['Start reviews (5 due)']);
+    expect(page.element.textContent).toContain('It takes about an hour. You can stop at any time and continue later.');
+  });
+
+  test('is a link to continue while it is open', async () => {
+    const page = await open(replyOf(0, { diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } }));
+    await vi.waitFor(() => expect(all(page).at(-1)).toBe('Continue the starting test (12 of 40 answered)'));
+    expect(page.element.querySelector('a[href="/practice/d-1"]')).not.toBeNull();
+    expect(page.filled()).toEqual(['Mixed practice']);
+    expect(page.element.textContent).not.toContain('about an hour');
+  });
+
+  test.each([
+    ['is finished', { diagnostic: { id: 'd-1', answered: 40, total: 40, finished: true } }], ['is missing in the reply', {}],
+  ])('shows nothing if it %s', async (_name, more) => {
+    const page = await open(replyOf(0, more));
+    await vi.waitFor(() => expect(all(page)).toEqual(['Mixed practice', 'Continue your practice (3 of 10 answered)']));
+    expect(page.element.textContent).not.toContain('starting test');
+  });
+
+  test('shows nothing without a reply', async () => {
+    const page = await open(async () => Response.json({ error: 'invalid', requestId: 'r-1' }, { status: 400 }));
+    expect(page.element.textContent).not.toContain('starting test');
+  });
 });

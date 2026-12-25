@@ -37,6 +37,17 @@ import { TODAY_ENTRY } from './today-entries';
                 Continue your practice ({{ open.answered }} of {{ open.total }} answered)
               </a>
             }
+            @if (diagnostic() === null) {
+              <app-start-practice kind="diagnostic" [quiet]="true" label="Take the starting test (40 questions)" />
+              <p class="soft">It takes about an hour. You can stop at any time and continue later.</p>
+            }
+            @if (diagnostic(); as test) {
+              @if (!test.finished) {
+                <a class="tile" [routerLink]="['/practice', test.id]">
+                  Continue the starting test ({{ test.answered }} of {{ test.total }} answered)
+                </a>
+              }
+            }
           </div>
           <div class="tiles">
             <a class="tile" routerLink="/practice">Choose a topic</a>
@@ -80,6 +91,8 @@ export class Today {
   /** What the modules add, if there are any. */
   protected readonly entries = (inject(TODAY_ENTRY, { optional: true }) ?? []).flatMap((entry) => entry.component ?? []);
   protected readonly today = signal<TodayReply | null>(null);
+  /** Null only if the server says that she never started it. Undefined without a reply. */
+  protected readonly diagnostic = computed(() => this.today()?.diagnostic);
   protected readonly me = computed(() => {
     const state = this.session.state();
     return state.status === 'ready' ? state.me : null;
@@ -96,7 +109,7 @@ export class Today {
     if ((await sending) && !this.destroyRef.destroyed) await this.count();
   }
 
-  /** Without a reply those two are missing, and everything else still works. */
+  /** Without a reply what depends on it is missing, and everything else still works. */
   private async count(): Promise<void> {
     try {
       this.today.set(await this.api.today());
