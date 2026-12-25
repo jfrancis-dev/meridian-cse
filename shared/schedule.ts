@@ -65,15 +65,24 @@ export type ReviewEvent = { at: Date } & (
   | { kind: BankChange }
 );
 
-/** Works out the schedule of one question again from everything that happened to it. */
-export function replay(events: ReviewEvent[]): Schedule | null {
+/**
+ * Works out the schedule of one question again from everything that happened to it.
+ * `onAnswer` gets each answer, in order, with the schedule right before and after it.
+ */
+export function replay(
+  events: ReviewEvent[],
+  onAnswer?: (event: ReviewEvent & { kind: 'answer' }, before: Schedule | null, after: Schedule | null) => void,
+): Schedule | null {
   const answersLast = (event: ReviewEvent) => (event.kind === 'answer' ? 1 : 0);
   const inOrder = [...events].sort((a, b) => a.at.getTime() - b.at.getTime() || answersLast(a) - answersLast(b));
   let schedule: Schedule | null = null;
   for (const event of inOrder) {
     const today = manilaToday(event.at);
-    if (event.kind === 'answer') schedule = afterAnswer(schedule, event, today);
-    else if (schedule) schedule = afterBankChange(schedule, event.kind, today);
+    if (event.kind === 'answer') {
+      const before: Schedule | null = schedule;
+      schedule = afterAnswer(before, event, today);
+      onAnswer?.(event, before, schedule);
+    } else if (schedule) schedule = afterBankChange(schedule, event.kind, today);
   }
   return schedule;
 }

@@ -29,14 +29,14 @@ afterAll(async () => {
 });
 
 /** Each call is a transaction of its own. */
-const pay = (user: string, kind: XpKind, ref: string, difficulty?: number) =>
+const pay = (user: string, kind: XpKind, ref: string, difficulty = 3) =>
   db.withUser(user, (tx) => award(tx, user, kind, ref, now, difficulty));
 const rows = async (ref: string) =>
   (await owner.query('select user_id, kind, ref, xp, earned_at from learner.xp_events where ref = $1 order by user_id, kind', [ref])).rows;
 
-test.each<[XpKind, number, number | undefined]>([
-  ['correct', 10, 3], ['correct', 15, 4], ['review', 20, 5], ['mastered', 50, undefined], ['lesson', 40, undefined],
-  ['reason', 5, undefined], ['boss', 75, undefined], ['mock', 100, undefined],
+test.each<[XpKind, number, number]>([
+  ['correct', 10, 3], ['correct', 15, 4], ['review', 20, 5], ['mastered', 50, 3], ['lesson', 40, 3],
+  ['reason', 5, 3], ['boss', 75, 3], ['mock', 100, 3],
 ])('"%s" pays %i once, also when sent 5 times at once', async (kind, xp, difficulty) => {
   const ref = `${randomUUID()}:x`;
   const paid = await Promise.all(Array.from({ length: 5 }, () => pay(her, kind, ref, difficulty)));

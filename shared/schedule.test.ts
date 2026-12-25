@@ -99,6 +99,24 @@ describe('replay', () => {
     );
   });
 
+  test('tells about each answer, in order, with the schedule before and after it', () => {
+    const told: [string, Schedule | null, Schedule | null][] = [];
+    const early = answer('2027-01-01T00:00:00Z', true);
+    const corrected = change('2027-02-10T02:00:00Z', 'corrected');
+    const events = [answer('2027-02-10T02:00:00Z', true, 2), corrected, ...cycle, early];
+    const result = replay(events, (event, before, after) => told.push([event.at.toISOString().slice(0, 10), before, after]));
+    expect(told).toEqual([
+      ['2027-01-01', null, null],
+      ['2027-01-05', null, learning(0, '2027-01-06')],
+      ['2027-01-06', learning(0, '2027-01-06'), learning(1, '2027-01-09')],
+      ['2027-01-09', learning(1, '2027-01-09'), learning(2, '2027-01-16')],
+      ['2027-01-16', learning(2, '2027-01-16'), learning(3, '2027-01-30')],
+      ['2027-01-30', learning(3, '2027-01-30'), mastered(1)],
+      ['2027-02-10', learning(3, '2027-02-10', 1), mastered(2)], // the change in the bank came first
+    ]);
+    expect(result).toEqual(replay(events));
+  });
+
   test('does not change the list it gets', () => {
     const events = [...cycle].reverse();
     replay(events);

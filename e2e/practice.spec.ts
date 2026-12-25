@@ -57,6 +57,14 @@ test.afterAll(async () => {
            where a.user_id = m.user_id and a.question_id = m.question_id and a.session_id <> all($1))`,
       [[...started]],
     );
+  // The XP of the questions, under the same condition.
+  await owner.query(
+    `delete from learner.xp_events e where exists (select 1 from learner.attempts a
+         where a.user_id = e.user_id and a.question_id::text = split_part(e.ref, ':', 1) and a.session_id = any($1))
+       and not exists (select 1 from learner.attempts a
+         where a.user_id = e.user_id and a.question_id::text = split_part(e.ref, ':', 1) and a.session_id <> all($1))`,
+    [[...started]],
+  );
   await owner.query('delete from learner.attempts where session_id = any($1)', [[...started]]);
   await owner.query('delete from learner.sessions where id = any($1)', [[...started]]);
   await owner.end();

@@ -12,7 +12,7 @@ const question = (n: number): PublicQuestion => ({
   options: ([3, 1, 4, 2] as const).map((position) => ({ position, body: `Option ${position}`, visual: null })),
 });
 const right: Feedback = {
-  correct: true, chosen: 3, answer: 3, solution: 'Solution', trap: null, source: null, xp: 0, review: null, reason: null,
+  correct: true, chosen: 3, answer: 3, solution: 'Solution', trap: null, source: null, xp: 0, card: null, review: null, reason: null,
   rationales: { 1: 'Reason 1', 2: 'Reason 2', 3: 'Reason 3', 4: 'Reason 4' },
 };
 const wrong: Feedback = { ...right, correct: false, chosen: 1 };
@@ -90,11 +90,32 @@ test('an answer that is saved only by "Try again" is reported once, then', async
   expect(heard).toEqual([{ kind: 'correct', feedback: right }]);
 });
 
+test.each(['cracked', 'mastered'] as const)('a "%s" card is reported once, after the answer, and the XP shows', async (card) => {
+  listen();
+  const paid: Feedback = { ...right, xp: 30, card };
+  answer = () => Response.json(paid);
+  const page = await open();
+  page.button('Option 3')!.click();
+  await vi.waitFor(() => expect(page.button('Next question')).toBeDefined());
+  expect(heard).toEqual([{ kind: 'correct', feedback: paid }, { kind: card }]);
+  expect(page.status()).toBe('Correct');
+  expect(page.element.querySelector('main > [role=status] + p')!.textContent).toBe('+30 XP');
+});
+
+test('an answer that earns nothing shows no XP', async () => {
+  answer = () => Response.json(wrong);
+  const page = await open();
+  page.button('Option 1')!.click();
+  await vi.waitFor(() => expect(page.button('Next question')).toBeDefined());
+  expect(page.element.textContent).not.toContain('XP');
+});
+
 test('a refresh reports nothing', async () => {
   listen();
-  feedback = { 'q-1': right };
+  feedback = { 'q-1': { ...right, xp: 10, card: 'cracked' } };
   const page = await open('/practice/s-1?q=q-1');
   await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+  expect(page.element.textContent).toContain('+10 XP');
   expect(heard).toEqual([]);
 });
 

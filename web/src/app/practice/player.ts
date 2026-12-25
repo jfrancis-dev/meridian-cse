@@ -61,6 +61,9 @@ const oneHour = 3_600_000;
             Checking your answer…
           }
         </p>
+        @if (feedback()?.xp; as xp) {
+          <p class="soft">+{{ xp }} XP</p>
+        }
         @if (feedback(); as feedback) {
           <app-explanation [question]="current" [explanation]="feedback" />
           @if (!feedback.correct) {
@@ -236,6 +239,7 @@ export class Player {
       this.saving.set(null);
       if (again) this.focus(this.status); // "Try again" is gone
       this.moments.report({ kind: feedback.correct ? 'correct' : 'missed', feedback });
+      if (feedback.card) this.moments.report({ kind: feedback.card });
     } catch (error) {
       const code = error instanceof Failure ? error.code : 'unavailable';
       if (settled.includes(code)) dropUnsent(id, answer.id);

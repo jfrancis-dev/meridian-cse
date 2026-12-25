@@ -5,6 +5,7 @@ import { publicQuestion } from '../../shared/question.js';
 import { explain, type Solved } from './answers.js';
 import { AppError } from './errors.js';
 import { askableMistakes, dueReviews, syncWithBank } from './reviews.js';
+import { award } from './xp.js';
 
 /**
  * Her mistakes, to use after `from`: $1 is her id and $2 today's date. Row-level security hides a question
@@ -114,5 +115,6 @@ export async function changeMistake(
     userId, manilaToday(now), questionId,
   ]);
   if (!rows[0]) throw new AppError('not_found');
+  if (reason) await award(tx, userId, 'reason', questionId, now);
   return rows[0];
 }

@@ -52,8 +52,10 @@ export type Explanation = z.infer<typeof explanation>;
 
 /** Sent only after the answer is saved. */
 export const feedback = explanation.extend({
-  /** 0 until task 5a. */
+  /** What this answer earned. */
   xp: z.number().int(),
+  /** What this answer did to the card of a mistake: a due review was right, or it is mastered now. */
+  card: z.enum(['cracked', 'mastered']).nullable(),
   /** Where the question stands now in her mistakes, or null if she never missed it. */
   review: z.object({ dueOn: z.iso.date().nullable(), streak: z.number().int(), mastered: z.boolean() }).nullable(),
   /** The reason saved with that mistake, if there is one. */

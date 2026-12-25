@@ -9,6 +9,7 @@ import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { mistakesRoutes } from './mistakes-routes.js';
 import { saveReport } from './reports.js';
+import { loadStreak } from './rewards/streak.js';
 import { bodyOf, idOf, type Env } from './routes.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
 import { loadToday } from './today.js';
@@ -79,6 +80,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
         ...member,
         daysLeft: Math.max(0, daysBetween(manilaToday(now), member.examDate)),
         xp: rows[0]?.xp ?? 0,
+        streak: await loadStreak(tx, c.get('userId'), now),
       };
     });
     return c.json(body);

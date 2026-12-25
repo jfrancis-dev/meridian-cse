@@ -23,13 +23,16 @@ export interface GradedAnswer {
   correct: boolean;
 }
 
-/** Step 6 of "Answering" (SPEC section 3), in the transaction that saves the attempt. */
+/**
+ * Step 6 of "Answering" (SPEC section 3), in the transaction that saves the attempt. Returns her schedule before
+ * and after the answer. A change in the bank that it finds first is already in `before`.
+ */
 export async function recordAnswer(
   tx: pg.PoolClient,
   userId: string,
   { questionId, version, chosen, correct }: GradedAnswer,
   now: Date,
-): Promise<void> {
+): Promise<{ before: Schedule | null; after: Schedule | null }> {
   // The lock keeps two answers to one question, from two sessions, in order.
   const { rows } = await tx.query<Schedule & { version: number; liveVersion: number | null }>(
     `select ${scheduleOf}, m.version, q.version as "liveVersion"
@@ -47,7 +50,7 @@ export async function recordAnswer(
     }
   }
   const after = afterAnswer(before, { correct, version }, manilaToday(now));
-  if (!after) return;
+  if (!after) return { before, after };
   const schedule = [after.state, after.streak, after.dueOn, after.masteredVersion];
 
   if (!correct) {
@@ -77,6 +80,7 @@ export async function recordAnswer(
       [userId, questionId, version, chosen, ...schedule],
     );
   }
+  return { before, after };
 }
 
 /**

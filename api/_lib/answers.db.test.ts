@@ -22,7 +22,7 @@ const unsure = `test-${run}-unsure`;
 const members = [her, other, idle, sure, unsure];
 
 interface Snapshot {
-  topic: string; skill: string; solution: string; trap: string | null;
+  topic: string; skill: string; difficulty: number; solution: string; trap: string | null;
   source: { title: string; url: string; locator: string } | null;
   options: { body: string; correct: boolean; rationale: string }[];
 }
@@ -62,7 +62,7 @@ beforeEach(() => {
   logs = [];
 });
 afterAll(async () => {
-  for (const table of ['reports', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
+  for (const table of ['xp_events', 'reports', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
     await owner.query(`delete from learner.${table} where user_id = any($1)`, [members]);
   await owner.end();
   await db.close();
@@ -137,11 +137,11 @@ describe('an answer', () => {
       const user = choose === rightOf ? sure : unsure;
       for (const q of questions) {
         const reply = await json<Feedback>(await post(`/sessions/${session}/answers`, answerTo(q, choose(q)), user));
-        const { solution, trap, source, options } = q.snapshot;
+        const { difficulty, solution, trap, source, options } = q.snapshot;
         expect(reply).toEqual({
           correct: choose === rightOf, chosen: choose(q), answer: rightOf(q),
           rationales: { 1: options[0]!.rationale, 2: options[1]!.rationale, 3: options[2]!.rationale, 4: options[3]!.rationale },
-          solution, trap, source, xp: 0,
+          solution, trap, source, xp: choose === wrongOf ? 0 : difficulty >= 4 ? 15 : 10, card: null,
           review: choose === rightOf ? null : { dueOn: '2027-01-06', streak: 0, mastered: false },
           reason: null,
         });

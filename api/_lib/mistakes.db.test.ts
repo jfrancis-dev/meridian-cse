@@ -59,7 +59,7 @@ beforeAll(async () => {
   expect(plain[0]!.copy.trap && plain[0]!.copy.source).toBeTruthy();
 });
 afterAll(async () => {
-  for (const name of ['mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
+  for (const name of ['xp_events', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
     await owner.query(`delete from learner.${name} where user_id = any($1)`, [members]);
   await owner.end();
   await db.close();

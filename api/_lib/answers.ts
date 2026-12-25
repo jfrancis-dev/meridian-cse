@@ -1,8 +1,10 @@
 import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
 import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult } from '../../shared/quiz.js';
+import { earnedBy } from '../../shared/xp.js';
 import { AppError } from './errors.js';
 import { recordAnswer } from './reviews.js';
+import { award } from './xp.js';
 
 /** Saves an answer once and returns its feedback (SPEC section 3, "Answering"). */
 export async function saveAnswer(
@@ -28,10 +30,10 @@ export async function saveAnswer(
 
   // Row-level security hides every version of a question that is no longer live, so its options are null.
   const { rows } = await tx.query<{
-    version: number; topic: string; skill: string; options: { correct: boolean }[] | null;
+    version: number; topic: string; skill: string; difficulty: number; options: { correct: boolean }[] | null;
   }>(
     `select (i->>'version')::int as version, v.snapshot->>'topic' as topic, v.snapshot->>'skill' as skill,
-       v.snapshot->'options' as options
+       (v.snapshot->>'difficulty')::int as difficulty, v.snapshot->'options' as options
      from learner.sessions x cross join lateral jsonb_array_elements(x.items) i
      left join public.question_versions v
        on v.question_id = (i->>'question_id')::uuid and v.version = (i->>'version')::int
@@ -50,7 +52,10 @@ export async function saveAnswer(
     [id, userId, sessionId, questionId, question.version, question.topic, question.skill, chosen, correct, ms, now],
   );
   if (rowCount === 0) throw new AppError('invalid'); // the id is another member's
-  await recordAnswer(tx, userId, { questionId, version: question.version, chosen, correct }, now);
+  const answer = { questionId, version: question.version, chosen, correct };
+  const { before, after } = await recordAnswer(tx, userId, answer, now);
+  for (const { kind, ref } of earnedBy(answer, before, after))
+    await award(tx, userId, kind, ref, now, question.difficulty);
 
   const [saved] = await findFeedback(tx, userId, 'a.id = $2', [id]);
   if (!saved?.feedback) throw new AppError('question_withdrawn'); // hidden a moment ago, so nothing is saved
@@ -123,9 +128,20 @@ interface Row extends Omit<Solved, 'options'> {
   questionId: string;
   chosen: number;
   options: Solved['options'] | null;
+  xp: number;
+  card: Feedback['card'];
   review: Feedback['review'];
   reason: MissReason | null;
 }
+
+/**
+ * What her answers earned: $1 is her id. An answer and its XP have the same time, because both come from the one
+ * time of the request. So sending the answer again, or opening the session again, shows the same XP.
+ */
+const earnings = `select split_part(ref, ':', 1) as question_id, earned_at, sum(xp)::int as xp,
+    bool_or(kind = 'review') as reviewed, bool_or(kind = 'mastered') as mastered,
+    earned_at = max(earned_at) over (partition by split_part(ref, ':', 1)) as latest
+  from learner.xp_events where user_id = $1 and kind in ('correct', 'review', 'mastered') group by 1, 2`;
 
 /**
  * Builds feedback. It starts from saved answers, so nothing about an unanswered
@@ -141,15 +157,20 @@ async function findFeedback(
     `select a.question_id as "questionId", a.chosen, v.snapshot->'options' as options,
        v.snapshot->>'solution' as solution, v.snapshot->>'trap' as trap, nullif(v.snapshot->'source', 'null') as source,
        case when m.user_id is not null then jsonb_build_object(
-         'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review, m.reason
+         'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review, m.reason,
+       coalesce(e.xp, 0) as xp,
+       -- Mastering a version for the second time pays nothing, but it makes a gold card too.
+       case when e.reviewed then
+         case when e.mastered or (e.latest and m.state = 'mastered') then 'mastered' else 'cracked' end end as card
      from learner.attempts a
      left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
      left join learner.mistakes m on m.user_id = a.user_id and m.question_id = a.question_id
+     left join (${earnings}) e on a.correct and e.question_id = a.question_id::text and e.earned_at = a.answered_at
      where a.user_id = $1 and (${which})`,
     [userId, ...values],
   );
-  return rows.map(({ questionId, chosen, options, review, reason, ...rest }) => ({
+  return rows.map(({ questionId, chosen, options, xp, card, review, reason, ...rest }) => ({
     questionId,
-    feedback: options && { ...explain({ ...rest, options }, chosen), xp: 0 /* task 5a */, review, reason },
+    feedback: options && { ...explain({ ...rest, options }, chosen), xp, card, review, reason },
   }));
 }

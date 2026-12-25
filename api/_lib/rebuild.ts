@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { replay, type ReviewEvent, type Schedule } from '../../shared/schedule.js';
+import { earnedBy, xpFor, type XpKind } from '../../shared/xp.js';
 import { scheduleOf } from './reviews.js';
 
 export interface Rebuilt {
@@ -17,16 +18,7 @@ export async function rebuildReviews(tx: pg.PoolClient, userId: string, write: b
     [userId],
   );
   // A separate query, so it sees every answer that the locks have just waited for.
-  const { rows } = await tx.query<ReviewEvent & { questionId: string }>(
-    `select question_id as "questionId", answered_at as at, 'answer' as kind, correct, version, id::text
-       from learner.attempts where user_id = $1
-     union all select question_id, changed_at, kind, null, null, null
-       from learner.mistake_changes where user_id = $1
-     order by at, id`,
-    [userId],
-  );
-  const events = new Map<string, ReviewEvent[]>();
-  for (const event of rows) events.set(event.questionId, [...(events.get(event.questionId) ?? []), event]);
+  const events = await eventsOf(tx, userId);
 
   const differences: Rebuilt['differences'] = [];
   for (const { questionId, ...saved } of mistakes.rows) {
@@ -45,8 +37,69 @@ export async function rebuildReviews(tx: pg.PoolClient, userId: string, write: b
     );
 
   const known = new Set(mistakes.rows.map((m) => m.questionId));
-  const missed = new Set(rows.flatMap((e) => (e.kind === 'answer' && !e.correct ? [e.questionId] : [])));
-  return { differences, missing: [...missed].filter((id) => !known.has(id)).length };
+  const isMiss = (event: ReviewEvent) => event.kind === 'answer' && !event.correct;
+  return { differences, missing: [...events].filter(([id, all]) => !known.has(id) && all.some(isMiss)).length };
+}
+
+export interface XpDifference {
+  kind: XpKind;
+  ref: string;
+  /** The XP in the saved row. Null: the row is missing. */
+  saved: number | null;
+  /** What her answers earned. Null: nothing explains the row. */
+  expected: number | null;
+}
+
+/** Compares the XP for her answers with the answers themselves. It never changes anything. */
+export async function checkXp(tx: pg.PoolClient, userId: string): Promise<XpDifference[]> {
+  /** By kind and reference. The difficulty is null if the question is hidden. */
+  const earned = new Map<string, { kind: XpKind; ref: string; difficulty: number | null }>();
+  for (const [questionId, events] of await eventsOf(tx, userId)) {
+    const difficulties = new Map(events.map((event) => [event.version, event.difficulty]));
+    replay(events, (event, before, after) => {
+      for (const { kind, ref } of earnedBy({ ...event, questionId }, before, after)) {
+        const key = `${kind} ${ref}`;
+        // Only the first one pays.
+        if (!earned.has(key)) earned.set(key, { kind, ref, difficulty: difficulties.get(event.version) ?? null });
+      }
+    });
+  }
+
+  const { rows } = await tx.query<{ kind: XpKind; ref: string; xp: number }>(
+    `select kind, ref, xp from learner.xp_events
+     where user_id = $1 and kind in ('correct', 'review', 'mastered') order by kind, ref`,
+    [userId],
+  );
+  const differences: XpDifference[] = [];
+  for (const { kind, ref, xp } of rows) {
+    const found = earned.get(`${kind} ${ref}`);
+    earned.delete(`${kind} ${ref}`);
+    const possible = found ? (found.difficulty === null ? [1, 5] : [found.difficulty]).map((d) => xpFor(kind, d)) : [];
+    if (!possible.includes(xp)) differences.push({ kind, ref, saved: xp, expected: possible[0] ?? null });
+  }
+  for (const { kind, ref, difficulty } of earned.values())
+    differences.push({ kind, ref, saved: null, expected: xpFor(kind, difficulty ?? 1) });
+  return differences;
+}
+
+type SavedEvent = ReviewEvent & { version: number | null; difficulty: number | null };
+
+/** Everything that happened to each question she answered, in order, by question id. */
+async function eventsOf(tx: pg.PoolClient, userId: string): Promise<Map<string, SavedEvent[]>> {
+  const { rows } = await tx.query<SavedEvent & { questionId: string }>(
+    `select a.question_id as "questionId", a.answered_at as at, 'answer' as kind, a.correct, a.version, a.id::text,
+         (v.snapshot->>'difficulty')::int as difficulty
+       from learner.attempts a
+       left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
+       where a.user_id = $1
+     union all select question_id, changed_at, kind, null, null, null, null
+       from learner.mistake_changes where user_id = $1
+     order by at, id`,
+    [userId],
+  );
+  const events = new Map<string, SavedEvent[]>();
+  for (const event of rows) events.set(event.questionId, [...(events.get(event.questionId) ?? []), event]);
+  return events;
 }
 
 const same = (a: Schedule, b: Schedule) =>

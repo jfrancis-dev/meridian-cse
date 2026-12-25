@@ -12,7 +12,7 @@ const question = (n: number): PublicQuestion => ({
   options: ([3, 1, 4, 2] as const).map((position) => ({ position, body: `Option ${position}`, visual: null })),
 });
 const right: Feedback = {
-  correct: true, chosen: 3, answer: 3, solution: 'Solution', trap: null, source: null, xp: 0, review: null, reason: null,
+  correct: true, chosen: 3, answer: 3, solution: 'Solution', trap: null, source: null, xp: 0, card: null, review: null, reason: null,
   rationales: { 1: 'Reason 1', 2: 'Reason 2', 3: 'Reason 3', 4: 'Reason 4' },
 };
 const quizWith = (count: number, change: Partial<QuizSession> = {}): QuizSession => ({

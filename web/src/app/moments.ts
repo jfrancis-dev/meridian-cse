@@ -1,7 +1,7 @@
 import { ErrorHandler, inject, Injectable } from '@angular/core';
 import type { Feedback } from '../../../shared/quiz';
 
-/** Something worth a sound or an effect. The core reports the first two, modules report the others. */
+/** Something worth a sound or an effect. The core reports the first four, modules report the others. */
 export type Moment =
   | { kind: 'correct' | 'missed'; feedback: Feedback }
   | { kind: 'cracked' | 'mastered' | 'levelUp' | 'lessonDone' | 'bossBeaten' | 'planDone' | 'mockDone' };

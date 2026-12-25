@@ -21,7 +21,7 @@ const questions = stems.map((stem, index) => ({
 }));
 
 const right: Feedback = {
-  correct: true, chosen: 3, answer: 3, solution: 'Short.', trap: null, source: null, xp: 0, review: null, reason: null,
+  correct: true, chosen: 3, answer: 3, solution: 'Short.', trap: null, source: null, xp: 0, card: null, review: null, reason: null,
   rationales: { 1: 'One.', 2: 'Two.', 3: 'Three.', 4: 'Four.' },
 };
 /** Opens a practice with `answered` questions done, and answers the next one. */
