@@ -7,6 +7,14 @@ export const storage = {
       return null;
     }
   },
+  /** The keys that start with this. */
+  keys(start: string): string[] {
+    try {
+      return Object.keys(localStorage).filter((key) => key.startsWith(start));
+    } catch {
+      return [];
+    }
+  },
   set(key: string, value: string): void {
     try {
       localStorage.setItem(key, value);

@@ -71,14 +71,14 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 /** A faster tap at the same place counts as a double tap. */
 const look = (page: Page) => page.waitForTimeout(450);
 
-test('every screen can be read and fits, in light and dark, at 375 and 1366px', async ({ page }) => {
+test('every screen can be read and fits, in light and dark, at 375 and 1366px, and at 768px', async ({ page }) => {
   test.setTimeout(120_000);
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   const server = await stub(page);
 
   /** Goes round, and ends where it began, so that each step of this test starts at 375px in light. */
   const check = async (name: string) => {
-    for (const [colorScheme, width, height] of [['light', 1366, 768], ['dark', 1366, 768], ['dark', 375, 667], ['light', 375, 667]] as const) {
+    for (const [colorScheme, width, height] of [['light', 768, 1024], ['light', 1366, 768], ['dark', 1366, 768], ['dark', 375, 667], ['light', 375, 667]] as const) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme });
       const what = `${name}-${colorScheme}-${width}`;
@@ -87,7 +87,7 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px', 
       expect.soft(texts, what).toBeGreaterThan(1);
       expect.soft({ faint, small, faintBorders }, what).toEqual({ faint: [], small: [], faintBorders: [] });
       expect.soft(await pageFits(page), what).toBe(true);
-      expect.soft(await page.evaluate(() => getComputedStyle(document.body).fontSize), what).toBe(width === 1366 ? '18px' : '16px');
+      expect.soft(await page.evaluate(() => getComputedStyle(document.body).fontSize), what).toBe(width === 375 ? '16px' : '18px');
       await page.screenshot({ path: `test-results/look-${what}.png`, fullPage: true });
     }
   };

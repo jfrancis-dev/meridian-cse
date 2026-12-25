@@ -3,7 +3,6 @@ import {
   untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { ErrorCode } from '../../../../shared/api';
 import type { Feedback, NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
@@ -15,10 +14,8 @@ import { Problem } from './problem';
 import { ReportProblem } from './report-problem';
 import { ResultPanel } from './result-panel';
 import { Results } from './results';
-import { dropUnsent, keepUnsent, readUnsent } from './unsent';
+import { dropUnsent, keepUnsent, readUnsent, settled } from './unsent';
 
-/** After these replies, sending the same answer again would change nothing. */
-const settled: ErrorCode[] = ['invalid', 'question_withdrawn', 'session_finished', 'not_found'];
 const oneHour = 3_600_000;
 
 /**
@@ -230,13 +227,15 @@ export class Player {
     this.saving.set(null);
     this.skipped.set(false);
     this.finishing.set(false);
+    const before = readUnsent(id);
     try {
       const quiz = await this.api.session(id);
       if (this.isGone(id)) return;
       this.quiz.set(quiz);
       const has = (questionId: string) => quiz.questions.some((q) => q.id === questionId);
 
-      const unsent = readUnsent(id);
+      // It may have been saved elsewhere while the practice loaded. Sending it again then brings its result.
+      const unsent = readUnsent(id) ?? before;
       if (unsent && !quiz.finishedAt && has(unsent.questionId) && !quiz.feedback[unsent.questionId]) {
         this.show(unsent.questionId);
         this.chosen.set(unsent.chosen);

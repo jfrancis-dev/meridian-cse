@@ -369,16 +369,18 @@ describe('the link "Today"', () => {
     ['saved', () => Response.json(right)], ['question_withdrawn', refused('question_withdrawn', 409)],
     ['session_finished', refused('session_finished', 409)], ['invalid', refused('invalid', 400)],
   ] as const)('while an answer is on its way: its late reply (%s) changes nothing on Today', async (_name, reply) => {
-    let answer!: (response: Response) => void;
-    replies.answer = () => new Promise((resolve) => (answer = resolve));
+    const answers: ((response: Response) => void)[] = [];
+    replies.answer = () => new Promise((resolve) => answers.push(resolve));
     const page = await answered();
     await vi.waitFor(() => expect(answersSent()).toHaveLength(1));
     await leave(page);
     expect(JSON.parse(localStorage.getItem(key)!)).toEqual(answersSent()[0]);
+    await vi.waitFor(() => expect(answers).toHaveLength(2)); // Today sends it too, with the same id
+    expect(answersSent()[1]).toEqual(answersSent()[0]);
     const heard: Moment[] = [];
     TestBed.inject(Moments).listen((moment) => heard.push(moment));
     const before = page.element.textContent;
-    answer(reply());
+    for (const answer of answers) answer(reply());
     await vi.waitFor(() => expect(localStorage).toHaveLength(0));
     await pause();
     expect(page.element.textContent).toBe(before);
@@ -402,6 +404,25 @@ describe('the link "Today"', () => {
     expect(page.heading()).toBe('Question 1 of 3');
     expect(new Set(answersSent().map((a) => a.id)).size).toBe(1);
     expect(localStorage).toHaveLength(0);
+  });
+
+  test('after a failed save in a review, which Today does not offer: Today sends the answer itself', async () => {
+    replies.session = () => Response.json(quizWith(3, { kind: 'review' }));
+    replies.answer = offline;
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+    vi.useFakeTimers();
+    page.button('Option 3')!.click();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(page.button('Try again')).toBeDefined();
+    vi.useRealTimers();
+    const [first] = answersSent();
+    const before = answersSent().length;
+    replies.answer = () => Response.json(right);
+    await leave(page);
+    await vi.waitFor(() => expect(localStorage).toHaveLength(0));
+    expect(answersSent().slice(before)).toEqual([first]);
+    expect(page.heading()).toBe('Today');
   });
 });
 
@@ -673,6 +694,103 @@ test('outside a lesson, the score leads to Today and to the notebook', async () 
 });
 
 describe('Today', () => {
+  const other: NewAnswer = { id: 'other-id', questionId: 'q-9', chosen: 1, ms: 5 };
+  const keep = (sessionId: string, answer: NewAnswer) => localStorage.setItem(`unsent:${sessionId}`, JSON.stringify(answer));
+  /** Opens it with these replies to the answers of each session. The reviews due fall with each answer that is saved. */
+  async function opened(answers: Record<string, Reply>) {
+    let due = 5;
+    let counts = 0;
+    const moments: Moment[] = [];
+    TestBed.inject(Moments).listen((moment) => moments.push(moment));
+    const reply = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/today') return counts++, Response.json({ open: null, due });
+      const id = /^\/api\/sessions\/(.+)\/answers$/.exec(url)?.[1];
+      if (!id) return reply(url, init);
+      sent.push({ url, body: JSON.parse(init!.body as string) });
+      const response = await answers[id]!();
+      if (response.ok) due--;
+      return response;
+    });
+    await TestBed.inject(Session).load();
+    const page = await open('/');
+    return { ...page, moments, counts: () => counts, bodies: () => sent.filter((s) => s.url.endsWith('/answers')) };
+  }
+
+  test('sends a kept answer again without its review, shows at once, and then counts again', async () => {
+    keep('s-1', kept);
+    let answer!: (response: Response) => void;
+    const page = await opened({ 's-1': () => new Promise((resolve) => (answer = resolve)) });
+    await vi.waitFor(() => expect(page.button('Start reviews (5 due)')).toBeDefined()); // it doesn't wait
+    const mixed = page.button('Mixed practice');
+    expect(page.bodies()).toEqual([{ url: '/api/sessions/s-1/answers', body: kept }]);
+    answer(Response.json({ ...right, xp: 10, card: 'cracked' }));
+    await vi.waitFor(() => expect(page.button('Start reviews (4 due)')).toBeDefined());
+    expect(page.button('Mixed practice')).toBe(mixed);
+    expect(localStorage).toHaveLength(0);
+    expect(page.counts()).toBe(2);
+    expect(page.moments).toEqual([]);
+    expect(sent.map((s) => s.url)).toEqual(['/api/sessions/s-1/answers']); // no session is opened or finished
+  });
+
+  test.each([
+    ['invalid', 400, 0], ['question_withdrawn', 409, 0], ['session_finished', 409, 0],
+    ['not_found', 404, 1], // the practice of another person on this browser, whose answer waits for them
+    ['not_member', 403, 1],
+  ] as const)('a kept answer that gets "%s" shows nothing, and the next one still goes out', async (code, status, left) => {
+    keep('s-1', kept);
+    keep('s-2', other);
+    const page = await opened({ 's-1': refused(code, status), 's-2': () => Response.json(right) });
+    await vi.waitFor(() => expect(page.button('Start reviews (4 due)')).toBeDefined());
+    expect(localStorage.getItem('unsent:s-1')).toBe(left ? JSON.stringify(kept) : null);
+    expect(localStorage).toHaveLength(left);
+    expect(page.element.querySelector('[role=alert]')).toBeNull();
+    expect(page.heading()).toBe('Today');
+  });
+
+  test('without a connection it stays, silently, and goes out the next time Today opens', async () => {
+    keep('s-1', kept);
+    let reply: Reply = offline;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const page = await opened({ 's-1': () => reply() });
+    await vi.advanceTimersByTimeAsync(10_000);
+    vi.useRealTimers();
+    expect(page.bodies()).toHaveLength(4);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(kept);
+    expect(page.element.querySelector('[role=alert]')).toBeNull();
+    expect(page.counts()).toBe(1);
+    reply = () => Response.json(right);
+    await page.router.navigateByUrl('/practice');
+    await page.router.navigateByUrl('/');
+    await vi.waitFor(() => expect(localStorage).toHaveLength(0));
+    expect(page.bodies().map((s) => s.body)).toEqual(Array(5).fill(kept));
+  });
+
+  test('if it is saved while she continues that practice, the player still shows its result', async () => {
+    keep('s-1', kept);
+    let load!: () => void;
+    replies.session = () => new Promise((resolve) => (load = () => resolve(Response.json(quizWith(3))))); // read before the save
+    let save!: () => void;
+    let first = true;
+    const page = await opened({
+      's-1': () => {
+        if (!first) return Response.json(right);
+        first = false;
+        return new Promise((resolve) => (save = () => resolve(Response.json(right))));
+      },
+    });
+    await vi.waitFor(() => expect(page.bodies()).toHaveLength(1));
+    void page.router.navigateByUrl('/practice/s-1');
+    await vi.waitFor(() => expect(load).toBeDefined());
+    save();
+    await vi.waitFor(() => expect(localStorage).toHaveLength(0));
+    load();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(page.heading()).toBe('Question 2 of 3');
+    expect(page.bodies().map((s) => s.body)).toEqual([kept, kept]);
+    expect(localStorage).toHaveLength(0);
+  });
+
   async function show(today: Reply) {
     const reply = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (url === '/api/today' ? today() : reply(url, init)));

@@ -244,7 +244,7 @@ test('she can leave before an answer and while one is being saved, and goes on w
   expect((await saved).status()).toBe(200);
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('unsent:')))).toEqual([]);
   await expect(heading(page)).toHaveText('Today');
-  await goOn.tap();
+  await page.getByRole('link', { name: 'Continue your practice (1 of 10 answered)' }).tap(); // Today has counted again
   await expectNewQuestion(page, 2);
   const { rows } = await owner.query('select question_id as id from learner.attempts where session_id = $1', [session.id]);
   expect(rows).toEqual([{ id: session.questions[0]!.id }]);
