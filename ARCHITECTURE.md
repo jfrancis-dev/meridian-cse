@@ -304,11 +304,11 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **After an answer,** the right option is on the screen, above what stays at the bottom, at every size. Her own option, and then the result, come
   into view only as far as that allows (`keepClear` in `result-panel.ts`).
 - **Nothing moves under her finger:** what a reply adds to a screen that she can already use stands below everything there, in the order of the
-  document too. A text that changes has the room of its longest one (`.room` in `start-plan.ts`).
+  document too. A text that changes has the room of its longest one (`.room` in `styles.css`).
 - **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
-- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
+- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
   looks like a quiet button). The rest stays in the component. No CSS library.
 - **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
   is also wider without `.columns`.

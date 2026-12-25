@@ -252,3 +252,19 @@ test('if the last review was done meanwhile, it says so and offers the next part
   expect(page.element.querySelector('[role=alert]')!.textContent).toBe('There is nothing to review here any more.');
   expect(page.url()).toBe('/');
 });
+
+test('a mixed practice that fails says so in the same room, and the next try of any button clears it', async () => {
+  const page = await open(() => Response.json(replyOf(8)));
+  await vi.waitFor(() => expect(page.label()).toBe('Practise 8 questions'));
+  const mixed = page.element.querySelector<HTMLButtonElement>('app-start-practice button')!;
+  const alerts = () => [...page.element.querySelectorAll('[role=alert]')];
+  start = () => refused('unavailable', 503);
+  mixed.click();
+  await vi.waitFor(() => expect(alerts()).toHaveLength(1));
+  expect(alerts()[0]!.closest('app-start-plan')).not.toBeNull();
+  expect(page.element.querySelector('.more .code')!.textContent).toContain('r-1');
+  start = () => new Promise(() => {});
+  page.main()!.click();
+  await vi.waitFor(() => expect(page.label()).toBe('Opening…'));
+  expect(alerts()).toEqual([]);
+});

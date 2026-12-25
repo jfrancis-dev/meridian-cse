@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { diagnosticSize } from '../../../../shared/picking';
 import type { NewSession } from '../../../../shared/quiz';
 import type { Failure } from '../failure';
@@ -16,7 +16,7 @@ import { Problem } from './problem';
     <button type="button" [class.quiet]="quiet() || topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
       {{ busy() ? 'Opening…' : label() }}
     </button>
-    @if (failure(); as failure) {
+    @if (silent() ? null : failure(); as failure) {
       @if (kind() === 'review' && failure.code === 'not_found') {
         <p class="problem" role="alert">There is nothing to review here any more.</p>
       } @else {
@@ -38,6 +38,10 @@ export class StartPractice {
   readonly label = input('Mixed practice');
   /** For a screen that has another filled button. One about a topic is always quiet. */
   readonly quiet = input(false);
+  /** For a screen that shows a failure itself (`failed`), because a text below this button would move the others. */
+  readonly silent = input(false);
+  /** Why it didn't work, or null when she tries again. */
+  readonly failed = output<Failure | null>();
 
   /** The same for every try. */
   private readonly id = crypto.randomUUID();
@@ -45,16 +49,26 @@ export class StartPractice {
   protected readonly busy = computed(() => this.opening.id() === this.id);
   protected readonly failure = signal<Failure | null>(null);
 
+  private gone = false;
+
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.opening.release(this.id));
+    inject(DestroyRef).onDestroy(() => {
+      this.gone = true;
+      this.opening.release(this.id);
+    });
   }
 
   protected async start(): Promise<void> {
     if (this.opening.id() !== null) return;
-    this.failure.set(null);
+    this.tell(null);
     const kind = this.kind();
     const question = this.question();
     const count = kind === 'diagnostic' ? diagnosticSize : question ? 1 : 10;
-    this.failure.set(await this.opening.start(this.id, { kind, topic: this.topic(), question, count }));
+    this.tell(await this.opening.start(this.id, { kind, topic: this.topic(), question, count }));
+  }
+
+  private tell(failure: Failure | null): void {
+    this.failure.set(failure);
+    if (!this.gone) this.failed.emit(failure);
   }
 }

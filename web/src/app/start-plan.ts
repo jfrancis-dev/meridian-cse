@@ -35,19 +35,6 @@ import { Opening } from './practice/opening';
       display: grid;
       gap: 0.75rem;
     }
-    /* Everything in a room stands on the same place as its longest text, which nobody sees or hears. So the room is
-       always high enough, at every width and text size, and nothing below it moves when the text changes. */
-    .room {
-      display: grid;
-    }
-    .room > *,
-    .room::after {
-      grid-area: 1 / 1;
-    }
-    .room::after {
-      content: attr(data-longest);
-      visibility: hidden;
-    }
     .part {
       min-height: 4.5rem;
     }
@@ -83,7 +70,7 @@ export class StartPlan {
     const failure = this.failure();
     return this.nothingDue() ? 'There is nothing to review here any more.' : failure && explain(failure);
   });
-  /** The code of a failure of the plan or of this button. Today shows it where it moves nothing. */
+  /** The code of a failure of the plan or of a button. Today shows it where it moves nothing. */
   readonly code = computed(() => (this.failure() ?? this.plan.failure())?.requestId);
   protected readonly noPlan = noPlan;
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
@@ -111,11 +98,16 @@ export class StartPlan {
     });
   }
 
+  /** Why another button of Today started nothing, or null if it tries again. The room below this button is for both. */
+  tell(failure: Failure | null): void {
+    this.nothingDue.set(false);
+    this.failure.set(failure);
+  }
+
   protected async start(): Promise<void> {
     if (this.opening.id() !== null) return;
     this.opening.id.set(this.id);
-    this.failure.set(null);
-    this.nothingDue.set(false);
+    this.tell(null);
     const step = await this.plan.next();
     // She may have left Today in the meantime.
     if (step && this.busy()) await this.begin(step);

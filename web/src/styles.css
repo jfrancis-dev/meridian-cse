@@ -95,6 +95,23 @@ h1 {
   font-weight: 600;
 }
 
+/* Everything in a room stands on the same place as its longest text (`data-longest`), which nobody sees or hears. So the
+   room is always high enough, at every width and text size, and nothing below it moves when the text changes. */
+.room {
+  display: grid;
+}
+
+.room > *,
+.room::after {
+  grid-area: 1 / 1;
+}
+
+.room::after {
+  content: attr(data-longest);
+  visibility: hidden;
+  white-space: pre-line;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

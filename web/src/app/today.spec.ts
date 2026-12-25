@@ -72,7 +72,7 @@ describe('Today has one filled button', () => {
     await vi.waitFor(() => expect(textsOf('[role=status]')[0]).toContain("doesn't know if reviews are due"));
     expect(filled()).toEqual(["Start today's plan"]);
     expect(all()).toEqual(["Start today's plan", 'Mixed practice', ...tiles]);
-    expect(textsOf('.code')).toEqual(['If the first button keeps failing, send this code: r-1']);
+    expect(textsOf('.code')).toEqual(['If it keeps happening, send this code: r-1']);
     const fetched = vi.spyOn(globalThis, 'fetch');
     element.querySelector<HTMLButtonElement>('app-start-practice button')!.click();
     await vi.waitFor(() => expect(fetched.mock.calls.map(([url]) => url)).toContain('/api/sessions'));

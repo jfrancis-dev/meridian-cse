@@ -35,7 +35,7 @@ interface Shown {
               </p>
             </section>
             <app-start-plan #main />
-            <app-start-practice [quiet]="true" />
+            <app-start-practice [quiet]="true" [silent]="true" (failed)="main.tell($event)" />
           </div>
           <div class="tiles">
             <a class="tile" routerLink="/practice">Choose a topic</a>
@@ -77,7 +77,7 @@ interface Shown {
             }
           }
           @if (main.code(); as id) {
-            <div><p class="soft code">If the first button keeps failing, send this code: {{ id }}</p></div>
+            <div><p class="soft code">If it keeps happening, send this code: {{ id }}</p></div>
           }
         </div>
       </main>

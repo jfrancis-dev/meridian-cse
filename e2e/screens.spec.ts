@@ -27,13 +27,15 @@ const detail: MistakeDetail = {
   },
 };
 
+const me = { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 160, streak: { days: 5, longest: 12, rested: 1 } };
+
 /** Answers everything, but `/api/today`, with `more` in it, only when the returned function is called. */
 async function stub(page: Page, more: object = {}): Promise<() => void> {
   let arrive!: () => void;
   const arrived = new Promise<void>((resolve) => (arrive = resolve));
   const replies: [string, unknown][] = [
     ['/api/auth/get-session', { token: 't' }],
-    ['/api/me', { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 160, streak: { days: 5, longest: 12, rested: 1 } }],
+    ['/api/me', me],
     ['/api/mistakes', { due: 5, topics: [{ ...detail.topic, skills: [detail.skill] }], mistakes }],
     ['/api/mistakes/*', detail],
   ];
@@ -121,6 +123,15 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     };
     const nothing = { open: null, due: 0, diagnostic: null, plan: { size: 20, left: 20, lessonDone: true } };
     const failed = { error: 'unavailable', requestId: crypto.randomUUID() };
+    for (const change of [
+      { xp: 30_000 }, { streak: { days: 0, longest: 0, rested: 0 } }, { streak: { days: 5, longest: 5, rested: 0 } },
+      { xp: 1_300, streak: { days: 120, longest: 134, rested: 2 } },
+    ]) {
+      await page.route('**/api/me', (route) => route.fulfill({ json: { ...me, ...change } }));
+      await open();
+      await stays(JSON.stringify(change));
+    }
+    await page.route('**/api/me', (route) => route.fulfill({ json: me }));
     await show('Your plan could not load', failed, 503);
     await show('The test has 40 questions.', nothing);
     await show('Continue the starting test (12 of 40 answered)', { ...nothing, diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } });
@@ -132,6 +143,10 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     await button(page, 'Start 12 reviews').tap();
     await expect(page.getByRole('alert')).toContainText('Something went wrong');
     await stays('a start that failed');
+    await button(page, 'Mixed practice').tap();
+    await expect(button(page, 'Opening…')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(1);
+    await stays('a mixed practice that failed');
 
     // A later load that fails, while she looks at the end of the page.
     await answers(failed, 503);
