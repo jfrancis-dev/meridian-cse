@@ -252,7 +252,7 @@ Copy `web/src/app/mistakes/mistake.ts`:
 - After an `await`, check that the screen is still there and still about the same thing.
 - `Api` already refreshes the token and retries. Don't add another retry. Only add a request to its retry list if sending it twice is safe.
 - **What she typed or answered is never lost.** Keep it in `localStorage` until the server has it, always guarded, because the browser may refuse storage.
-  Pattern: the `storage` object in `web/src/app/lessons/storage.ts`. The next core file that needs it moves it to `web/src/app/storage.ts`.
+  Use the `storage` object in `web/src/app/storage.ts`.
 
 ### Routing
 

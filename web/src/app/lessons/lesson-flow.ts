@@ -8,7 +8,7 @@ import { Moments } from '../moments';
 import { Session } from '../session';
 import { LessonProgress } from './progress';
 import type { Step } from './step-kinds';
-import { storage } from './storage';
+import { storage } from '../storage';
 
 /** One run through a lesson. The lesson screen provides it, so it ends when she leaves. */
 @Injectable()

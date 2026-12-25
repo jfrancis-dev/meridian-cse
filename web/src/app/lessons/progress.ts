@@ -2,7 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import type { LessonList, LessonPlace } from '../../../../shared/lesson-progress';
 import { lessons, type LessonSlug } from '../../../../shared/lessons';
 import { Api } from '../api';
-import { storage } from './storage';
+import { storage } from '../storage';
 
 const keyOf = (slug: LessonSlug) => `lesson:${slug}`;
 

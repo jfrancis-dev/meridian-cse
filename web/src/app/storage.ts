@@ -1,4 +1,4 @@
-/** The browser's storage. It may be refused; then nothing is kept, and the lesson works without it. */
+/** The browser's storage. It may be refused; then nothing is kept, and the app works without it. */
 export const storage = {
   get(key: string): string | null {
     try {
