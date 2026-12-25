@@ -1,5 +1,5 @@
 import { NgComponentOutlet } from '@angular/common';
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
@@ -118,7 +118,9 @@ export class StartPlan {
     });
     // The newest message counts.
     effect(() => {
-      if (this.reward?.state.problem()) untracked(() => this.tell(null));
+      if (!this.reward?.state.problem()) return;
+      this.nothingDue.set(false);
+      this.failure.set(null);
     });
   }
 
@@ -126,6 +128,7 @@ export class StartPlan {
   tell(failure: Failure | null): void {
     this.nothingDue.set(false);
     this.failure.set(failure);
+    this.reward?.state.dismiss();
   }
 
   protected async start(): Promise<void> {

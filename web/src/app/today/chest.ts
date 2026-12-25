@@ -7,6 +7,9 @@ import { explain, Failure } from '../failure';
 import { Session } from '../session';
 import type { RewardState } from '../today-entries';
 
+/** How long the block below may wait for the chest. */
+const patience = 2500;
+
 /** Her chest: whether the one of today waits, and what was in the newest one. The server decides both. */
 @Injectable({ providedIn: 'root' })
 export class Chest implements RewardState {
@@ -19,7 +22,11 @@ export class Chest implements RewardState {
     this.session.state();
     return null;
   });
-  readonly last = computed(() => this.state()?.last ?? null);
+  /** What Today shows of it. A chest that comes too late waits for the next opening of Today, or it would move the rest. */
+  readonly last = linkedSignal<ChestState['last']>(() => {
+    this.session.state();
+    return null;
+  });
   /** A tap is being answered. */
   readonly busy = signal(false);
   /** What her tap has just brought: a new chest, or one that could not load before. Its heading then takes the focus. */
@@ -29,8 +36,8 @@ export class Chest implements RewardState {
   watched = false;
 
   private readonly loadFailure = signal<Failure | null>(null);
-  private readonly tapProblem = signal<{ text: string; code?: string | null } | null>(null);
-  /** The plan that the newest reply belongs to. */
+  private readonly tapProblem = signal<{ text: string; code?: string | null; newDay?: true } | null>(null);
+  /** The plan that Today draws the chest with. */
   private readonly settledFor = signal<Today | null>(null);
   /** Counts the replies that count, because an older one may come late. */
   private newest = 0;
@@ -55,8 +62,11 @@ export class Chest implements RewardState {
     effect(() => {
       const reply = this.plan.reply();
       untracked(() => {
-        if (reply) void this.load();
-        else this.tapProblem.set(null);
+        if (!reply) return this.dismiss();
+        void this.load();
+        setTimeout(() => {
+          if (this.plan.reply() === reply && this.waiting()) this.show();
+        }, patience);
       });
     });
   }
@@ -66,14 +76,15 @@ export class Chest implements RewardState {
     if (this.busy()) return;
     this.busy.set(true);
     this.tapProblem.set(null);
-    const before = this.last()?.day;
+    const before = this.state()?.last?.day;
     try {
       const state = await this.api.openChest();
       this.newest++;
       this.settle(state);
+      this.show();
       if (state.last && state.last.day !== before) this.arrive('opened');
       else {
-        this.tapProblem.set({ text: 'A new day has started. Your surprise waits in the next chest.' });
+        this.tapProblem.set({ text: 'A new day has started. Your surprise waits in the next chest.', newDay: true });
         void this.plan.load();
       }
     } catch (error) {
@@ -89,8 +100,13 @@ export class Chest implements RewardState {
     if (this.busy()) return;
     this.busy.set(true);
     await this.load();
+    this.show();
     this.busy.set(false);
     if (!this.offers() && this.last()) this.arrive('loaded');
+  }
+
+  dismiss(): void {
+    this.tapProblem.set(null);
   }
 
   private arrive(how: 'opened' | 'loaded'): void {
@@ -102,18 +118,28 @@ export class Chest implements RewardState {
     const mine = ++this.newest;
     try {
       const state = await this.api.chest();
-      if (mine === this.newest) this.settle(state);
+      if (mine !== this.newest) return;
+      this.settle(state);
+      // A chest that was opened elsewhere, or is gone with the day, can't fail to open any more. And the message about
+      // the new day stays until there is a chest again.
+      const problem = this.tapProblem();
+      if (problem && state.ready === !!problem.newDay) this.dismiss();
     } catch (error) {
       if (mine !== this.newest) return;
       // Today has just asked with the same token, so it already shows if she is signed out.
       this.loadFailure.set(error instanceof Failure ? error : new Failure('unavailable'));
-      this.settledFor.set(this.plan.reply());
     }
+    if (this.waiting()) this.show();
   }
 
   private settle(state: ChestState): void {
     this.state.set(state);
     this.loadFailure.set(null);
+  }
+
+  /** Lets Today draw what is known now. */
+  private show(): void {
+    this.last.set(this.state()?.last ?? null);
     this.settledFor.set(this.plan.reply());
   }
 }

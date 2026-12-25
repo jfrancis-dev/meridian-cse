@@ -218,3 +218,92 @@ test.each<[string, Partial<Last>, string[]]>([
   await vi.waitFor(() => expect(page.textsOf('app-chest-content :is(h2, p)')).toEqual(lines));
   expect(page.element.querySelector('app-sticker-art .body') !== null).toBe(more.sticker !== undefined);
 });
+
+describe('a chest that keeps her waiting', () => {
+  const below = (page: Awaited<ReturnType<typeof open>>) => [...page.element.querySelectorAll('.more > *')].map((e) => e.outerHTML);
+
+  test('does not hold what stands below for longer than 3 seconds, and moves nothing if it comes later', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let arrive!: (response: Response) => void;
+    look = () => new Promise((resolve) => (arrive = resolve));
+    const page = await open();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(page.textsOf('.more button')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+    const before = below(page);
+    arrive(Response.json({ ready: true, last: yesterday }));
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest')); // its place was reserved
+    expect(below(page)).toEqual(before);
+
+    // The next opening shows it, also if the server is as slow again.
+    await page.leave();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(page.textsOf('.title')).toEqual(['Yesterday']);
+    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+  });
+
+  test('is there at once when she opens it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let arrive!: (response: Response) => void;
+    look = () => new Promise((resolve) => (arrive = resolve));
+    const page = await open();
+    await vi.advanceTimersByTimeAsync(3000);
+    arrive(Response.json({ ready: true, last: null }));
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+    expect(page.moments).toEqual(['planDone']);
+  });
+});
+
+describe('a message about a tap on the chest', () => {
+  const again = () => document.dispatchEvent(new Event('visibilitychange'));
+
+  async function failed() {
+    tap = () => refused('invalid', 400);
+    const page = await open();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.problem()).toContain('Your chest could not open.'));
+    return page;
+  }
+
+  test.each<[string, number, ChestState]>([
+    ['the chest was opened elsewhere', 0, { ready: false, last: lastOf() }],
+    ['a new day has started', 20, { ready: false, last: yesterday }],
+  ])('goes away when %s', async (_name, left, state) => {
+    const page = await failed();
+    again();
+    await vi.waitFor(() => expect(page.asks()).toBe(2));
+    await pause();
+    expect(page.problem()).toContain('Your chest could not open.'); // it still waits
+    plan = planOf(left);
+    look = () => state;
+    again();
+    await vi.waitFor(() => expect(page.problem()).toBeUndefined());
+    expect(page.button()).toBeNull();
+  });
+
+  test('goes away when she taps another button', async () => {
+    const page = await failed();
+    page.element.querySelector<HTMLButtonElement>('app-start-practice button')!.click();
+    await vi.waitFor(() => expect(page.problem()).toBeUndefined());
+  });
+
+  test('about the new day stays when Today looks again, and goes with the next tap', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+    plan = planOf(20);
+    look = tap = () => ({ ready: false, last: yesterday });
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.asks()).toBe(2));
+    again();
+    await vi.waitFor(() => expect(page.asks()).toBe(3));
+    await pause();
+    expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
+    page.element.querySelector<HTMLButtonElement>('app-start-plan button')!.click();
+    await vi.waitFor(() => expect(page.problem()).toBeUndefined());
+  });
+});

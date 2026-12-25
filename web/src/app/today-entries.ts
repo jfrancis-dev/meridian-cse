@@ -10,7 +10,10 @@ export interface RewardState {
    * so it may not be longer than the longest text there (`start-plan.ts`).
    */
   readonly problem: Signal<{ text: string; code?: string | null } | null>;
-  /** The plan has a new reply, and the reward doesn't know yet what it shows. Today then waits with the block below. */
+  /** She has tapped another button since, so a problem with a tap is over. */
+  dismiss(): void;
+  /** The plan has a new reply, and the reward doesn't know yet what it shows. Today then waits with the block below, so it
+   * may not last long. After it, the content may change only by her tap. */
   readonly waiting: Signal<boolean>;
 }
 
