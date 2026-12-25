@@ -252,7 +252,7 @@ Copy `web/src/app/mistakes/mistake.ts`:
 - After an `await`, check that the screen is still there and still about the same thing.
 - `Api` already refreshes the token and retries. Don't add another retry. Only add a request to its retry list if sending it twice is safe.
 - **What she typed or answered is never lost.** Keep it in `localStorage` until the server has it, always guarded, because the browser may refuse storage.
-  Use the `storage` object in `web/src/app/storage.ts`.
+  Use the `storage` object in `web/src/app/storage.ts`. Something must also send it again without her: `sendUnsent` does so for answers when Today opens.
 
 ### Routing
 
@@ -297,7 +297,11 @@ question page with its results, and the layout of Today, the notebook, the topic
   anything she can tap. Line height 1.6 for passages and explanations.
 - **Shape:** cards 16px, buttons 12px, thin lines, no heavy shadows, no gradients. Fun comes from shape, touch, sound and small movements.
 - **One thing at a time:** one filled button per screen. The main button is always in reach.
-- **Desktop,** from 64rem, the only breakpoint: larger text, and two columns where there is something to read beside the question.
+- **Desktop,** from 48rem (768px), the only breakpoint: larger text, and two columns where there is something to read beside the question. A phone on its
+  side gets it too, so below 30rem of height nothing but the buttons may stay in place while the page scrolls.
+- **After an answer,** the right option is on the screen, above what stays at the bottom, at every size. Her own option, and then the result, come
+  into view only as far as that allows (`keepClear` in `result-panel.ts`).
+- **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
 - **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that

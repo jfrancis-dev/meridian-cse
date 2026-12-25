@@ -2,7 +2,7 @@ import { stages } from '../../mistakes/card-art';
 import type { Moment } from '../../moments';
 import type { Sound } from './sounds';
 
-type Result = Exclude<Moment, { kind: 'picked' }>;
+export type Result = Exclude<Moment, { kind: 'picked' | 'left' }>;
 
 export interface Effect {
   kind: Result['kind'];

@@ -32,7 +32,7 @@ import type { Stimulus } from '../../../../shared/question';
       display: none;
     }
     /* Here it stands beside the question, so it always shows. */
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       :host(.closed) p {
         display: block;
       }

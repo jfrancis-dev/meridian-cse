@@ -12,7 +12,9 @@ if (NEON_BRANCH !== 'development') throw new Error('Browser tests use the develo
 
 let plain: (PublicQuestion & { slug: string })[];
 let longestReason: string;
+let usualReason: string;
 let longestPassage: PublicQuestion;
+let widestTable: PublicQuestion;
 
 test.beforeAll(async () => {
   const db = new pg.Client({ connectionString: DATABASE_URL });
@@ -29,8 +31,10 @@ test.beforeAll(async () => {
   };
   plain = await read('q.stimulus_id is null and length(q.stem) <= 247');
   longestPassage = (await read(`s.kind = 'passage' order by length(s.data::text) desc, q.slug limit 1`))[0]!;
-  const { rows } = await db.query('select rationale from question_options order by length(rationale) desc limit 1');
+  widestTable = (await read(`s.kind = 'table' order by jsonb_array_length(s.data->'columns') desc, length(s.data::text) desc, q.slug limit 1`))[0]!;
+  const { rows } = await db.query('select rationale from question_options order by length(rationale) desc, rationale');
   longestReason = rows[0].rationale;
+  usualReason = rows[Math.floor(rows.length / 2)].rationale;
   await db.end();
 });
 
@@ -86,6 +90,19 @@ const boxOf = async (page: Page, selector: string) =>
     const { top, bottom, left, right, height } = e.getBoundingClientRect();
     return { top, bottom, left, right, height };
   });
+/** Without any scrolling by the test: the right option is on the screen, above what stays at the bottom. */
+const rightShows = async (page: Page, what: string) => {
+  const inPage = await panel(page).evaluate((e) => getComputedStyle(e).display === 'contents');
+  const edge = (await boxOf(page, inPage ? 'app-result-panel .actions' : 'app-result-panel')).top;
+  const { top, bottom } = await boxOf(page, 'app-question button.right');
+  expect(top, what).toBeGreaterThanOrEqual(0);
+  expect(bottom, what).toBeLessThanOrEqual(edge);
+  // Hers too, if there is room for both with 8 px around them.
+  const hers = await boxOf(page, 'app-question button.wrong');
+  if (Math.max(bottom, hers.bottom) - Math.min(top, hers.top) > edge - 16) return;
+  expect(hers.top, `${what}, hers`).toBeGreaterThanOrEqual(0);
+  expect(hers.bottom, `${what}, hers`).toBeLessThanOrEqual(edge);
+};
 const scrollTo = async (page: Page, where: 'top' | 'end') => {
   await page.evaluate((where) => window.scrollTo({ top: where === 'top' ? 0 : document.body.scrollHeight, behavior: 'instant' }), where);
   await settle(page);
@@ -94,6 +111,11 @@ const scrollTo = async (page: Page, where: 'top' | 'end') => {
 test('every question without a passage, with up to 247 characters, shows its four options at 375 x 667', async ({ page }) => {
   await open(page, [plain[0]!], []);
   const start = (await boxOf(page, '.stem')).top;
+  // The way out is easy to hit, and ends above the question.
+  const out = await boxOf(page, 'app-today-link a');
+  expect(out.height).toBeGreaterThanOrEqual(44);
+  expect(out.top).toBeGreaterThanOrEqual(0);
+  expect(out.bottom).toBeLessThanOrEqual(start);
   const width = await page.locator('app-question').evaluate((e) => e.clientWidth);
 
   await page.route('**/dev/questions.json', (route) => route.fulfill({ json: plain.map((question) => ({ question, result: null })) }));
@@ -163,7 +185,9 @@ test('after an answer, the next button is on the screen, and the panel covers at
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   await page.setViewportSize({ width: 667, height: 375 });
   await expect(button(page, 'See results')).toBeInViewport({ ratio: 1 });
-  expect((await boxOf(page, 'app-result-panel')).height).toBeLessThanOrEqual(375 * 0.6 + 1);
+  const stays = (await boxOf(page, 'app-result-panel .actions')).height; // the rest is a part of the page here
+  expect(stays).toBeGreaterThan(0);
+  expect(stays).toBeLessThanOrEqual(375 * 0.6 + 1);
 });
 
 test('the panel says how it went, all marks are above it, and "Explain more" shows the rest', async ({ page }) => {
@@ -313,6 +337,94 @@ for (const kind of ['passage', 'table'] as const)
       await expect(button(page, 'Hide passage')).toHaveCount(0);
     }
   });
+
+test('from 768px, and on a phone on its side, a passage or table stands beside the question, and everything can be reached', async ({ page }) => {
+  test.setTimeout(90_000);
+  const usual: Feedback = { ...missed(), rationales: { ...right.rationales, 1: usualReason } };
+  const cases = [
+    ...([[768, 1024], [768, 600], [853, 600], [844, 390], [932, 430]] as const).map((size) => [...size, longestPassage] as const),
+    ...([[853, 600], [844, 390]] as const).map((size) => [...size, widestTable] as const),
+  ];
+  for (const [width, height, question] of cases) {
+    await page.setViewportSize({ width, height });
+    await open(page, [question, short(2)], [usual]);
+    const what = `${question.stimulus!.kind}, ${width} x ${height}`;
+    const low = height < 480;
+    expect((await boxOf(page, '.stimulus')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+    expect(await pageFits(page), what).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      await options(page).nth(i).scrollIntoViewIfNeeded();
+      await expect(options(page).nth(i), what).toBeInViewport({ ratio: 1 });
+    }
+    await scrollTo(page, 'top');
+    await answer(page, 3);
+
+    await rightShows(page, what);
+    // She also sees the result, and all of what she can do now. On a phone on its side she scrolls down for it.
+    const reasons = page.locator('app-miss-reason').getByRole('button');
+    await expect(reasons).toHaveCount(4);
+    if (low) await scrollTo(page, 'end');
+    await expect(panel(page).locator('.status'), what).toBeInViewport({ ratio: 1 });
+    const cut = await panel(page).locator('button').evaluateAll((all) => {
+      const [summary, actions] = ['.summary', '.actions'].map((part) => document.querySelector(`app-result-panel ${part}`)!);
+      const edge = Math.min(actions!.getBoundingClientRect().top, summary!.getBoundingClientRect().bottom);
+      return all.filter((b) => {
+        const { top, bottom } = b.getBoundingClientRect();
+        return top < 0 || bottom > (actions!.contains(b) ? innerHeight : edge);
+      }).map((b) => b.textContent!.trim());
+    });
+    expect(cut, what).toEqual([]);
+    const scrolls = await page.locator('app-result-panel .summary').evaluate((e) => getComputedStyle(e).overflowY);
+    expect(scrolls, what).toBe(low ? 'visible' : 'auto');
+    if (!low) expect((await boxOf(page, 'app-result-panel')).height, what).toBeLessThanOrEqual(height * 0.6);
+
+    for (const where of ['top', 'end'] as const) {
+      await scrollTo(page, where);
+      await expect(nextButton(page), `${what}, ${where}`).toBeInViewport({ ratio: 1 });
+    }
+    // Some place of the page shows each option above what sticks at the bottom.
+    for (let i = 0; i < 4; i++) {
+      const seen = await options(page).nth(i).evaluate((e, low) => {
+        const cover = document.querySelector(low ? 'app-result-panel .actions' : 'app-result-panel')!;
+        for (let y = 0; y <= document.body.scrollHeight; y += 20) {
+          window.scrollTo({ top: y, behavior: 'instant' });
+          const { top, bottom } = e.getBoundingClientRect();
+          if (top >= 0 && bottom <= cover.getBoundingClientRect().top) return true;
+        }
+        return false;
+      }, low);
+      expect(seen, `${what}, option ${i + 1}`).toBe(true);
+    }
+    expect(await pageFits(page), what).toBe(true);
+    await page.waitForTimeout(450);
+    await nextButton(page).tap();
+    await expect(heading(page)).toHaveText('Question 2 of 2');
+  }
+  // With the longest reason the panel may scroll, but the reasons have begun.
+  await page.setViewportSize({ width: 853, height: 600 });
+  await open(page, [longestPassage], [missed()]);
+  await answer(page);
+  const first = await boxOf(page, 'app-miss-reason button');
+  expect(first.top + 10).toBeLessThan((await boxOf(page, 'app-result-panel .summary')).bottom);
+});
+
+test('after a miss the right option is on the screen at every size, wherever she tapped', async ({ page }) => {
+  test.setTimeout(90_000);
+  const long = plain.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  for (const [width, height] of [[844, 390], [911, 430], [853, 600], [375, 667]] as const)
+    for (const question of [longestPassage, long])
+      for (const [chosen, answered] of [[1, 4], [4, 1], [2, 3]] as const) {
+        await page.setViewportSize({ width, height });
+        const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+        await open(page, [question, short(2)], [reply]);
+        // The option she taps is at the top of the screen, so an earlier one is above it.
+        await options(page).nth(chosen - 1).evaluate((e) => window.scrollBy({ top: e.getBoundingClientRect().top - 8, behavior: 'instant' }));
+        await answer(page, chosen - 1);
+        const what = `${width} x ${height}, ${question.stimulus ? 'passage' : 'no passage'}, ${chosen} instead of ${answered}`;
+        await rightShows(page, what);
+        await expect(nextButton(page), what).toBeInViewport({ ratio: 1 });
+      }
+});
 
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
   await open(page, [longestPassage, { ...longestPassage, id: crypto.randomUUID() }], [right]);

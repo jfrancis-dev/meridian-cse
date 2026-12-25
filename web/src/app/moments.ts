@@ -1,10 +1,12 @@
 import { ErrorHandler, inject, Injectable } from '@angular/core';
 import type { Feedback } from '../../../shared/quiz';
 
-/** Something worth a sound or an effect. The core reports the first five, modules report the others. */
+/** Something worth a sound or an effect. The core reports the first six, modules report the others. */
 export type Moment =
   /** She tapped an option. It comes inside that tap, before the answer is sent. */
   | { kind: 'picked' }
+  /** She left a practice, so nothing about its answers may follow her. */
+  | { kind: 'left' }
   | { kind: 'correct' | 'missed'; feedback: Feedback }
   | { kind: 'cracked' | 'mastered' | 'levelUp' | 'lessonDone' | 'bossBeaten' | 'planDone' | 'mockDone' };
 

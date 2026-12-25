@@ -3,21 +3,19 @@ import {
   untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { ErrorCode } from '../../../../shared/api';
 import type { Feedback, NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
 import { Moments } from '../moments';
 import { Question } from '../question/question';
 import { Session } from '../session';
+import { TodayLink } from '../today-link';
 import { Problem } from './problem';
 import { ReportProblem } from './report-problem';
 import { ResultPanel } from './result-panel';
 import { Results } from './results';
-import { dropUnsent, keepUnsent, readUnsent } from './unsent';
+import { dropUnsent, keepUnsent, readUnsent, settled } from './unsent';
 
-/** After these replies, sending the same answer again would change nothing. */
-const settled: ErrorCode[] = ['invalid', 'question_withdrawn', 'session_finished', 'not_found'];
 const oneHour = 3_600_000;
 
 /**
@@ -25,11 +23,13 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [Problem, Question, ReportProblem, ResultPanel, Results, RouterLink],
+  imports: [Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
   selector: 'app-player',
   template: `
     <main class="screen" [class.asking]="!results() && question()" [class.wide]="!results() && question()?.stimulus">
       @if (results(); as results) {
+        <!-- A lesson is not finished yet, so it puts its way out here. -->
+        <ng-content select="app-today-link" />
         <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null">{{
           results.answered ? 'You got ' + results.correct + ' of ' + results.answered : 'Nothing left to practise here'
         }}</h1>
@@ -44,48 +44,53 @@ const oneHour = 3_600_000;
           <a class="main" routerLink="/">Back to Today</a>
           <a routerLink="/mistakes">Mistake Notebook</a>
         </ng-content>
-      } @else if (question(); as current) {
-        <div class="top">
-          <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
-            >Question {{ index() + 1 }} of {{ questions().length }}</h1>
-          <div class="bar" aria-hidden="true"><div [style.width.%]="((index() + 1) / questions().length) * 100"></div></div>
-        </div>
-        @if (skipped()) {
-          <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
-        }
-        @for (item of [current]; track item.id) {
-          <app-question
-            [class.split]="item.stimulus" [question]="item" [result]="feedback() ?? null"
-            [chosen]="chosen()" (chosenChange)="answer($event)"
-          >
-            <app-report-problem [questionId]="item.id" [version]="item.version" />
-            <app-result-panel
-              [question]="item" [feedback]="feedback() ?? null"
-              [checking]="!!saving()?.trying" [failed]="!!failure() || !!saving()?.again"
-            >
-              @if (failure(); as failure) {
-                <app-problem [failure]="failure" />
-              }
-              @if (feedback()) {
-                @if (nextId()) {
-                  <button type="button" (click)="next()">Next question</button>
-                } @else {
-                  <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
-                    {{ finishing() ? 'Opening…' : 'See results' }}
-                  </button>
-                }
-              } @else if (saving()?.again) {
-                <button type="button" [attr.aria-disabled]="saving()?.trying" (click)="tryAgain()">Try again</button>
-              }
-            </app-result-panel>
-          </app-question>
-        }
-      } @else if (failure(); as failure) {
-        <h1>The practice could not load</h1>
-        <app-problem [failure]="failure" />
-        <button type="button" (click)="load(id())">Try again</button>
       } @else {
-        <p role="status">Getting things ready…</p>
+        <div class="top">
+          <app-today-link />
+          @if (question()) {
+            <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
+              >Question {{ index() + 1 }} of {{ questions().length }}</h1>
+            <div class="bar" aria-hidden="true"><div [style.width.%]="((index() + 1) / questions().length) * 100"></div></div>
+          }
+        </div>
+        @if (question(); as current) {
+          @if (skipped()) {
+            <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
+          }
+          @for (item of [current]; track item.id) {
+            <app-question
+              [class.split]="item.stimulus" [question]="item" [result]="feedback() ?? null"
+              [chosen]="chosen()" (chosenChange)="answer($event)"
+            >
+              <app-report-problem [questionId]="item.id" [version]="item.version" />
+              <app-result-panel
+                [question]="item" [feedback]="feedback() ?? null"
+                [checking]="!!saving()?.trying" [failed]="!!failure() || !!saving()?.again"
+              >
+                @if (failure(); as failure) {
+                  <app-problem [failure]="failure" />
+                }
+                @if (feedback()) {
+                  @if (nextId()) {
+                    <button type="button" (click)="next()">Next question</button>
+                  } @else {
+                    <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
+                      {{ finishing() ? 'Opening…' : 'See results' }}
+                    </button>
+                  }
+                } @else if (saving()?.again) {
+                  <button type="button" [attr.aria-disabled]="saving()?.trying" (click)="tryAgain()">Try again</button>
+                }
+              </app-result-panel>
+            </app-question>
+          }
+        } @else if (failure(); as failure) {
+          <h1>The practice could not load</h1>
+          <app-problem [failure]="failure" />
+          <button type="button" (click)="load(id())">Try again</button>
+        } @else {
+          <p role="status">Getting things ready…</p>
+        }
       }
     </main>
   `,
@@ -108,16 +113,11 @@ const oneHour = 3_600_000;
     app-question {
       flex: 1;
     }
-    .top {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
     .top h1 {
       font-size: 1rem;
     }
     .bar {
-      flex: 1;
+      flex: 1 1 2rem;
       height: 0.5rem;
       border: 1px solid var(--control-line);
       border-radius: 1rem;
@@ -135,6 +135,11 @@ const oneHour = 3_600_000;
     app-result-panel.explained app-problem {
       scroll-margin-bottom: 5rem;
     }
+    @media (max-height: 30rem) {
+      app-result-panel app-problem {
+        scroll-margin-bottom: 5rem;
+      }
+    }
     app-result-panel button {
       flex: 1 1 auto;
     }
@@ -150,7 +155,7 @@ const oneHour = 3_600_000;
       text-align: center;
       text-decoration: none;
     }
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       .asking {
         min-height: 0;
       }
@@ -215,6 +220,7 @@ export class Player {
       const id = this.id();
       untracked(() => void this.load(id));
     });
+    this.destroyRef.onDestroy(() => this.moments.report({ kind: 'left' }));
   }
 
   protected async load(id: string): Promise<void> {
@@ -226,13 +232,15 @@ export class Player {
     this.saving.set(null);
     this.skipped.set(false);
     this.finishing.set(false);
+    const before = readUnsent(id);
     try {
       const quiz = await this.api.session(id);
       if (this.isGone(id)) return;
       this.quiz.set(quiz);
       const has = (questionId: string) => quiz.questions.some((q) => q.id === questionId);
 
-      const unsent = readUnsent(id);
+      // It may have been saved elsewhere while the practice loaded. Sending it again then brings its result.
+      const unsent = readUnsent(id) ?? before;
       if (unsent && !quiz.finishedAt && has(unsent.questionId) && !quiz.feedback[unsent.questionId]) {
         this.show(unsent.questionId);
         this.chosen.set(unsent.chosen);

@@ -3,22 +3,28 @@ import { afterNextRender, Component, effect, ElementRef, inject, Injector, input
 import { RouterLink } from '@angular/router';
 import { Player } from '../practice/player';
 import { Problem } from '../practice/problem';
+import { TodayLink } from '../today-link';
 import { LessonFlow } from './lesson-flow';
 import { NextStep } from './next-step';
 import { kinds, type Step } from './step-kinds';
 
 /** Shows a lesson one step at a time. A refresh returns to the same step. */
 @Component({
-  imports: [NextStep, NgComponentOutlet, Player, Problem, RouterLink],
+  imports: [NextStep, NgComponentOutlet, Player, Problem, RouterLink, TodayLink],
   providers: [LessonFlow],
   selector: 'app-lesson',
   template: `
     @if (flow.practiceId(); as id) {
       <!-- The player draws the whole screen. -->
-      <app-player [id]="id" [q]="q()"><app-next-step /></app-player>
+      <app-player [id]="id" [q]="q()"><app-today-link /><app-next-step /></app-player>
     } @else {
       <main class="screen">
-        <p class="soft">{{ flow.lesson()?.title }}</p>
+        <div class="top">
+          @if (!flow.finished()) {
+            <app-today-link />
+          }
+          <p class="soft">{{ flow.lesson()?.title }}</p>
+        </div>
         @if (flow.finished()) {
           <h1 #heading tabindex="-1">Lesson finished</h1>
           <a routerLink="/">Back to Today</a>

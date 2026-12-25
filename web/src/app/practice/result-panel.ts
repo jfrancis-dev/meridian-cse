@@ -23,7 +23,7 @@ import { Problem } from './problem';
   },
   template: `
     @let result = feedback();
-    <div class="summary">
+    <div #summary class="summary">
       <!-- Always there, or a screen reader would not say what comes into it. -->
       <p #status class="status" [class.right]="result?.correct" [class.wrong]="result && !result.correct" role="status" tabindex="-1">
         @if (result) {
@@ -168,14 +168,41 @@ import { Problem } from './problem';
       scroll-margin-top: 0.5rem;
       outline: none;
     }
-    /* Here it is as wide as the question, and ends below it if there is room. */
-    @media (min-width: 64rem) {
+    /* On a phone on its side the result is a part of the page at once, and only the buttons stay. */
+    @media (max-height: 30rem) {
+      :host(.open) {
+        display: contents;
+      }
+      :host(.open) .summary {
+        padding: 0;
+        overflow: visible;
+      }
+      :host(.open) .actions {
+        position: sticky;
+        bottom: 0;
+        z-index: 1;
+        margin: auto -1.25rem 0;
+        border-top: 1px solid var(--line);
+        background: var(--page);
+      }
+    }
+    /* Here it is as wide as the question with its passage, and ends below it if there is room. */
+    @media (min-width: 48rem) {
       :host(.open) {
         margin-inline: 0;
         border-bottom: 1px solid var(--line);
         border-radius: 1rem;
       }
       :host(.explained) .actions {
+        margin-inline: 0;
+        padding-inline: 0;
+      }
+      app-explanation {
+        max-width: 48rem; /* longer lines are hard to read */
+      }
+    }
+    @media (min-width: 48rem) and (max-height: 30rem) {
+      :host(.open) .actions {
         margin-inline: 0;
         padding-inline: 0;
       }
@@ -193,6 +220,7 @@ export class ResultPanel {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly status = viewChild.required<ElementRef<HTMLElement>>('status');
+  private readonly summary = viewChild.required<ElementRef<HTMLElement>>('summary');
   private readonly actions = viewChild.required<ElementRef<HTMLElement>>('actions');
   private readonly problem = contentChild(Problem, { read: ElementRef<HTMLElement> });
   private readonly explanation = viewChild('explanation', { read: ElementRef<HTMLElement> });
@@ -248,14 +276,15 @@ export class ResultPanel {
     );
   }
 
-  /** The panel has just come, perhaps over the options. The last one of these is the most important. */
+  /** The panel has just come, perhaps over the options. She must see which one was right, and if there is room, also hers. */
   private showMarks(): void {
     const question = this.host.nativeElement.closest('app-question');
     const focused = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
     const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.keepClear(
-      [question?.querySelector('.options'), question?.querySelector('button.right'), focused],
+      [question?.querySelector('.options'), focused, this.inPage() ? this.summary().nativeElement : null],
       calm ? 'instant' : 'smooth',
+      [question?.querySelector('button.right'), question?.querySelector('button.wrong')],
     );
   }
 
@@ -267,17 +296,45 @@ export class ResultPanel {
     });
   }
 
-  /** Scrolls down until each of these ends above what sticks at the bottom, but never so far that its top is lost. */
-  private keepClear(elements: (Element | null | undefined)[], behavior: ScrollBehavior): void {
-    const cover = (this.explained() ? this.actions() : this.host).nativeElement;
+  /**
+   * Scrolls down until each of these ends above what sticks at the bottom, but never so far that its top is lost.
+   * The marks come first: the page stops, or goes back up, where the first one is on the screen, and the next one if both fit.
+   */
+  private keepClear(elements: (Element | null | undefined)[], behavior: ScrollBehavior, marks: (Element | null | undefined)[] = []): void {
+    const cover = (this.inPage() ? this.actions() : this.host).nativeElement;
     // Its place once it stands still: it may be sliding in now.
     const edge = window.innerHeight - cover.offsetHeight - 8;
-    let by = 0;
-    for (const element of elements) {
-      if (!element || cover.contains(element)) continue;
+    /** The least and the most to scroll to have all of it on the screen, or its top if it is too tall. */
+    const range = (element: Element) => {
       const { top, bottom } = element.getBoundingClientRect();
-      by += Math.max(0, Math.min(bottom - by - edge, top - by - 8));
+      return { least: Math.min(bottom - edge, top - 8), most: top - 8 };
+    };
+    let [least, most] = [-window.scrollY, Infinity];
+    for (const mark of marks) {
+      if (!mark) continue;
+      const own = range(mark);
+      if (own.least > most || own.most < least) continue; // no room for it as well
+      [least, most] = [Math.max(least, own.least), Math.min(most, own.most)];
     }
-    if (by > 0) window.scrollBy({ top: by, behavior });
+    const wanted = elements.filter((e) => !!e && !cover.contains(e)).map((e) => range(e!).least);
+    const by = Math.min(Math.max(0, least, ...wanted), most);
+    if (by) window.scrollBy({ top: by + this.heldBack(by, [...marks, ...elements]), behavior });
+  }
+
+  /** The result is a part of the page, and only the buttons stick. */
+  private inPage(): boolean {
+    return getComputedStyle(this.host.nativeElement).display === 'contents';
+  }
+
+  /** Beside a passage the options stay in place for a part of the scroll. How much further the page must go for that. */
+  private heldBack(by: number, elements: (Element | null | undefined)[]): number {
+    const side = this.host.nativeElement.closest('app-question')?.querySelector('.side');
+    if (!side || !elements.some((element) => element && side.contains(element))) return 0;
+    const { position, top } = getComputedStyle(side);
+    if (position !== 'sticky') return 0;
+    const [box, body] = [side.getBoundingClientRect(), side.parentElement!.getBoundingClientRect()];
+    const free = box.top - parseFloat(top); // so far it moves with the page
+    if (by > free) return Math.max(0, body.bottom - box.bottom);
+    return by < free ? Math.min(0, body.top - box.top) : 0;
   }
 }

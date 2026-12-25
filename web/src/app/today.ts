@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import type { Today as TodayReply } from '../../../shared/quiz';
 import { Api } from './api';
 import { StartPractice } from './practice/start-practice';
+import { sendUnsent } from './practice/unsent';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
 import { ThemeSwitch } from './theme-switch';
@@ -88,8 +89,15 @@ export class Today {
     void this.load();
   }
 
-  /** Without a reply those two are missing, and everything else still works. */
+  /** Answers that could not be saved go out again meanwhile. If one is saved, there is less to do. */
   private async load(): Promise<void> {
+    const sending = sendUnsent(this.api);
+    await this.count();
+    if ((await sending) && !this.destroyRef.destroyed) await this.count();
+  }
+
+  /** Without a reply those two are missing, and everything else still works. */
+  private async count(): Promise<void> {
     try {
       this.today.set(await this.api.today());
     } catch (error) {
