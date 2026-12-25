@@ -50,12 +50,12 @@ test('the level card is never in the way of the keyboard', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Practise 20 questions' })).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   const reached: string[] = [];
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     await page.keyboard.press('Tab');
     reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim()));
   }
   expect(reached).toEqual([
-    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Progress', 'My cards',
+    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'My cards',
     'Sounds and vibration On', 'Sign out',
   ]);
 });

@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { MistakeCard, MistakeDetail, MistakeList } from '../shared/mistakes.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
-import { heading, measure, nextButton, options, pageFits, progress, settle } from './page-checks.js';
+import { heading, measure, nextButton, options, pageFits, path, progress, settle } from './page-checks.js';
 
 const right: Feedback = {
   correct: true, chosen: 1, answer: 1, solution: 'Read each line once more.', trap: 'likely-not-proven', xp: 10, card: null, review: null,
@@ -53,6 +53,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
     ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
+    ['/api/path', () => ({ json: path })],
     ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
     ['/api/mistakes/*', () => ({ json: detail })],
@@ -186,6 +187,10 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   await expect(button(page, 'Practise this topic').first()).toBeVisible();
   await check('progress');
   await showsFocus('progress');
+  await page.goto('/path');
+  await expect(page.getByRole('listitem')).toHaveCount(9);
+  await check('path');
+  await showsFocus('path');
 
   server.step = 2;
   await page.goto('/lessons');

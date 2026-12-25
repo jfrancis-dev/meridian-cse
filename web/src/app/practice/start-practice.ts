@@ -7,7 +7,7 @@ import { Problem } from './problem';
 
 /**
  * Starts a practice of 10 questions, mixed or about one topic, or reviews: 10 that are due, or one `question`. Or opens
- * the starting test.
+ * the starting test, or the boss of a topic.
  */
 @Component({
   imports: [Problem],

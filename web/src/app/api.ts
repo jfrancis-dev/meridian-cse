@@ -4,6 +4,7 @@ import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
+import type { PathReply } from '../../../shared/path';
 import type { Progress } from '../../../shared/progress';
 import type {
   Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
@@ -51,6 +52,10 @@ export class Api {
 
   progress(): Promise<Progress> {
     return this.get<Progress>('/api/progress');
+  }
+
+  path(): Promise<PathReply> {
+    return this.get<PathReply>('/api/path');
   }
 
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.

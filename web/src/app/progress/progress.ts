@@ -5,9 +5,9 @@ import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import { type Counted, enoughAnswers, type Progress as Numbers, recentAnswers } from '../../../../shared/progress';
 import { Api } from '../api';
 import type { Failure } from '../failure';
+import { PractiseTopic } from '../practice/practise-topic';
 import { Problem } from '../practice/problem';
 import { Session } from '../session';
-import { PractiseTopic } from './practise-topic';
 
 /** How her newest answers went, in each topic and skill, and one practice to go on with. Never a percentage or a score. */
 @Component({
@@ -25,10 +25,10 @@ import { PractiseTopic } from './practise-topic';
           <h2 id="next">A good next step</h2>
           @if (next(); as topic) {
             <p>{{ topic.name }}: {{ resultOf(topic) }}.</p>
-            <app-practise-topic [topic]="topic.id" [label]="'Practise ' + topic.name" [quiet]="false" (failed)="keepCode($event)" />
+            <app-practise-topic [topic]="topic.id" [label]="'Practise ' + topic.name" [quiet]="false" [line]="line" (failed)="keepCode($event)" />
           } @else {
             <p>After {{ enoughAnswers }} answers in a topic, you see here how it goes.</p>
-            <app-practise-topic label="Mixed practice" [quiet]="false" (failed)="keepCode($event)" />
+            <app-practise-topic label="Mixed practice" [quiet]="false" [line]="line" (failed)="keepCode($event)" />
           }
         </section>
         <p class="soft">
@@ -66,7 +66,7 @@ import { PractiseTopic } from './practise-topic';
                     }
                   </ul>
                   @if (topic.live > 0) {
-                    <app-practise-topic [topic]="topic.id" label="Practise this topic" (failed)="keepCode($event)" />
+                    <app-practise-topic [topic]="topic.id" label="Practise this topic" [line]="line" (failed)="keepCode($event)" />
                   }
                   @for (lesson of lessonsOn(topic.id); track lesson.slug) {
                     <a [routerLink]="['/lessons', lesson.slug]">Lesson: {{ lesson.title }}</a>
@@ -186,6 +186,8 @@ export class Progress {
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly enoughAnswers = enoughAnswers;
+  /** Below each start button. */
+  protected readonly line = 'Up to 10 questions, more of them from what you find hard.';
   protected readonly numbers = signal<Numbers | null>(null);
   protected readonly failure = signal<Failure | null>(null);
   protected readonly next = computed(() => {

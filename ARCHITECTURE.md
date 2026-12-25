@@ -291,7 +291,7 @@ question page with its results, and the layout of Today, the notebook, the topic
   | `--accent`, `--on-accent` | Buttons, focus, progress | `#303030`, `#FFFFFF` | `#E8E7E1`, `#242424` |
   | `--right` | Correct | `#2F6B45` | `#9CCBA8` |
   | `--problem` | Wrong, errors | `#9A3F35` | `#E3A79E` |
-  | `--gold` | Mastered, level up | `#7A5A12` | `#DDBB6A` |
+  | `--gold` | Mastered, level up, a beaten boss | `#7A5A12` | `#DDBB6A` |
 
 - **Colour is a reward.** Black, white and grey while she reads and thinks. `--right`, `--problem` and `--gold` appear only after something
   happened, and always with a word or a shape. A miss never flashes red.
@@ -310,7 +310,7 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
 - **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.bar`, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
-  looks like a quiet button). The rest stays in the component. No CSS library.
+  looks like a quiet button, `.main` for a link that is the main button). The rest stays in the component. No CSS library.
 - **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
   is also wider without `.columns`.
 - **State of a mistake:** `<app-card-art>` in `mistakes/card-art.ts` draws it, always with its words. With the class `picture` it is the drawing of a
@@ -326,14 +326,14 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Practice, reviews: picking and order | `PLAN.md` 6, `SPEC.md` 10 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: 60% weakest skills in a practice, unseen first, then longest ago, passages together |
 | Review schedule, mastery | `SPEC.md` 4 | `shared/schedule.ts` | Built |
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
-| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
+| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons, bosses. Planned: mock |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
 | Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and six lessons |
 | Diagnostic, in the app "starting test" | `SPEC.md` 2 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: once, 40 questions |
 | Daily plan | `PLAN.md` 6, `SPEC.md` 10 | `shared/plan.ts`, `api/_lib/today.ts`, `web/src/app/day-plan.ts` | Built |
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
-| Path, bosses | `PLAN.md` 6, 8 | | Planned (10b) |
+| Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
 | Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
@@ -354,6 +354,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 | **API routes** | Has its own `routes.ts`. `api/_lib/app.ts` gets one line. |
 | **Screens** | Has its own route list. `app.routes.ts` gets one line. |
 | **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward after it. `app.config.ts` gets one line. |
+| **Sessions** | A boss is a session of the core. The module's `Bosses` (`answers.ts`) says which one a start leads to, and who wins at the end. `app.ts` passes it to `startSession` and `finishSession`. |
 | **XP** | Calls `award(tx, userId, kind, ref, now)`. All kinds and amounts are in `shared/xp.ts`. |
 | **Moments** | Reports what happened to `Moments`. Effects and sounds listen. If nothing listens, nothing happens. |
 | **Question formats** | Adds its kind to the lists in section 4. |
@@ -362,7 +363,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 **When a module is missing,** its part is left out, without an error or an empty space:
 
 - Today and the daily plan skip the lesson part if there is no unfinished lesson, and the diagnostic if it isn't built.
-- A boss unlocks after 20 answers if its topic has no lesson.
+- A boss unlocks after 20 answers if its topic has no lesson. Without the module `path`, a start with `kind: 'boss'` is refused.
 - Without rewards, answers still save and pay XP. Only the display is missing.
 - A mock and a lesson's `practice` step use only the formats in the list.
 
@@ -375,7 +376,7 @@ what it means to her or the bank: `dueReviews`, not `getData`. The learner is "s
 Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` and `shared/`, and have no ending in `web/`.
 
 **Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`,
-`picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
+`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
 
 **Functions.** Small, one job. Return early. Comments say why, not what. Follow the formatting of the file you are in: there is no formatter.
 

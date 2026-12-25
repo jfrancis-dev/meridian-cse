@@ -231,6 +231,20 @@ a.tile {
   text-decoration: none;
 }
 
+/* A link that is the main button of its screen. */
+.main {
+  --edge: var(--control-line);
+  justify-self: stretch;
+  padding: 0.75rem 1.25rem;
+  border: 2px solid var(--accent);
+  border-radius: 0.75rem;
+  background: var(--accent);
+  box-shadow: 0 3px 0 var(--edge);
+  color: var(--on-accent);
+  text-align: center;
+  text-decoration: none;
+}
+
 /* Two halves of a screen: below each other on a phone, side by side on a computer. */
 .halves,
 .halves > div {

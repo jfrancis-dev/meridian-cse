@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { lessonScreens } from './lessons/routes';
 import { Mistake } from './mistakes/mistake';
 import { Notebook } from './mistakes/notebook';
+import { pathScreens } from './path/screens';
 import { Player } from './practice/player';
 import { Topics } from './practice/topics';
 import { progressScreens } from './progress/screens';
@@ -28,6 +29,7 @@ export const routes: Routes = [
   // A module adds one line here, with the route list from its folder.
   ...effectScreens,
   ...lessonScreens,
+  ...pathScreens,
   ...progressScreens,
   { path: '**', redirectTo: '' },
 ];

@@ -22,9 +22,10 @@ export class Opening {
     this.id.set(id);
     try {
       const session = await this.api.startSession({ id, ...wanted });
-      // She may have opened something else in the meantime. And there is only one starting test, so the server may
-      // return the one she already has.
-      if (this.id() === id) await this.router.navigate(['/practice', wanted.kind === 'diagnostic' ? session.id : id]);
+      // She may have opened something else in the meantime. And there is only one starting test, and one boss of a topic
+      // at a time, so the server may return the one she already has.
+      const hasOne = wanted.kind === 'diagnostic' || wanted.kind === 'boss';
+      if (this.id() === id) await this.router.navigate(['/practice', hasOne ? session.id : id]);
       return null;
     } catch (error) {
       return this.session.checkAccess(error);

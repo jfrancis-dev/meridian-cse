@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MistakeCard, MistakeDetail } from '../shared/mistakes.js';
 import type { PublicQuestion } from '../shared/question.js';
-import { heading, pageFits, progress, settle } from './page-checks.js';
+import { heading, options, pageFits, path, progress, settle } from './page-checks.js';
 
 const card = (n: number, change: Partial<MistakeCard> = {}): MistakeCard => ({
   questionId: `00000000-0000-4000-8000-00000000000${n}`, topic: { id: 'logic', name: 'Logical reasoning' },
@@ -40,6 +40,7 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
     ['/api/mistakes/*', detail],
     ['/api/chest', { ready: false, last: null }],
     ['/api/progress', progress],
+    ['/api/path', path],
   ];
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/today', async (route) => {
@@ -50,17 +51,19 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 /**
- * Every control of Today that is there before the reply, or the text that takes the place of the main button, with its place
- * on the page: x, y, width, height. That is its place in the layout, also while a button that was tapped is still moving back.
+ * The text of each control with its place on the page: x, y, width, height. That is its place in the layout, also while a
+ * button that was tapped is still moving back.
  */
-const placesOf = (page: Page) =>
-  page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label')
-    .evaluateAll((all) => all.map((e) => {
+const layoutOf = (controls: Locator) =>
+  controls.evaluateAll((all) => all.map((e) => {
       const control = e as HTMLElement;
       let [x, y] = [0, 0];
       for (let at: HTMLElement | null = control; at; at = at.offsetParent as HTMLElement | null) [x, y] = [x + at.offsetLeft, y + at.offsetTop];
       return [e.textContent!.trim(), [x, y, control.offsetWidth, control.offsetHeight].join(' ')];
     }));
+/** Every control of Today that is there before the reply, or the text that takes the place of the main button. */
+const placesOf = (page: Page) =>
+  layoutOf(page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label'));
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the main button starts once by a tap before the plan arrives, and stays where it is, at ${width}px`, async ({ page }) => {
@@ -297,13 +300,14 @@ test('nothing scrolls sideways at 375px with text at 200%, and no tile or card i
     ['/mistakes', page.getByRole('listitem').nth(5)],
     [`/mistakes/${detail.questionId}`, button(page, 'Retry')],
     ['/progress', page.locator('details').nth(1)],
+    ['/path', page.getByRole('listitem').nth(8)],
   ] as const) {
     await page.goto(address);
     await expect(last).toBeVisible();
     if (address === '/progress') await page.locator('summary').first().tap();
     await page.addStyleTag({ content: ':root { font-size: 200% !important; }' });
     expect(await pageFits(page), address).toBe(true);
-    const cut = await page.locator('main :is(a, summary)').evaluateAll((all) =>
+    const cut = await page.locator('main :is(a, button, summary)').evaluateAll((all) =>
       all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent!.trim()));
     expect(cut, address).toEqual([]);
   }
@@ -344,6 +348,65 @@ for (const [width, height] of [[375, 667], [844, 390]] as const)
     expect(sent[1]).toEqual({ id: sent[0]!.id, kind: 'practice', topic: 'word-analogy', count: 10 });
   });
 
+for (const [width, height] of [[375, 667], [844, 390]] as const)
+  test(`a double tap meets a boss once, a start that fails moves nothing, and a hit moves no question, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page);
+    const sent: object[] = [];
+    let answer!: () => void;
+    let held = new Promise<void>((resolve) => (answer = resolve));
+    const questions = [1, 2].map((n): PublicQuestion => ({ ...detail.question!, id: `q-${n}`, stimulus: null }));
+    const boss = { id: 'b-9', kind: 'boss', finishedAt: null, questions, feedback: {} };
+    await page.route(/\/api\/sessions/, async (route) => {
+      if (route.request().url().endsWith('/answers'))
+        return route.fulfill({ json: { ...detail.explanation, correct: true, chosen: 2, xp: 10, card: null, review: null, reason: null } });
+      if (route.request().method() === 'POST') {
+        sent.push(route.request().postDataJSON());
+        await held;
+        if (sent.length === 1) return route.fulfill({ status: 503, json: { error: 'unavailable', requestId: crypto.randomUUID() } });
+      }
+      await route.fulfill({ json: boss });
+    });
+    await page.goto('/path');
+    const meet = page.getByRole('button', { name: /^Meet the .* boss$/ });
+    await meet.scrollIntoViewIfNeeded();
+    await settle(page);
+    const places = async () => [await page.evaluate(() => window.scrollY), ...(await layoutOf(page.locator('main :is(a, button)')))];
+    const before = await places();
+    expect(before.length).toBeGreaterThan(8);
+    const { x, y, width: wide, height: high } = (await meet.boundingBox())!;
+    const doubleTap = async () => {
+      for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + wide / 2, y + high / 2);
+    };
+    await doubleTap();
+    await expect(button(page, 'Opening…')).toBeVisible();
+    answer();
+    await expect(page.getByRole('alert')).toContainText('Something went wrong');
+    await expect(page.getByText('send this code')).toBeAttached();
+    expect(sent).toHaveLength(1);
+    await expect(meet).toHaveAttribute('aria-disabled', 'false');
+    await settle(page);
+    expect(await places()).toEqual(before);
+
+    held = Promise.resolve();
+    await page.waitForTimeout(450); // a faster tap at the same place counts as a double tap
+    await doubleTap();
+    await expect(heading(page)).toHaveText('Question 1 of 2');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual(sent[0]);
+    const hits = page.locator('.hits');
+    await expect(hits).toHaveText('Hits: 0');
+    // In the layout, because on a low screen the page scrolls to the result.
+    const spots = async () => (await layoutOf(page.locator('.hits, h1, .stem'))).map(([, place]) => place);
+    const still = await spots();
+    await page.waitForTimeout(450);
+    await options(page).nth(1).tap();
+    await expect(hits).toHaveText('Hits: 1');
+    await settle(page);
+    expect(still).toHaveLength(3);
+    expect(await spots()).toEqual(still);
+  });
+
 /** The second one stands beside the first, not below it. */
 async function sideBySide(left: Locator, right: Locator) {
   const [a, b] = [(await left.boundingBox())!, (await right.boundingBox())!];
@@ -372,8 +435,8 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await page.goto('/');
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
-  expect(await reached(page, 11)).toEqual([
-    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Progress', 'My cards',
+  expect(await reached(page, 12)).toEqual([
+    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'My cards',
     'Sounds and vibration On', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);

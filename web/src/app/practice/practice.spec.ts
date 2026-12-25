@@ -2,8 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { PublicQuestion } from '../../../../shared/question';
-import type { Feedback, NewAnswer, QuizSession, TopicList } from '../../../../shared/quiz';
+import type { Feedback, NewAnswer, QuizSession, SessionResult, TopicList } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
+import { Moments } from '../moments';
 import { Session } from '../session';
 import { StartPractice } from './start-practice';
 
@@ -258,6 +259,73 @@ describe('the player', () => {
     const { element, heading } = await open('/practice/s-1');
     await vi.waitFor(() => expect(heading()).toBe('You got 2 of 3'));
     expect(element.textContent).toContain('Verbal Ability: 2 of 3');
+  });
+
+  describe('of a boss', () => {
+    /** 10 questions with an answer to each letter: r is right, w is wrong. */
+    const bossWith = (letters: string, finishedAt: string | null = null): QuizSession => {
+      const questions = Array.from({ length: 10 }, (_, i) => question(i + 1));
+      const feedback = Object.fromEntries([...letters].map((letter, i) => [`q-${i + 1}`, { ...feedbackTo(letter === 'r' ? 3 : 1), xp: letter === 'r' ? 10 : 0 }]));
+      return { id: 's-1', kind: 'boss', finishedAt, questions, feedback };
+    };
+    const ended = (answered: number, correct: number): SessionResult => ({
+      answered, correct, boss: { topic: { id: 'logic', name: 'Logic' }, won: correct >= 8, xp: correct >= 8 ? 75 : 0 },
+    });
+    async function play(session: QuizSession, result: SessionResult) {
+      const reports: string[] = [];
+      TestBed.inject(Moments).listen(({ kind }) => reports.push(kind));
+      fakeServer((url) => Response.json(url.endsWith('/finish') ? result : url.endsWith('/answers') ? feedbackTo(3) : session));
+      const page = await open('/practice/s-1');
+      const lines = () => [...page.element.querySelectorAll('app-results p')].map((p) => p.textContent!.trim());
+      return { ...page, lines, beaten: () => reports.filter((kind) => kind === 'bossBeaten').length };
+    }
+
+    test('counts the hits in the place of the bar, also after a refresh, and goes on to question 10', async () => {
+      const page = await play(bossWith('rrrrrrrr'), ended(10, 9));
+      await vi.waitFor(() => expect(page.heading()).toBe('Question 9 of 10'));
+      const top = () => page.element.querySelector('.top')!.textContent!.replace(/\s+/g, ' ');
+      expect(top()).toContain('Hits: 8');
+      expect(page.element.querySelector('.top .bar')).toBeNull();
+      page.button('Option 3')!.click();
+      await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+      expect(top()).toContain('Hits: 9');
+      expect(page.button('Next question')).toBeDefined();
+      expect(page.element.textContent).not.toMatch(/to go|left|almost|lives/i);
+      expect(page.beaten()).toBe(0);
+    });
+
+    test('that she beats reports it once, and says that the topic shines', async () => {
+      const page = await play(bossWith('rrwrrwrrrr'), ended(10, 8));
+      await vi.waitFor(() => expect(page.heading()).toBe('You beat the boss'));
+      expect(page.lines()).toEqual(['+155 XP', 'Best run: 4 in a row', '8 of 10 right. Logic now shines on your Path.']);
+      expect(page.beaten()).toBe(1);
+      const links = [...page.element.querySelectorAll('main > a')].map((a) => [a.textContent, a.getAttribute('href'), a.className]);
+      expect(links).toEqual([['Back to the Path', '/path', 'main'], ['Mistake Notebook', '/mistakes', '']]);
+    });
+
+    test('that she beat before reports nothing when it is opened again', async () => {
+      const page = await play(bossWith('rrwrrwrrrr', '2027-01-05T00:00:00.000Z'), ended(10, 8));
+      await vi.waitFor(() => expect(page.heading()).toBe('You beat the boss'));
+      expect(page.beaten()).toBe(0);
+    });
+
+    test.each([
+      ['rrrrrrwwww', 10, 6, '8 right answers beat this boss. You lost nothing: your misses are cards now, and you can try again from the next day on.'],
+      ['rrrrrrrww', 9, 7, "A question was withdrawn, so this try doesn't count. You can start again now."],
+    ])('with the answers %s is lost, without a word about how near it was', async (letters, answered, correct, sentence) => {
+      const boss = bossWith(letters);
+      const page = await play({ ...boss, questions: boss.questions.slice(0, answered) }, ended(answered, correct));
+      await vi.waitFor(() => expect(page.heading()).toBe(`You got ${correct} of ${answered}`));
+      expect(page.lines()).toEqual([`+${correct}0 XP`, `Best run: ${correct} in a row`, sentence]);
+      expect(page.beaten()).toBe(0);
+      expect(page.element.textContent).not.toMatch(/almost|close|only|more hit/i);
+    });
+
+    test('without any answer says so, and leads back to the Path', async () => {
+      const page = await play({ ...bossWith(''), questions: [] }, { answered: 0, correct: 0 });
+      await vi.waitFor(() => expect(page.heading()).toBe('Nothing left to practise here'));
+      expect(page.element.querySelector('a.main')!.getAttribute('href')).toBe('/path');
+    });
   });
 
   test('a session that is not hers leads to Today', async () => {
