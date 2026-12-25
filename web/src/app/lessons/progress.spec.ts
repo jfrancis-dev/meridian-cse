@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
 import { Api } from '../api';
 import { Auth } from '../auth';
@@ -146,6 +147,15 @@ test('it works when the browser refuses its storage', async () => {
   sent[0]!.reply();
   await save;
   expect(await progress.load()).toEqual([]);
+});
+
+test('its link on Today is a tile', async () => {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  start();
+  const fixture = TestBed.createComponent(TestBed.inject(TODAY_ENTRY)[0]!.component!);
+  await fixture.whenStable();
+  const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('a')];
+  expect(links.map((a) => [a.textContent, a.className, a.getAttribute('href')])).toEqual([['Lessons', 'tile', '/lessons']]);
 });
 
 test('the daily plan gets the first lesson that is not completed, or nothing', async () => {

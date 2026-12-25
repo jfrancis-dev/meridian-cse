@@ -1,16 +1,16 @@
-import type { ValueProvider } from '@angular/core';
+import { Component, type Provider } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { appConfig } from './app.config';
 import { Session } from './session';
 import { Today } from './today';
 import { TODAY_ENTRY } from './today-entries';
 
-/** What the modules add to Today in the real app: the lessons, the level card, and the cards with the sounds. */
-const entries = (appConfig.providers.flat(9) as ValueProvider[]).filter((provider) => provider.provide === TODAY_ENTRY);
+@Component({ template: `<a class="tile" href="/one">A module</a>` })
+class Entry {}
+
 const replyOf = (due: number) => async () => Response.json({ open: { id: 'p-1', answered: 3, total: 10 }, due });
 
-async function open(today: () => Promise<Response>, providers: ValueProvider[] = []) {
+async function open(today: () => Promise<Response>, providers: Provider[] = []) {
   vi.stubGlobal('fetch', async (url: string) => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
     if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
@@ -58,15 +58,12 @@ describe('Today has one filled button', () => {
   });
 });
 
-const cases: [string, ValueProvider[], string[]][] = [
-  ['all modules', entries, ['Lessons', 'My cards']],
-  ['no lessons', entries.slice(1), ['My cards']],
-  ['no rewards', entries.slice(0, 1), ['Lessons']],
-  ['no modules', [], []],
-];
-test.each(cases)('with %s, each link to a screen is a tile', async (_name, providers, links) => {
-  expect(entries).toHaveLength(3);
-  const { textsOf } = await open(replyOf(0), providers);
-  expect(textsOf('.tiles a')).toEqual(['Choose a topic', 'Mistake Notebook', ...links]);
-  expect(textsOf('.tiles a:not(.tile)')).toEqual([]);
+test('the entries of the modules stand among the tiles, and without any the tiles are complete', async () => {
+  const { textsOf, element } = await open(replyOf(0), [{ provide: TODAY_ENTRY, multi: true, useValue: { component: Entry } }]);
+  expect(textsOf('.tiles a.tile')).toEqual(['Choose a topic', 'Mistake Notebook', 'A module']);
+  expect(element.querySelector('.tiles')!.children).toHaveLength(3);
+  TestBed.resetTestingModule();
+  const without = await open(replyOf(0));
+  expect(without.textsOf('.tiles a.tile')).toEqual(['Choose a topic', 'Mistake Notebook']);
+  expect(without.element.querySelector('.tiles')!.children).toHaveLength(2);
 });

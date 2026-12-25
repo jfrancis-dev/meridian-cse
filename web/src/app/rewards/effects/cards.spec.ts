@@ -113,6 +113,12 @@ test('if it fails, it says so, and "Try again" loads the cards', async () => {
   expect(page.element.querySelectorAll('li')).toHaveLength(1);
 });
 
+test('the link on Today is a tile', async () => {
+  await TestBed.inject(Session).load();
+  const page = await open('/');
+  expect(text(page.element.querySelector('a.tile[href="/cards"]'))).toBe('My cards');
+});
+
 test('Today shows the link and the switch between "Mistake Notebook" and "Sign out"', async () => {
   await TestBed.inject(Session).load();
   const page = await open('/');

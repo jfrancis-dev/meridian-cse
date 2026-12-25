@@ -1,5 +1,5 @@
 // Today, the notebook and a mistake: only what needs a real browser. Every reply is a stub, so this needs no sign-in.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MistakeCard, MistakeDetail } from '../shared/mistakes.js';
 import { heading, pageFits } from './page-checks.js';
 
@@ -77,6 +77,13 @@ test('nothing scrolls sideways at 375px with text at 200%, and no tile or card i
   }
 });
 
+/** The second one stands beside the first, not below it. */
+async function sideBySide(left: Locator, right: Locator) {
+  const [a, b] = [(await left.boundingBox())!, (await right.boundingBox())!];
+  expect(Math.abs(b.y - a.y)).toBeLessThanOrEqual(1);
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+}
+
 /** What Tab reaches, one after the other. Each one must show the focus. */
 async function reached(page: Page, count: number) {
   const names: string[] = [];
@@ -97,12 +104,15 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   (await stub(page))();
   await page.goto('/');
   await expect(button(page, 'Start reviews (5 due)')).toBeVisible();
+  await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
   expect(await reached(page, 10)).toEqual([
     'Mixed practice', 'Start reviews (5 due)', 'Continue your practice (3 of 10 answered)', 'Choose a topic', 'Mistake Notebook',
     'Lessons', 'My cards', 'Sounds and vibration On', 'Sign out', 'Automatic',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);
   await expect(heading(page)).toBeFocused();
+  await expect(heading(page)).toHaveCSS('outline-style', 'none'); // it is no control
+  await sideBySide(page.getByText('Logical reasoning · Assumptions'), page.locator('app-explanation'));
   expect(await reached(page, 13)).toEqual([
     'Back to Mistake Notebook', 'Option 1✗ Your answer', 'Option 2✓ Correct answer', 'Option 3', 'Option 4',
     'Why the other options are wrong', "Didn't know how", 'Misread it', 'Rushed', 'Guessed', 'Your note', 'Save note', 'Retry',

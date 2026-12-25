@@ -116,10 +116,6 @@ const oneHour = 3_600_000;
     .top h1 {
       font-size: 1rem;
     }
-    /* It has the focus for screen readers, but it is not a control. */
-    h1 {
-      outline: none;
-    }
     .bar {
       flex: 1;
       height: 0.5rem;

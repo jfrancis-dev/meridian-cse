@@ -262,7 +262,7 @@ with much code loads when it is first opened, as `lessons/routes.ts` does. The f
 ### Access for everyone
 
 - Works at 375px and on a desktop, by tap, keyboard and screen reader, in light and dark, and with reduced motion. Android Chrome and iPhone Safari, from iOS 16.
-- A new screen or question moves the focus to its `h1` (`tabindex="-1"`). Messages use `role="status"` or `role="alert"`.
+- A new screen or question moves the focus to its `h1` (`tabindex="-1"`), which shows no ring, because it is no control. Messages use `role="status"` or `role="alert"`.
 - A busy button gets `aria-disabled`, not `disabled`, and the handler checks it. So the focus stays.
 - A button that changes its job is two elements, because of `double-tap.ts`.
 - Every drag also works by tap and keyboard.
