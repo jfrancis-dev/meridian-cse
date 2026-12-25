@@ -271,7 +271,7 @@ with much code loads when it is first opened, as `lessons/routes.ts` does. The f
 ## 9. Design: Soft Monochrome
 
 A premium paper notebook that is fun to use. The palette, the theme switch and the test for colours (`api/_lib/design.test.ts`) are built. So is the
-question page with its results. The layout of Today is planned (F5): `claude/specs/design.md`.
+question page with its results, and the layout of Today, the notebook, the topics and "My cards".
 
 - **Colours only from the tokens in `web/src/styles.css`.** No other file has a colour or asks for `prefers-color-scheme`. Two exceptions: `web/src/index.html`,
   and `theme.ts`, which follows the phone for "Automatic".
@@ -300,7 +300,11 @@ question page with its results. The layout of Today is planned (F5): `claude/spe
 - **Desktop,** from 64rem, the only breakpoint: larger text, and two columns where there is something to read beside the question.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
-- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields). The rest stays in the component. No CSS library.
+- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
+  looks like a quiet button). The rest stays in the component. No CSS library.
+- **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side.
+- **State of a mistake:** `<app-card-art>` in `mistakes/card-art.ts` draws it, always with its words. With the class `picture` it is the drawing of a
+  screen that is loading or empty.
 
 ## 10. Learning rules
 
@@ -371,7 +375,7 @@ Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` an
 | Unit | `*.test.ts` | Pure rules, API without a database |
 | Database | `*.db.test.ts` | Everything the database must hold: access, repeats, races, transactions. Through the real app, with own test members, deleted afterwards |
 | Web | `*.spec.ts` in `web/` | What a screen shows and sends, with a stubbed `fetch` |
-| Browser | `e2e/*.spec.ts` | What she does, at 375px |
+| Browser | `e2e/*.spec.ts` | Only what needs a real browser and would hurt her: lost answers, taps that fail or count twice, a screen she can't read or that doesn't fit, sign-in. Not visual polish |
 
 Tests set the clock. They never wait for real time or use the system date.
 
@@ -435,7 +439,8 @@ None. If a task finds one, list it here with the task that needs it, and don't b
 - **The exam date is fixed.** If the CSC moves the exam: change `lastReviewDay` in `shared/schedule.ts` (two days before), `SPEC.md` section 4 and
   `exam_date` in `learner.members`, then run `npm run reviews:rebuild`.
 - **No CI service, linter or formatter.** The Vercel build runs the unit tests, web tests and type check, and deploys nothing if one fails. The database and
-  browser tests run only on the owner's computer, so run them before a commit.
+  browser tests run only on the owner's computer. The builder runs the browser tests of the screens it changed, and the tester runs all of them
+  once per task.
 - SQL files are run by hand. The table in `README.md` says where each one ran.
 - `cse-content` is public, so the answers can be found by someone who looks for them.
 
