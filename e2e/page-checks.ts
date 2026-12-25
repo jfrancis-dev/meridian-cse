@@ -9,8 +9,11 @@ export const nextButton = (page: Page) => page.getByRole('button', { name: 'Next
 export const pageFits = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
-/** Every text in `root` whose contrast with what is behind it is below 4.5:1. */
-export const faintTexts = (page: Page, root = 'main') =>
+/**
+ * Measures `root`: texts below 4.5:1 with what is behind them or below 16px, and borders of what she can tap below 3:1
+ * with what is around them.
+ */
+export const measure = (page: Page, root = 'main') =>
   page.evaluate((root) => {
     const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
     const rgba = (color: string) => {
@@ -23,20 +26,42 @@ export const faintTexts = (page: Page, root = 'main') =>
       const [r, g, b] = color.map((c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
     };
-    const faint: string[] = [];
-    let checked = 0;
-    const walker = document.createTreeWalker(document.querySelector(root)!, NodeFilter.SHOW_TEXT);
+    /** The styles of an element and of everything around it, from the inside out. */
+    const stylesOf = (element: Element | null) => {
+      const styles: CSSStyleDeclaration[] = [];
+      for (let e = element; e; e = e.parentElement) styles.push(getComputedStyle(e));
+      return styles;
+    };
+    const contrast = (color: string, around: CSSStyleDeclaration[]) => {
+      const back = around.map((s) => rgba(s.backgroundColor)).find((c) => c[3] === 255)!;
+      const [a, b] = [light(rgba(color).slice(0, 3)), light(back.slice(0, 3))];
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+    const found = { texts: 0, faint: [] as string[], small: [] as string[], borders: 0, faintBorders: [] as string[] };
+    const top = document.querySelector(root)!;
+    const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
       const text = walker.currentNode.textContent!.trim();
       if (!text) continue;
-      checked++;
-      const parents: Element[] = [];
-      for (let e = walker.currentNode.parentElement; e; e = e.parentElement) parents.push(e);
-      const styles = parents.map((e) => getComputedStyle(e));
-      const back = styles.map((s) => rgba(s.backgroundColor)).find((c) => c[3] === 255)!;
-      const [a, b] = [light(rgba(styles[0]!.color).slice(0, 3)), light(back.slice(0, 3))];
-      const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      if (contrast < 4.5 || styles.some((s) => s.opacity !== '1')) faint.push(`${contrast.toFixed(2)} ${text}`);
+      found.texts++;
+      const styles = stylesOf(walker.currentNode.parentElement);
+      const seen = contrast(styles[0]!.color, styles);
+      if (seen < 4.5 || styles.some((s) => s.opacity !== '1')) found.faint.push(`${seen.toFixed(2)} ${text}`);
+      if (parseFloat(styles[0]!.fontSize) < 16) found.small.push(`${styles[0]!.fontSize} ${text}`);
     }
-    return { checked, faint };
+    // Everything she can tap or drag that has a border. A radio is drawn by the browser.
+    for (const e of top.querySelectorAll('button, a, input:not([type=radio]), select, textarea, [cdkdrag], .cdk-drag')) {
+      const [own, ...around] = stylesOf(e);
+      if (parseFloat(own!.borderTopWidth) === 0) continue;
+      found.borders++;
+      const seen = contrast(own!.borderTopColor, around);
+      if (seen < 3) found.faintBorders.push(`${seen.toFixed(2)} ${e.textContent!.trim() || e.tagName}`);
+    }
+    return found;
   }, root);
+
+/** Every text in `root` whose contrast with what is behind it is below 4.5:1. */
+export async function faintTexts(page: Page, root = 'main') {
+  const { texts, faint } = await measure(page, root);
+  return { checked: texts, faint };
+}

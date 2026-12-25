@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import pg from 'pg';
 import { publicQuestion, type PublicQuestion } from '../shared/question.js';
-import { faintTexts, pageFits } from './page-checks.js';
+import { faintTexts, measure, pageFits } from './page-checks.js';
 
 process.loadEnvFile('.env.development.local');
 const { NEON_BRANCH, DATABASE_URL } = process.env;
@@ -88,6 +88,7 @@ for (const { name } of groups) {
     });
 
     expect(await pageFits(page)).toBe(true);
+    expect((await measure(page)).small).toEqual([]);
     const boxes = page.locator('app-data-table');
     if (name === 'tables') await expect(boxes).toHaveCount(20);
     expect(await boxes.evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth).length)).toBe(0);
@@ -160,7 +161,7 @@ for (const key of ['Enter', 'Space']) {
   });
 }
 
-test('a press scales the option, but not with reduced motion', async ({ page }) => {
+test('a pressed option stays down, but not with reduced motion', async ({ page }) => {
   const list = questions['bold']!.slice(0, 1);
   const style = () =>
     options(page).first().evaluate((b) => {
@@ -170,7 +171,7 @@ test('a press scales the option, but not with reduced motion', async ({ page }) 
   await open(page, list);
   await options(page).first().tap();
   await pressed(options(page).first());
-  await expect.poll(async () => (await style()).transform).toBe('matrix(0.98, 0, 0, 0.98, 0, 0)');
+  await expect.poll(async () => (await style()).transform).toBe('matrix(1, 0, 0, 1, 0, 3)');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.reload();

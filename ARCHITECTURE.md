@@ -270,9 +270,8 @@ with much code loads when it is first opened, as `lessons/routes.ts` does. The f
 
 ## 9. Design: Soft Monochrome
 
-A premium paper notebook that is fun to use. **The rules are in force for new work. The palette, the theme switch and the test for colours are planned (F3).** Until
-F3 is built, `styles.css` has older, green values, and `--muted`, `--control-line` and `--gold` don't exist there. Layouts for the question page and Today are in
-`claude/specs/design.md` (F4, F5).
+A premium paper notebook that is fun to use. The palette, the theme switch and the test for colours (`api/_lib/design.test.ts`) are built. The layouts of the
+question page and Today are planned (F4, F5): `claude/specs/design.md`.
 
 - **Colours only from the tokens in `web/src/styles.css`.** No other file has a colour or asks for `prefers-color-scheme`. Two exceptions: `web/src/index.html`,
   and `theme.ts`, which follows the phone for "Automatic".
@@ -293,15 +292,15 @@ F3 is built, `styles.css` has older, green values, and `--muted`, `--control-lin
 
 - **Colour is a reward.** Black, white and grey while she reads and thinks. `--right`, `--problem` and `--gold` appear only after something
   happened, and always with a word or a shape. A miss never flashes red.
-- **Theme:** Automatic, Light or Dark, her choice, kept in the browser.
-- **Text:** at least 1rem, also in tables, charts and labels (the widest table 15px). System font. Contrast 4.5:1, and 3:1 for the border of
+- **Theme:** Automatic, Light or Dark, her choice, kept in the browser. The script in `index.html` sets it before the first paint, `theme.ts` after that.
+- **Text:** at least 1rem, also in tables, charts and labels. System font. Contrast 4.5:1, and 3:1 for the border of
   anything she can tap. Line height 1.6 for passages and explanations.
 - **Shape:** cards 16px, buttons 12px, thin lines, no heavy shadows, no gradients. Fun comes from shape, touch, sound and small movements.
 - **One thing at a time:** one filled button per screen. The main button is always in reach.
 - **Desktop,** from 64rem, the only breakpoint: larger text, and two columns where there is something to read beside the question.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
-- **Styles** that every screen needs are in `styles.css` (`.screen`, `.soft`, `.problem`, buttons). The rest stays in the component. No CSS library.
+- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields). The rest stays in the component. No CSS library.
 
 ## 10. Learning rules
 
@@ -438,7 +437,6 @@ None. If a task finds one, list it here with the task that needs it, and don't b
 - **No CI service, linter or formatter.** The Vercel build runs the unit tests, web tests and type check, and deploys nothing if one fails. The database and
   browser tests run only on the owner's computer, so run them before a commit.
 - SQL files are run by hand. The table in `README.md` says where each one ran.
-- Field styles are copied in four components until F3.
 - `cse-content` is public, so the answers can be found by someone who looks for them.
 
 ### Keeping this file true
