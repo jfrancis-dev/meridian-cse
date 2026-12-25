@@ -160,7 +160,8 @@ test('a start that failed says so in the place of the hint, with the code last, 
   const tap = () => page.button('Practise this topic', topic).click();
   tap();
   await vi.waitFor(() => expect(text(room.querySelector('[role=alert]'))).toContain('Something went wrong'));
-  expect(room.dataset['longest']!.length).toBeGreaterThanOrEqual(text(room)!.length);
+  // It has the room of this very text. The number of letters doesn't tell how many lines a text needs.
+  expect([...room.querySelectorAll<HTMLElement>('[data-longest]')].map((e) => e.dataset['longest'])).toContain(text(room));
   expect(text(page.element.querySelector('main')!.lastElementChild)).toBe('If it keeps happening, send this code: r-1');
   expect(page.all('[role=alert]')).toHaveLength(1);
   tap();

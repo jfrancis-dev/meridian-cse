@@ -16,7 +16,11 @@ const problems = [explain(new Failure('unavailable')), explain(new Failure('unav
     <app-start-practice
       [kind]="kind()" [topic]="topic()" [label]="label()" [quiet]="quiet()" [silent]="true" (failed)="tell($event)"
     />
-    <div class="room" [attr.data-longest]="longest()">
+    <div class="room">
+      <!-- Each text gets its own room at this place. The one with the most letters doesn't always need the most lines. -->
+      @for (text of texts(); track $index) {
+        <span class="room" aria-hidden="true" [attr.data-longest]="text"></span>
+      }
       @if (failure(); as failure) {
         <p class="problem" role="alert">{{ explain(failure) }}</p>
       } @else {
@@ -57,7 +61,7 @@ export class PractiseTopic {
   readonly failed = output<Failure | null>();
 
   protected readonly explain = explain;
-  protected readonly longest = computed(() => [this.line(), ...problems].reduce((a, b) => (b.length > a.length ? b : a)));
+  protected readonly texts = computed(() => [this.line(), ...problems]);
   protected readonly failure = signal<Failure | null>(null);
 
   protected tell(failure: Failure | null): void {

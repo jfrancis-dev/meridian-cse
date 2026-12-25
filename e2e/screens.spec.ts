@@ -348,6 +348,22 @@ for (const [width, height] of [[375, 667], [844, 390]] as const)
     expect(sent[1]).toEqual({ id: sent[0]!.id, kind: 'practice', topic: 'word-analogy', count: 10 });
   });
 
+test('a boss that fails to start moves nothing, also where its message needs one line more than the text before it', async ({ page }) => {
+  await stub(page);
+  await page.route('**/api/sessions', (route) => route.fulfill({ status: 503, json: { error: 'unavailable', requestId: crypto.randomUUID() } }));
+  for (const width of [363, 366, 369, 807, 814, 821]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto('/path');
+    const meet = page.getByRole('button', { name: /^Meet the .* boss$/ });
+    await expect(meet).toBeVisible();
+    const before = await layoutOf(page.locator('main :is(a, button)'));
+    await meet.click();
+    await expect(page.getByRole('alert')).toContainText('Something went wrong');
+    await expect(meet).toHaveAttribute('aria-disabled', 'false');
+    expect(await layoutOf(page.locator('main :is(a, button)')), `${width}px`).toEqual(before);
+  }
+});
+
 for (const [width, height] of [[375, 667], [844, 390]] as const)
   test(`a double tap meets a boss once, a start that fails moves nothing, and a hit moves no question, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });

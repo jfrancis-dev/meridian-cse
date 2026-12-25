@@ -133,7 +133,8 @@ test('a practice asks for the topic, and a start that failed says so in the plac
   const room = page.button('Practise Numbers').closest('li')!.querySelector<HTMLElement>('.room')!;
   tap();
   await vi.waitFor(() => expect(text(room.querySelector('[role=alert]'))).toContain('Something went wrong'));
-  expect(room.dataset['longest']!.length).toBeGreaterThanOrEqual(text(room)!.length);
+  // It has the room of this very text. The number of letters doesn't tell how many lines a text needs.
+  expect([...room.querySelectorAll<HTMLElement>('[data-longest]')].map((e) => e.dataset['longest'])).toContain(text(room));
   expect(text(page.element.querySelector('main')!.lastElementChild)).toBe('If it keeps happening, send this code: r-1');
   tap();
   await vi.waitFor(() => expect(sent).toHaveLength(2));
