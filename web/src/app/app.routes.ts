@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { lessonScreens } from './lessons/routes';
 import { Mistake } from './mistakes/mistake';
 import { Notebook } from './mistakes/notebook';
 import { Player } from './practice/player';
@@ -25,5 +26,6 @@ export const routes: Routes = [
   ...development,
   // A module adds one line here, with the route list from its folder.
   ...effectScreens,
+  ...lessonScreens,
   { path: '**', redirectTo: '' },
 ];

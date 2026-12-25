@@ -17,6 +17,7 @@
     "reviews:rebuild": "tsx --env-file=.env.development.local api/_lib/rebuild-cli.ts"
   },
   "dependencies": {
+    "@angular/cdk": "^22.3.5",
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
     "@angular/core": "^22.3.0",

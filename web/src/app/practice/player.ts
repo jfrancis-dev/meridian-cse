@@ -37,8 +37,11 @@ const oneHour = 3_600_000;
         @if (skipped()) {
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
-        <a routerLink="/">Back to Today</a>
-        <a routerLink="/mistakes">Mistake Notebook</a>
+        <!-- A lesson puts its own button here instead. -->
+        <ng-content>
+          <a routerLink="/">Back to Today</a>
+          <a routerLink="/mistakes">Mistake Notebook</a>
+        </ng-content>
       } @else if (question(); as current) {
         <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
           >Question {{ index() + 1 }} of {{ questions().length }}</h1>

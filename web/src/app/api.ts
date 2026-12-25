@@ -1,5 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import type { Me } from '../../../shared/api';
+import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
+import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
 import type {
   Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
@@ -37,6 +39,10 @@ export class Api {
     return this.get<MistakeDetail>(`/api/mistakes/${encodeURIComponent(questionId)}`);
   }
 
+  lessons(): Promise<LessonList> {
+    return this.get<LessonList>('/api/lessons');
+  }
+
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
 
   startSession(session: NewSession): Promise<QuizSession> {
@@ -57,6 +63,10 @@ export class Api {
 
   report(report: NewReport): Promise<void> {
     return this.retry([1000], 'POST', '/api/reports', report);
+  }
+
+  saveLesson(slug: LessonSlug, place: LessonPlace): Promise<void> {
+    return this.retry([1000], 'PUT', `/api/lessons/${slug}`, place);
   }
 
   private get<T>(url: string): Promise<T> {

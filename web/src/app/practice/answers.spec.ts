@@ -435,6 +435,15 @@ describe('"Report a problem"', () => {
   });
 });
 
+test('outside a lesson, the score leads to Today and to the notebook', async () => {
+  replies.session = () => Response.json(quizWith(3, { finishedAt: '2027-01-05T00:00:00.000Z' }));
+  const { element, heading } = await open();
+  await vi.waitFor(() => expect(heading()).toBe('You got 1 of 2'));
+  expect([...element.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['Back to Today', '/'], ['Mistake Notebook', '/mistakes'],
+  ]);
+});
+
 describe('Today', () => {
   async function show(today: Reply) {
     const reply = globalThis.fetch;

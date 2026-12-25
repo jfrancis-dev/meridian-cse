@@ -1,0 +1,123 @@
+import { TestBed } from '@angular/core/testing';
+import type { LessonPlace } from '../../../../shared/lesson-progress';
+import { Api } from '../api';
+import { Failure } from '../failure';
+import { TODAY_ENTRY } from '../today-entries';
+import { lessonEntry } from './entry';
+import { LessonProgress } from './progress';
+
+const slug = 'must-be-true';
+const key = `lesson:${slug}`;
+const at = (step: number, completed = false): LessonPlace => ({ step, completed });
+
+/** Requests wait here until the test answers them. */
+let sent: { place: LessonPlace; reply: (error?: Failure) => void }[];
+let saved: { slug: string; step: number; completed: boolean }[];
+let order: string[];
+
+function start(providers = lessonEntry) {
+  [sent, saved, order] = [[], [], []];
+  const api = {
+    saveLesson: (_slug: string, place: LessonPlace) => {
+      order.push(`put ${place.step}`);
+      return new Promise<void>((resolve, reject) => {
+        sent.push({ place, reply: (error) => (error ? reject(error) : resolve()) });
+      });
+    },
+    lessons: async () => {
+      order.push('get');
+      return { lessons: saved };
+    },
+  };
+  TestBed.configureTestingModule({ providers: [...providers, { provide: Api, useValue: api }] });
+  return TestBed.inject(LessonProgress);
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+beforeEach(() => localStorage.clear());
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+});
+
+test('sends one place at a time, and of those that wait only the newest', async () => {
+  const progress = start();
+  const saves = [progress.save(slug, at(1))];
+  await settle();
+  saves.push(...[2, 3, 4].map((step) => progress.save(slug, at(step))));
+  await settle();
+  expect(sent.map((s) => s.place)).toEqual([at(1)]);
+  sent[0]!.reply();
+  await settle();
+  expect(sent.map((s) => s.place)).toEqual([at(1), at(4)]);
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(4)); // the first reply removed only its own
+  sent[1]!.reply();
+  await Promise.all(saves);
+  expect(localStorage).toHaveLength(0);
+});
+
+test('a place is kept before it is sent, and after a failure, which does not stop the next one', async () => {
+  const progress = start();
+  const first = progress.save(slug, at(1));
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(1));
+  await settle();
+  sent[0]!.reply(new Failure('unavailable'));
+  await expect(first).rejects.toMatchObject({ code: 'unavailable' });
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(1));
+  const second = progress.save(slug, at(2));
+  await settle();
+  sent[1]!.reply();
+  await second;
+  expect(localStorage).toHaveLength(0);
+});
+
+test('loading first sends what was kept, and fails if that fails', async () => {
+  localStorage.setItem(key, JSON.stringify(at(0, true)));
+  const progress = start();
+  const failed = progress.load();
+  await settle();
+  sent[0]!.reply(new Failure('unavailable'));
+  await expect(failed).rejects.toMatchObject({ code: 'unavailable' });
+  expect(order).toEqual(['put 0']);
+
+  saved = [{ slug, ...at(0, true) }];
+  const loaded = progress.load();
+  await settle();
+  sent[1]!.reply();
+  expect(await loaded).toEqual(saved);
+  expect(order).toEqual(['put 0', 'put 0', 'get']);
+  expect(localStorage).toHaveLength(0);
+});
+
+test.each(['{"step":', 'null', '5', '{"step":"1","completed":false}', '{"step":100,"completed":false}', '{"step":1}'])(
+  'loading ignores something else in that place: %s',
+  async (text) => {
+    localStorage.setItem(key, text);
+    expect(await start().load()).toEqual([]);
+    expect(order).toEqual(['get']);
+  },
+);
+
+test('it works when the browser refuses its storage', async () => {
+  for (const method of ['getItem', 'setItem', 'removeItem'] as const)
+    vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+      throw new DOMException('refused', 'SecurityError');
+    });
+  const progress = start();
+  const save = progress.save(slug, at(1));
+  await settle();
+  sent[0]!.reply();
+  await save;
+  expect(await progress.load()).toEqual([]);
+});
+
+test('the daily plan gets the first lesson that is not completed, or nothing', async () => {
+  start();
+  const { next } = TestBed.inject(TODAY_ENTRY)[0]!;
+  const first = { label: 'Lesson: Must it be true?', link: '/lessons/must-be-true' };
+  expect(await next!()).toEqual(first);
+  saved = [{ slug, ...at(3) }];
+  expect(await next!()).toEqual(first);
+  saved = [{ slug, ...at(3, true) }];
+  expect(await next!()).toBeNull();
+});
