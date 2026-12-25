@@ -35,7 +35,12 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
     '/api/auth/get-session': { token: `head.${btoa(JSON.stringify({ sub: 'her-id' }))}.sign` }, // her place is kept under this id
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
     '/api/today': { open: null, due: 0 },
-    '/api/topics': { topics: [{ id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) }] },
+    '/api/topics': {
+      topics: [
+        { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },
+        { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
+      ],
+    },
   };
   for (const [path, json] of Object.entries(replies)) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/lessons', (route) =>
@@ -451,6 +456,168 @@ test('an argument works by keyboard alone on a phone on its side, and fits with 
     );
     expect(cut).toEqual([]);
     const { after, height } = await parts(page);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(after.top).toBeLessThan(height - 48); // its first line
+  });
+});
+
+const relation = (page: Page) => page.locator('app-relation');
+const relationReply = (page: Page) => relation(page).getByRole('status');
+const [fits, doesNotFit] = ['It fits', 'It does not fit'] as const;
+/** Each `relation` step of "Which way does it run?": a wrong sentence, the exact one, and the right answer to each pair. */
+const links: Record<number, { wrong: string; exact: string; pairs: (typeof fits | typeof doesNotFit)[] }> = {
+  1: { wrong: 'A puddle can cause a leak.', exact: 'A leak can cause a puddle.', pairs: [doesNotFit, doesNotFit, fits] },
+  4: { wrong: 'Funny means the same as hilarious.', exact: 'Funny is a milder word than hilarious.', pairs: [fits, doesNotFit, doesNotFit] },
+  7: { wrong: 'A spill can leave a stain.', exact: 'A stain can be the result of a spill.', pairs: [doesNotFit, fits, doesNotFit] },
+};
+
+/** Where the parts of a `relation` step are. `all`: what she compares and chooses from, `after`: the reply and its button. */
+const relationParts = (page: Page) =>
+  relation(page).evaluate((root) => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    // In part 2 her sentence, the card and both answers. Before that the pair and its sentences.
+    const given = box(root.querySelector('.card') ? '.panel h2 ~ h2' : '.panel .pair');
+    const [answers, after] = [box('.answers'), box('.after')];
+    const choices = root.querySelector('.card') ? box('.card') : answers;
+    return {
+      height: innerHeight,
+      all: Math.max(box('.panel').bottom, answers.bottom) - Math.min(given.top, choices.top),
+      isBeside: box('.panel').right <= choices.left,
+      after: { top: after.top, bottom: after.bottom },
+    };
+  });
+async function relationFits(page: Page) {
+  const { all, after, height } = await relationParts(page);
+  expect(all).toBeLessThanOrEqual(height);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.bottom).toBeLessThanOrEqual(height);
+  expect(await pageFits(page)).toBe(true);
+}
+
+test('"Which way does it run?" can be finished by tap, each reply is on the screen, and a double tap gives no answer', async ({ page }) => {
+  test.setTimeout(120_000);
+  const server = await stub(page, 0, 'which-way');
+  server.place = null;
+  /** Taps a wrong choice, then the right one. Each reply must be on the screen. */
+  const choose = async (wrong: string, right: string) => {
+    for (const [name, mark] of [[wrong, '✗'], [right, '✓']] as const) {
+      await look(page);
+      await button(page, name).tap();
+      await expect(relationReply(page)).toContainText(mark);
+      await relationFits(page);
+    }
+  };
+  const solve = async (step: number, doubled = false) => {
+    const { wrong, exact, pairs } = links[step]!;
+    /** A double tap must do no more than a tap. */
+    const goOn = async (name: string, gap: number) => {
+      if (doubled) return doubleTap(page, name, gap);
+      await look(page);
+      await button(page, name).tap();
+    };
+    await choose(wrong, exact);
+    await goOn('Test the pairs', 60);
+    for (const [index, answer] of pairs.entries()) {
+      await expect(page.getByText(`Pair ${index + 1} of 3`)).toBeVisible();
+      await expect(relationReply(page)).toHaveText('');
+      await choose(answer === fits ? doesNotFit : fits, answer);
+      if (index < 2) await goOn('Next pair', index ? 300 : 120);
+    }
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+  const passRule = async (title: string) => {
+    await expect(heading(page)).toHaveText(title);
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+  const practise = async () => {
+    for (const number of [1, 2, 3]) {
+      await expect(heading(page)).toHaveText(`Question ${number} of 3`);
+      await look(page);
+      await options(page).first().tap();
+      await look(page);
+      await button(page, number < 3 ? 'Next question' : 'See results').tap();
+    }
+    await passRule('You got 3 of 3');
+  };
+
+  await open(page, 'Step 1 of 8', '/lessons/which-way');
+  await solve(1, true);
+  await passRule('Step 2 of 8');
+  await practise();
+
+  await expect(heading(page)).toHaveText('Step 4 of 8');
+  await look(page);
+  await button(page, links[4]!.exact).tap();
+  await look(page);
+  await button(page, 'Test the pairs').tap();
+  await expect(page.getByText('Pair 1 of 3')).toBeVisible();
+  await page.reload();
+  await expect(heading(page)).toHaveText('Step 4 of 8');
+  await solve(4);
+  await passRule('Step 5 of 8');
+  await practise();
+  await expect(heading(page)).toHaveText('Step 7 of 8');
+  await solve(7);
+  await expect(heading(page)).toHaveText('Step 8 of 8');
+  await look(page);
+  await button(page, 'Finish lesson').tap();
+  await expect(heading(page)).toHaveText('Lesson finished');
+  expect(server.place).toEqual({ step: 0, completed: true });
+});
+
+test('a relation works by keyboard alone on a phone on its side, and fits with text at 200%', async ({ page }) => {
+  const server = await stub(page, 0, 'exact-sentence');
+  await page.setViewportSize({ width: 844, height: 390 });
+  const theCard = relation(page).locator('.card');
+  /** Reaches it with Tab and presses it. An answer keeps the focus. */
+  const press = async (name: string, mark?: '✓' | '✗') => {
+    for (let i = 0; i < 8 && !(await button(page, name).evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(button(page, name)).toBeFocused();
+    await page.keyboard.press(mark === '✗' ? 'Space' : 'Enter');
+    if (!mark) return;
+    await expect(relationReply(page)).toContainText(mark);
+    await expect(button(page, name)).toBeFocused();
+  };
+  const solve = async (check: () => Promise<void>) => {
+    await press('A baker uses flour.', '✗');
+    await check();
+    await press('A baker makes things out of flour.', '✓');
+    await check();
+    await press('Test the pairs');
+    for (const [index, answer] of [doesNotFit, fits, doesNotFit].entries()) {
+      await expect(page.getByText(`Pair ${index + 1} of 3`)).toBeVisible();
+      await expect(theCard).toBeFocused();
+      if (answer === doesNotFit) {
+        await press(fits, '✗');
+        await check();
+      }
+      await press(answer, '✓');
+      await check();
+      await press(index < 2 ? 'Next pair' : 'Continue');
+    }
+    await expect(heading(page)).toHaveText('Step 2 of 7');
+    await expect(heading(page)).toBeFocused();
+  };
+  await open(page, 'Step 1 of 7', '/lessons/exact-sentence');
+  await solve(async () => {
+    expect((await relationParts(page)).isBeside).toBe(true);
+    await relationFits(page);
+  });
+
+  server.place = null;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'Step 1 of 7', '/lessons/exact-sentence');
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  await solve(async () => {
+    expect(await pageFits(page)).toBe(true);
+    const cut = await relation(page).evaluate((root) =>
+      [...root.querySelectorAll('p, h2, button, div')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+    );
+    expect(cut).toEqual([]);
+    const { after, height } = await relationParts(page);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });

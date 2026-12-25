@@ -51,7 +51,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5 } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: [{ id: 'conclusion-must', live: 10 }] }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
     ['/api/mistakes/*', () => ({ json: detail })],
@@ -199,6 +199,13 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(page.locator('app-argument .fallen')).toHaveCSS('transform', 'none'); // with reduced motion nothing tilts
   await check('lesson-argument');
+  await page.goto('/lessons/exact-sentence');
+  for (const name of ['A baker makes things out of flour.', 'Test the pairs', 'It does not fit']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(button(page, 'Next pair')).toBeVisible();
+  await check('lesson-relation');
   server.step = 6;
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();
