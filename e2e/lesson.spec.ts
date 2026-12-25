@@ -38,7 +38,7 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
     '/api/topics': {
       topics: [
         { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },
-        { id: 'logic', skills: [{ id: 'logic-syllogism', live: 10 }] },
+        { id: 'logic', skills: ['logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -831,6 +831,183 @@ test('a drawing works by keyboard alone on a phone on its side, and fits with te
     );
     expect(cut).toEqual([]);
     const { after, height } = await vennParts(page);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(after.top).toBeLessThan(height - 48); // its first line
+  });
+});
+
+const switchStep = (page: Page) => page.locator('app-switch');
+const switchReply = (page: Page) => switchStep(page).getByRole('status');
+const cannotTell = 'Can’t tell';
+/** Each puzzle of "Which way does “if” point?": the four flips that make every case, and a wrong and the right answer to each sighting. */
+const rules: Record<number, { flips: string[]; answers: [string, string][] }> = {
+  1: {
+    flips: ['Siren: off', 'Gate: open', 'Siren: on', 'Gate: closed'],
+    answers: [[cannotTell, 'Gate: closed'], ['Siren: on', cannotTell], ['Siren: on', 'Siren: off'], ['Gate: open', cannotTell]],
+  },
+  3: {
+    flips: ['Tank: not empty', 'Lamp: not red', 'Tank: empty', 'Lamp: red'],
+    answers: [['Tank: empty', cannotTell], ['Tank: empty', 'Tank: not empty'], ['Lamp: not red', cannotTell]],
+  },
+  6: {
+    flips: ['Locker: no', 'Deposit: not paid', 'Locker: yes', 'Deposit: paid'],
+    answers: [['Locker: yes', cannotTell], ['Deposit: not paid', 'Deposit: paid'], [cannotTell, 'Locker: no']],
+  },
+};
+
+/** Where the parts of a `switch` step are. `all`: the table with the card and its answers, or with the switches. */
+const switchParts = (page: Page) =>
+  switchStep(page).evaluate((root) => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const [table, answers, after] = [box('table'), box('.answers'), box('.after')];
+    const testing = !!root.querySelector('.card');
+    return {
+      height: innerHeight,
+      testing,
+      all: Math.max(table.bottom, answers.bottom) - Math.min(table.top, testing ? box('.card').top : answers.top),
+      isBeside: table.right <= after.left,
+      top: Math.min(table.top, answers.top),
+      after: { top: after.top, bottom: after.bottom },
+    };
+  });
+/** What she needs is on the screen after a reply, without a scroll of hers. */
+async function switchFits(page: Page) {
+  const { after, all, height, testing, top } = await switchParts(page);
+  expect(all).toBeLessThanOrEqual(height);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.bottom).toBeLessThanOrEqual(height);
+  if (!testing) expect(top).toBeGreaterThanOrEqual(0); // the table and both switches
+  expect(await pageFits(page)).toBe(true);
+}
+
+test('"Which way does “if” point?" can be finished by tap, each reply is on the screen, and a double tap gives no answer', async ({ page }) => {
+  test.setTimeout(120_000);
+  const server = await stub(page, 0, 'if-then');
+  server.place = null;
+  const flipAll = async (step: number, check?: () => Promise<void>) => {
+    for (const [index, name] of rules[step]!.flips.entries()) {
+      await look(page);
+      await button(page, name).tap();
+      await expect(page.getByText(`${index + 1} of 4 cases tried`)).toBeVisible();
+      await expect(switchReply(page)).toContainText(index === 0 ? '✗ Forbidden.' : '✓ Allowed.');
+      await check?.();
+    }
+  };
+  const solve = async (step: number, doubled = false) => {
+    const { answers } = rules[step]!;
+    /** A double tap must do no more than a tap. */
+    const goOn = async (name: string, gap: number) => {
+      if (doubled) return doubleTap(page, name, gap);
+      await look(page);
+      await button(page, name).tap();
+    };
+    await flipAll(step, () => switchFits(page));
+    await goOn('Test the rule', 60);
+    for (const [index, [wrong, right]] of answers.entries()) {
+      await expect(page.getByText(`Sighting ${index + 1} of ${answers.length}`)).toBeVisible();
+      await expect(switchReply(page)).toHaveText('');
+      for (const [name, mark] of [[wrong, '✗'], [right, '✓']] as const) {
+        await look(page);
+        if (doubled && mark === '✓') await doubleTap(page, name, 120);
+        else await button(page, name).tap();
+        await expect(switchReply(page)).toContainText(mark);
+        await switchFits(page);
+      }
+      if (index < answers.length - 1) await goOn('Next sighting', [120, 200, 300][index]!);
+    }
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+  const passRule = async (title: string) => {
+    await expect(heading(page)).toHaveText(title);
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+
+  await open(page, 'Step 1 of 7', '/lessons/if-then');
+  await solve(1, true);
+  await passRule('Step 2 of 7');
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await flipAll(3);
+  await look(page);
+  await button(page, 'Test the rule').tap();
+  await expect(page.getByText('Sighting 1 of 3')).toBeVisible();
+  await page.reload();
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await expect(page.getByText('0 of 4 cases tried')).toBeVisible();
+  await solve(3);
+  await passRule('Step 4 of 7');
+  for (const number of [1, 2, 3]) {
+    await expect(heading(page)).toHaveText(`Question ${number} of 3`);
+    await look(page);
+    await options(page).first().tap();
+    await look(page);
+    await button(page, number < 3 ? 'Next question' : 'See results').tap();
+  }
+  await passRule('You got 3 of 3');
+  await expect(heading(page)).toHaveText('Step 6 of 7');
+  await solve(6);
+  await expect(heading(page)).toHaveText('Step 7 of 7');
+  await look(page);
+  await button(page, 'Finish lesson').tap();
+  await expect(heading(page)).toHaveText('Lesson finished');
+  expect(server.place).toEqual({ step: 0, completed: true });
+});
+
+test('the switches work by keyboard alone on a phone on its side, and fit with text at 200%', async ({ page }) => {
+  const server = await stub(page, 0, 'if-then');
+  await page.setViewportSize({ width: 844, height: 390 });
+  const focusIsOn = (what: ReturnType<typeof button>) => what.evaluate((e) => e === document.activeElement);
+  /** Reaches it with Tab, or back with Shift and Tab, and presses it. */
+  const press = async (name: string, key: 'Enter' | 'Space' = 'Enter', tab = 'Tab') => {
+    for (let i = 0; i < 12 && !(await focusIsOn(button(page, name))); i++) await page.keyboard.press(tab);
+    await expect(button(page, name)).toBeFocused();
+    await page.keyboard.press(key);
+  };
+  const solve = async (check: () => Promise<void>) => {
+    const { flips, answers } = rules[1]!;
+    for (const [index, name] of flips.entries()) {
+      await press(name, index % 2 ? 'Enter' : 'Space', index === 2 ? 'Shift+Tab' : 'Tab');
+      await expect(switchReply(page)).toContainText(index === 0 ? '✗' : '✓');
+      await expect(switchStep(page).locator('.switch').nth(index % 2)).toBeFocused();
+      await check();
+    }
+    await press('Test the rule');
+    for (const [index, [wrong, right]] of answers.entries()) {
+      await expect(page.getByText(`Sighting ${index + 1} of 4`)).toBeVisible();
+      await expect(switchStep(page).locator('.card')).toBeFocused();
+      if (index === 1) {
+        await press(wrong, 'Space');
+        await expect(switchReply(page)).toContainText('✗');
+        await expect(button(page, wrong)).toBeFocused();
+        await check();
+      }
+      await press(right);
+      await expect(switchReply(page)).toContainText('✓');
+      await expect(button(page, right)).toBeFocused();
+      await check();
+      await press(index < 3 ? 'Next sighting' : 'Continue');
+    }
+    await expect(heading(page)).toHaveText('Step 2 of 7');
+    await expect(heading(page)).toBeFocused();
+  };
+  await open(page, 'Step 1 of 7', '/lessons/if-then');
+  await solve(async () => {
+    expect((await switchParts(page)).isBeside).toBe(true);
+    await switchFits(page);
+  });
+
+  server.place = null;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'Step 1 of 7', '/lessons/if-then');
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  await solve(async () => {
+    expect(await pageFits(page)).toBe(true);
+    const cut = await switchStep(page).evaluate((root) =>
+      [...root.querySelectorAll('p, h2, button, div, table, th, td')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+    );
+    expect(cut).toEqual([]);
+    const { after, height } = await switchParts(page);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });

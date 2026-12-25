@@ -51,7 +51,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5 } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
     ['/api/mistakes/*', () => ({ json: detail })],
@@ -213,6 +213,13 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(button(page, 'Next conclusion')).toBeVisible();
   await check('lesson-venn');
+  await page.goto('/lessons/if-then');
+  for (const name of ['Siren: off', 'Gate: open', 'Siren: on', 'Gate: closed', 'Test the rule', 'Gate: closed']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(button(page, 'Next sighting')).toBeVisible();
+  await check('lesson-switch');
   server.step = 6;
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();
