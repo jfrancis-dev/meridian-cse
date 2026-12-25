@@ -34,7 +34,7 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
   const replies = {
     '/api/auth/get-session': { token: `head.${btoa(JSON.stringify({ sub: 'her-id' }))}.sign` }, // her place is kept under this id
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
-    '/api/today': { open: null, due: 0 },
+    '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
     '/api/topics': {
       topics: [
         { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },

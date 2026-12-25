@@ -1,4 +1,5 @@
 import { InjectionToken, type Type } from '@angular/core';
+import type { NextLesson } from '../../../shared/plan';
 
 /** What a module adds to Today. Without the module, its part is simply not there. */
 export interface TodayEntry {
@@ -8,8 +9,8 @@ export interface TodayEntry {
    * have nothing to show, it needs the style `:host:empty { display: none }`, or a gap stays.
    */
   component?: Type<unknown>;
-  /** The module's part of the daily plan, or null if nothing is left to do. Only the daily plan (task 9b) reads it. */
-  next?: () => Promise<{ label: string; link: string } | null>;
+  /** The module's part of the daily plan, or null if nothing is left to do. Only the daily plan (`day-plan.ts`) reads it. */
+  next?: () => Promise<NextLesson | null>;
 }
 
 /**

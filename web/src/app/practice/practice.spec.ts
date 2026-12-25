@@ -26,7 +26,7 @@ function fakeServer(reply: (url: string, count: number) => Response | Promise<Re
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
     if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
-    if (url === '/api/today') return Response.json({ open: null });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } });
     sent.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
     return reply(url, sent.length);
   });

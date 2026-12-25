@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { levelAt } from '../../../../shared/rewards/levels';
+import { DayPlan } from '../day-plan';
 import { Rewards } from './rewards';
 
 const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
@@ -90,6 +91,11 @@ export class LevelCard {
   });
 
   constructor() {
-    void this.rewards.refresh();
+    const { saved } = inject(DayPlan);
+    // At the start, and again when an answer that waited in the browser has paid.
+    effect(() => {
+      saved();
+      untracked(() => void this.rewards.refresh());
+    });
   }
 }

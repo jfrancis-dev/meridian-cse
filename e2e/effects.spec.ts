@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
   const replies = {
     '/api/auth/get-session': { token: 't' },
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
-    '/api/today': { open: null, due: 0 },
+    '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
   };
   for (const [path, json] of Object.entries(replies)) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.addInitScript(() => {

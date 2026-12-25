@@ -89,12 +89,14 @@ const sessionPlace = z.object({ id: z.uuid(), answered: z.number().int(), total:
 
 /**
  * `open` is the newest practice that is not finished. `due` counts the reviews she can do now. `diagnostic` is her
- * starting test, or null if she never started it.
+ * starting test, or null if she never started it. `plan` is her day in questions: its size, what is left of it, and
+ * whether she finished a lesson for the first time today.
  */
 export const today = z.object({
   open: sessionPlace.nullable(),
   due: z.number().int(),
   diagnostic: sessionPlace.extend({ finished: z.boolean() }).nullable(),
+  plan: z.object({ size: z.number().int(), left: z.number().int(), lessonDone: z.boolean() }),
 });
 export type Today = z.infer<typeof today>;
 

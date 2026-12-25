@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string) => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
     if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
-    if (url === '/api/today') return Response.json({ open: null, due: 0 });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } });
     asked.push(url);
     return reply();
   });
@@ -122,9 +122,10 @@ test('the link on Today is a tile', async () => {
 test('Today shows the link and the switch between "Mistake Notebook" and "Sign out"', async () => {
   await TestBed.inject(Session).load();
   const page = await open('/');
+  await vi.waitFor(() => expect(page.button('Practise')).toBeDefined());
   const names = [...page.element.querySelectorAll('main a, main button')].map(text);
   expect(names).toEqual([
-    'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'My cards', 'Sounds and vibration On', 'Sign out',
+    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'My cards', 'Sounds and vibration On', 'Sign out',
   ]);
   const toggle = page.button('Sounds')!;
   expect(toggle.getAttribute('role')).toBe('switch');

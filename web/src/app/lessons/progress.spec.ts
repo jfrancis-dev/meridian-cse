@@ -161,20 +161,20 @@ test('its link on Today is a tile', async () => {
 test('the daily plan gets the first lesson that is not completed, or nothing after the last', async () => {
   start();
   const { next } = TestBed.inject(TODAY_ENTRY)[0]!;
-  const first = { label: 'Lesson: Must it be true?', link: '/lessons/must-be-true' };
+  const first = { label: 'Lesson: Must it be true?', link: '/lessons/must-be-true', minutes: 7, started: false };
   expect(await next!()).toEqual(first);
   saved = [{ slug, ...at(3) }];
-  expect(await next!()).toEqual(first);
+  expect(await next!()).toEqual({ ...first, started: true });
   saved = [{ slug, ...at(3, true) }];
-  expect(await next!()).toEqual({ label: 'Lesson: Take it away and see', link: '/lessons/take-it-away' });
+  expect(await next!()).toEqual({ label: 'Lesson: Take it away and see', link: '/lessons/take-it-away', minutes: 7, started: false });
   saved.push({ slug: 'take-it-away', ...at(0, true) });
-  expect(await next!()).toEqual({ label: 'Lesson: Make the sentence exact', link: '/lessons/exact-sentence' });
+  expect(await next!()).toEqual({ label: 'Lesson: Make the sentence exact', link: '/lessons/exact-sentence', minutes: 7, started: false });
   saved.push({ slug: 'exact-sentence', ...at(0, true) });
-  expect(await next!()).toEqual({ label: 'Lesson: Which way does it run?', link: '/lessons/which-way' });
+  expect(await next!()).toEqual({ label: 'Lesson: Which way does it run?', link: '/lessons/which-way', minutes: 8, started: false });
   saved.push({ slug: 'which-way', ...at(0, true) });
-  expect(await next!()).toEqual({ label: 'Lesson: Draw it before you trust it', link: '/lessons/draw-it' });
+  expect(await next!()).toEqual({ label: 'Lesson: Draw it before you trust it', link: '/lessons/draw-it', minutes: 8, started: false });
   saved.push({ slug: 'draw-it', ...at(0, true) });
-  expect(await next!()).toEqual({ label: 'Lesson: Which way does “if” point?', link: '/lessons/if-then' });
+  expect(await next!()).toEqual({ label: 'Lesson: Which way does “if” point?', link: '/lessons/if-then', minutes: 8, started: false });
   saved.push({ slug: 'if-then', ...at(0, true) });
   expect(await next!()).toBeNull();
 });

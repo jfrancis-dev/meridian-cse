@@ -1,0 +1,99 @@
+import { inject, Injectable, signal } from '@angular/core';
+import { needsLesson, nextStep, type NextLesson, type Step } from '../../../shared/plan';
+import type { Today } from '../../../shared/quiz';
+import { Api } from './api';
+import type { Failure } from './failure';
+import { sendUnsent } from './practice/unsent';
+import { Session } from './session';
+import { TODAY_ENTRY } from './today-entries';
+
+/** Her plan of today: what the server says, and what she does next. Today, its main button and the modules share it. */
+@Injectable({ providedIn: 'root' })
+export class DayPlan {
+  private readonly api = inject(Api);
+  private readonly session = inject(Session);
+  private readonly entries = inject(TODAY_ENTRY, { optional: true }) ?? [];
+  private readonly newestReply = signal<Today | null>(null);
+  private readonly nextPart = signal<Step | null>(null);
+  private readonly problem = signal<Failure | null>(null);
+  private readonly sent = signal(0);
+  /** Null without a reply. `reply` and `step` always change together. */
+  readonly reply = this.newestReply.asReadonly();
+  readonly step = this.nextPart.asReadonly();
+  /** Why there is no plan. */
+  readonly failure = this.problem.asReadonly();
+  /** How often an answer was saved that waited in the browser. */
+  readonly saved = this.sent.asReadonly();
+
+  /** Counts the loads, because only the newest one may set anything. */
+  private newest = 0;
+  /** Counts how often Today opened or closed. */
+  private visit = 0;
+  private loading = false;
+  private waiting: (() => void)[] = [];
+
+  /** For a Today that has just opened. Answers that could not be saved go out again meanwhile. */
+  open(): void {
+    this.close();
+    this.newestReply.set(null);
+    this.nextPart.set(null);
+    const visit = this.visit;
+    void sendUnsent(this.api).then((saved) => {
+      if (!saved) return;
+      this.sent.update((count) => count + 1);
+      if (visit === this.visit) void this.load(); // there is less to do now
+    });
+    void this.load();
+  }
+
+  /** For a Today that goes away. A reply that is still on its way changes nothing any more. */
+  close(): void {
+    this.visit++;
+    this.newest++;
+    this.loading = false;
+    this.waiting = [];
+  }
+
+  /** Asks the server again. The old plan stays on the screen until the reply comes. */
+  async load(): Promise<void> {
+    const mine = ++this.newest;
+    this.loading = true;
+    this.problem.set(null);
+    let reply: Today | null = null;
+    let step: Step | null = null;
+    let error: unknown;
+    try {
+      const today = await this.api.today();
+      step = nextStep(today, needsLesson(today) ? await this.nextLesson() : null);
+      reply = today;
+    } catch (reason) {
+      error = reason;
+    }
+    if (mine !== this.newest) return;
+    this.newestReply.set(reply);
+    this.nextPart.set(step);
+    if (!reply) this.problem.set(this.session.checkAccess(error));
+    this.loading = false;
+    for (const go of this.waiting.splice(0)) go();
+  }
+
+  /** What she does next, once no load is running. Without a plan it loads again first. Null if that fails. */
+  async next(): Promise<Step | null> {
+    if (!this.loading && !this.step()) void this.load();
+    if (this.loading) await new Promise<void>((go) => this.waiting.push(go));
+    return this.step();
+  }
+
+  /** The first lesson that a module offers. If it can't say, the plan has no lesson. */
+  private async nextLesson(): Promise<NextLesson | null> {
+    try {
+      for (const entry of this.entries) {
+        const lesson = await entry.next?.();
+        if (lesson) return lesson;
+      }
+    } catch {
+      // The rest of the plan works without it.
+    }
+    return null;
+  }
+}

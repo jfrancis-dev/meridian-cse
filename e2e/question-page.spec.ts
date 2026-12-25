@@ -61,7 +61,7 @@ async function open(page: Page, questions: PublicQuestion[], replies: Feedback[]
   const left = [...replies];
   const sent: string[] = [];
   const json = {
-    '/api/auth/get-session': { token: 't' }, '/api/today': { open: null, due: 0 },
+    '/api/auth/get-session': { token: 't' }, '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
   };
   for (const [path, reply] of Object.entries(json)) await page.route(`**${path}`, (route) => route.fulfill({ json: reply }));

@@ -23,6 +23,8 @@ const refused = (error: string, status: number) => () => Response.json({ error, 
 const offline = () => {
   throw new TypeError('offline');
 };
+/** Nothing done today, and no lesson. */
+const plan = { size: 20, left: 20, lessonDone: true };
 const kept: NewAnswer = { id: 'kept-id', questionId: 'q-2', chosen: 3, ms: 1234 };
 const key = 'unsent:s-1';
 
@@ -45,7 +47,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
     if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
-    if (url === '/api/today') return Response.json({ open: null });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan });
     if (url === '/api/topics') return Response.json({ topics: [] });
     sent.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
     if (url.endsWith('/answers')) return replies.answer();
@@ -320,7 +322,7 @@ describe('the link "Today"', () => {
   async function leave(page: Awaited<ReturnType<typeof open>>, answered = 0) {
     const reply = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-      url === '/api/today' ? Response.json({ open: { id: 's-1', answered, total: 3 }, due: 7 }) : reply(url, init));
+      url === '/api/today' ? Response.json({ open: { id: 's-1', answered, total: 3 }, due: 7, plan }) : reply(url, init));
     await TestBed.inject(Session).load();
     link(page.element).click();
     await vi.waitFor(() => expect(page.heading()).toBe('Today'));
@@ -704,7 +706,7 @@ describe('Today', () => {
     TestBed.inject(Moments).listen((moment) => moments.push(moment));
     const reply = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (url === '/api/today') return counts++, Response.json({ open: null, due });
+      if (url === '/api/today') return counts++, Response.json({ open: null, due, plan });
       const id = /^\/api\/sessions\/(.+)\/answers$/.exec(url)?.[1];
       if (!id) return reply(url, init);
       sent.push({ url, body: JSON.parse(init!.body as string) });
@@ -721,11 +723,11 @@ describe('Today', () => {
     keep('s-1', kept);
     let answer!: (response: Response) => void;
     const page = await opened({ 's-1': () => new Promise((resolve) => (answer = resolve)) });
-    await vi.waitFor(() => expect(page.button('Start reviews (5 due)')).toBeDefined()); // it doesn't wait
+    await vi.waitFor(() => expect(page.button('Start 5 reviews')).toBeDefined()); // it doesn't wait
     const mixed = page.button('Mixed practice');
     expect(page.bodies()).toEqual([{ url: '/api/sessions/s-1/answers', body: kept }]);
     answer(Response.json({ ...right, xp: 10, card: 'cracked' }));
-    await vi.waitFor(() => expect(page.button('Start reviews (4 due)')).toBeDefined());
+    await vi.waitFor(() => expect(page.button('Start 4 reviews')).toBeDefined());
     expect(page.button('Mixed practice')).toBe(mixed);
     expect(localStorage).toHaveLength(0);
     expect(page.counts()).toBe(2);
@@ -739,14 +741,13 @@ describe('Today', () => {
     const reply = globalThis.fetch;
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
       if (url === '/api/today')
-        return Response.json({ open: null, due: 0, diagnostic: { id: 's-1', answered, total: 40, finished: false } });
+        return Response.json({ open: null, due: 0, diagnostic: { id: 's-1', answered, total: 40, finished: false }, plan });
       if (url === '/api/sessions/s-1/answers') answered++;
       return reply(url, init);
     });
     await TestBed.inject(Session).load();
-    const { element } = await open('/');
-    const link = () => element.querySelector('a[href="/practice/s-1"]')?.textContent!.trim();
-    await vi.waitFor(() => expect(link()).toBe('Continue the starting test (12 of 40 answered)'));
+    const page = await open('/');
+    await vi.waitFor(() => expect(page.button('Continue the starting test (12 of 40 answered)')).toBeDefined());
     expect(answersSent()).toEqual([kept]);
     expect(localStorage).toHaveLength(0);
   });
@@ -759,7 +760,7 @@ describe('Today', () => {
     keep('s-1', kept);
     keep('s-2', other);
     const page = await opened({ 's-1': refused(code, status), 's-2': () => Response.json(right) });
-    await vi.waitFor(() => expect(page.button('Start reviews (4 due)')).toBeDefined());
+    await vi.waitFor(() => expect(page.button('Start 4 reviews')).toBeDefined());
     expect(localStorage.getItem('unsent:s-1')).toBe(left ? JSON.stringify(kept) : null);
     expect(localStorage).toHaveLength(left);
     expect(page.element.querySelector('[role=alert]')).toBeNull();
@@ -816,26 +817,26 @@ describe('Today', () => {
     return open('/');
   }
 
-  test('offers the open practice right after "Mixed practice"', async () => {
-    const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 } }));
-    const link = () => element.querySelector('app-start-practice + a')!;
+  test('offers the open practice below the tiles, if something else comes first', async () => {
+    const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 1, plan }));
+    const link = () => element.querySelector('.tiles')!.closest('.halves')!.nextElementSibling!.querySelector('a')!;
     await vi.waitFor(() => expect(link().textContent!.trim()).toBe('Continue your practice (3 of 10 answered)'));
     expect(link().getAttribute('href')).toBe('/practice/s-9');
   });
 
   test('offers the due reviews before the open practice, and only when there are some', async () => {
-    const { element, button } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 5 }));
-    await vi.waitFor(() => expect(button('Start reviews')).toBeDefined());
+    const { element, button } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 5, plan }));
+    await vi.waitFor(() => expect(button('Start 5 reviews')).toBeDefined());
     expect([...element.querySelectorAll('button, a')].map((e) => e.textContent!.trim())).toEqual([
-      'Mixed practice', 'Start reviews (5 due)', 'Continue your practice (3 of 10 answered)', 'Choose a topic',
-      'Mistake Notebook', 'Sign out',
+      'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook',
+      'Continue your practice (3 of 10 answered)', 'Sign out',
     ]);
-    button('Start reviews')!.click();
-    await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/sessions')!.body).toMatchObject({ kind: 'review', count: 10 }));
+    button('Start 5 reviews')!.click();
+    await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/sessions')!.body).toMatchObject({ kind: 'review', count: 5 }));
   });
 
   test('without an open practice, or if the request fails, there is no such link', async () => {
-    for (const reply of [() => Response.json({ open: null, due: 0 }), refused('invalid', 400)]) {
+    for (const reply of [() => Response.json({ open: null, due: 0, plan }), refused('invalid', 400)]) {
       const { element } = await show(reply);
       await pause();
       expect(element.querySelectorAll('a')).toHaveLength(2); // the topics and the notebook

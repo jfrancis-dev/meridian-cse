@@ -128,7 +128,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   app.get('/today', async (c) => {
     const userId = c.get('userId');
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => loadToday(tx, userId, now)));
+    return c.json(await db.withUser(userId, (tx, member) => loadToday(tx, userId, member.dailyMinutes, now)));
   });
 
   app.post('/reports', async (c) => {

@@ -55,7 +55,7 @@ beforeEach(() => {
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/get-session') return Response.json({ token: tokenOf(person) });
-    if (url === '/api/today') return Response.json({ open: null, due: 0 });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } });
     const body = init?.body ? JSON.parse(init.body as string) : null;
     sent.push({ method: init!.method!, url, body });
     if (init!.method === 'PUT') {

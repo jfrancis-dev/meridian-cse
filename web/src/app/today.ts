@@ -1,18 +1,19 @@
 import { DatePipe, NgComponentOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Today as TodayReply } from '../../../shared/quiz';
-import { Api } from './api';
+import { DayPlan } from './day-plan';
 import { StartPractice } from './practice/start-practice';
-import { sendUnsent } from './practice/unsent';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
+import { StartPlan } from './start-plan';
 import { ThemeSwitch } from './theme-switch';
 import { TODAY_ENTRY } from './today-entries';
 
 @Component({
-  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPractice, ThemeSwitch],
+  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
   selector: 'app-today',
+  // Or a tab that stayed open overnight would still show the plan of yesterday.
+  host: { '(document:visibilitychange)': 'look()' },
   template: `
     @if (me(); as me) {
       <main class="screen columns">
@@ -26,28 +27,8 @@ import { TODAY_ENTRY } from './today-entries';
                 <span class="soft">{{ me.examDate | date: 'EEEE, MMMM d, y' }}</span>
               </p>
             </section>
-            @let due = today()?.due ?? 0;
-            <app-start-practice [quiet]="due > 0" />
-            <!-- After the button, so that it never moves when these arrive. -->
-            @if (due > 0) {
-              <app-start-practice kind="review" [label]="'Start reviews (' + due + ' due)'" />
-            }
-            @if (today()?.open; as open) {
-              <a class="tile" [routerLink]="['/practice', open.id]">
-                Continue your practice ({{ open.answered }} of {{ open.total }} answered)
-              </a>
-            }
-            @if (diagnostic() === null) {
-              <app-start-practice kind="diagnostic" [quiet]="true" label="Take the starting test (40 questions)" />
-              <p class="soft">It takes about an hour. You can stop at any time and continue later.</p>
-            }
-            @if (diagnostic(); as test) {
-              @if (!test.finished) {
-                <a class="tile" [routerLink]="['/practice', test.id]">
-                  Continue the starting test ({{ test.answered }} of {{ test.total }} answered)
-                </a>
-              }
-            }
+            <app-start-plan />
+            <app-start-practice [quiet]="true" />
           </div>
           <div class="tiles">
             <a class="tile" routerLink="/practice">Choose a topic</a>
@@ -56,6 +37,39 @@ import { TODAY_ENTRY } from './today-entries';
               <ng-container [ngComponentOutlet]="entry" />
             }
           </div>
+        </div>
+        <!-- What else the reply brings. It stands below both halves, so that nothing above moves when it comes. -->
+        <div class="halves more">
+          @let step = plan.step()?.kind;
+          @if (plan.reply(); as today) {
+            @if (step === 'done' && today.due > 0) {
+              <div><app-start-practice kind="review" [quiet]="true" [label]="'Start reviews (' + today.due + ' due)'" /></div>
+            }
+            @if (step !== 'continue' && today.open; as open) {
+              <div>
+                <a class="tile" [routerLink]="['/practice', open.id]">
+                  Continue your practice ({{ open.answered }} of {{ open.total }} answered)
+                </a>
+              </div>
+            }
+            @if (step !== 'diagnostic') {
+              @if (today.diagnostic === null) {
+                <div>
+                  <app-start-practice kind="diagnostic" [quiet]="true" label="Take the starting test (40 questions)" />
+                  <p class="soft">It takes about an hour. You can stop at any time and continue later.</p>
+                </div>
+              } @else if (today.diagnostic?.finished === false) {
+                <div>
+                  <a class="tile" [routerLink]="['/practice', today.diagnostic.id]">
+                    Continue the starting test ({{ today.diagnostic.answered }} of {{ today.diagnostic.total }} answered)
+                  </a>
+                </div>
+              }
+            }
+          }
+          @if (plan.failure()?.requestId; as id) {
+            <div><p class="soft code">If your plan keeps failing to load, send this code: {{ id }}</p></div>
+          }
         </div>
         <app-sign-out-button />
         <app-theme-switch />
@@ -82,39 +96,30 @@ import { TODAY_ENTRY } from './today-entries';
       flex-wrap: wrap;
       gap: 0.75rem;
     }
+    .more:empty {
+      display: none;
+    }
+    .code {
+      overflow-wrap: anywhere;
+    }
   `,
 })
 export class Today {
-  private readonly api = inject(Api);
   private readonly session = inject(Session);
-  private readonly destroyRef = inject(DestroyRef);
+  protected readonly plan = inject(DayPlan);
   /** What the modules add, if there are any. */
   protected readonly entries = (inject(TODAY_ENTRY, { optional: true }) ?? []).flatMap((entry) => entry.component ?? []);
-  protected readonly today = signal<TodayReply | null>(null);
-  /** Null only if the server says that she never started it. Undefined without a reply. */
-  protected readonly diagnostic = computed(() => this.today()?.diagnostic);
   protected readonly me = computed(() => {
     const state = this.session.state();
     return state.status === 'ready' ? state.me : null;
   });
 
   constructor() {
-    void this.load();
+    this.plan.open();
+    inject(DestroyRef).onDestroy(() => this.plan.close());
   }
 
-  /** Answers that could not be saved go out again meanwhile. If one is saved, there is less to do. */
-  private async load(): Promise<void> {
-    const sending = sendUnsent(this.api);
-    await this.count();
-    if ((await sending) && !this.destroyRef.destroyed) await this.count();
-  }
-
-  /** Without a reply what depends on it is missing, and everything else still works. */
-  private async count(): Promise<void> {
-    try {
-      this.today.set(await this.api.today());
-    } catch (error) {
-      if (!this.destroyRef.destroyed) this.session.checkAccess(error);
-    }
+  protected look(): void {
+    if (document.visibilityState === 'visible') void this.plan.load();
   }
 }
