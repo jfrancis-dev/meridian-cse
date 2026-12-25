@@ -152,6 +152,14 @@ test('after an answer, the next button is on the screen, and the panel covers at
   await expect(button(page, 'See results')).toBeInViewport({ ratio: 1 });
   expect((await boxOf(page, 'app-result-panel')).height).toBeLessThanOrEqual(667 * 0.6 + 1);
   expect(await pageFits(page)).toBe(true);
+  const wide = await page.locator('app-miss-reason button').evaluateAll((all) =>
+    all.filter((b) => b.scrollWidth > b.clientWidth).map((b) => b.textContent!.trim()));
+  expect(wide).toEqual([]);
+  await page.route('**/finish', (route) => route.abort());
+  await page.locator('app-result-panel .summary').evaluate((e) => (e.scrollTop = e.scrollHeight));
+  await button(page, 'See results').tap();
+  // The message is taller than the summary now, so she can't see all of it at once.
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 0.5 });
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   await page.setViewportSize({ width: 667, height: 375 });
   await expect(button(page, 'See results')).toBeInViewport({ ratio: 1 });

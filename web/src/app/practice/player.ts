@@ -128,9 +128,12 @@ const oneHour = 3_600_000;
       height: 100%;
       background: var(--accent);
     }
-    /* When it is scrolled into view, the buttons at the bottom must not cover it. */
     app-result-panel app-problem {
-      scroll-margin: 0.5rem 0 5rem;
+      scroll-margin-block: 0.5rem;
+    }
+    /* Now the page scrolls, and the buttons at the bottom must not cover it. */
+    app-result-panel.explained app-problem {
+      scroll-margin-bottom: 5rem;
     }
     app-result-panel button {
       flex: 1 1 auto;
