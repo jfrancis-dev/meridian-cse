@@ -9,6 +9,8 @@ import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { lessonRoutes } from './lessons/routes.js';
 import { mistakesRoutes } from './mistakes-routes.js';
+import { bosses } from './path/bosses.js';
+import { pathRoutes } from './path/routes.js';
 import { progressRoutes } from './progress/routes.js';
 import { saveReport } from './reports.js';
 import { loadMilestones } from './rewards/milestones.js';
@@ -104,7 +106,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     const userId = c.get('userId');
     const wanted = await bodyOf(c, newSession);
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, wanted, now, skipLog(c))));
+    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, wanted, now, skipLog(c), bosses)));
   });
 
   app.get('/sessions/:id', async (c) => {
@@ -125,7 +127,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     const userId = c.get('userId');
     const id = idOf(c, 'id');
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => finishSession(tx, userId, id, now)));
+    return c.json(await db.withUser(userId, (tx) => finishSession(tx, userId, id, now, bosses)));
   });
 
   app.get('/today', async (c) => {
@@ -147,6 +149,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   app.route('/', lessonRoutes({ db, clock }));
   app.route('/', chestRoutes({ db, clock }, loadMilestones));
   app.route('/', progressRoutes({ db }));
+  app.route('/', pathRoutes({ db, clock }));
 
   return app;
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { bossSize } from './path.js';
 import { diagnosticSize } from './picking.js';
 import { publicQuestion } from './question.js';
 
@@ -14,7 +15,7 @@ export const noteText = z.string().trim().max(1000).refine(storable);
 export const newSession = z
   .object({
     id: z.uuid(),
-    kind: z.enum(['practice', 'review', 'diagnostic']), // a mock comes with its own task
+    kind: z.enum(['practice', 'review', 'diagnostic', 'boss']), // a mock comes with its own task
     topic: bankId.optional(),
     skill: bankId.optional(),
     /** Retries this one of her mistakes, due or not. */
@@ -23,7 +24,9 @@ export const newSession = z
   })
   .refine((wanted) => !wanted.question || wanted.kind === 'review')
   // The starting test covers everything, so nothing about it can be chosen.
-  .refine(({ kind, topic, skill, count }) => kind !== 'diagnostic' || (count === diagnosticSize && !topic && !skill));
+  .refine(({ kind, topic, skill, count }) => kind !== 'diagnostic' || (count === diagnosticSize && !topic && !skill))
+  // A boss asks about one topic, as a whole.
+  .refine(({ kind, topic, skill, count }) => kind !== 'boss' || (count === bossSize && !!topic && !skill));
 export type NewSession = z.infer<typeof newSession>;
 
 /** One answer. The browser makes the id, so sending it again never saves a second one. */
@@ -66,10 +69,10 @@ export const feedback = explanation.extend({
 });
 export type Feedback = z.infer<typeof feedback>;
 
-/** A practice, review, diagnostic or mock, with its questions in a fixed order. */
+/** A practice, review, diagnostic, boss or mock, with its questions in a fixed order. */
 export const quizSession = z.object({
   id: z.uuid(),
-  kind: z.enum(['practice', 'review', 'diagnostic', 'mock']),
+  kind: z.enum(['practice', 'review', 'diagnostic', 'boss', 'mock']),
   finishedAt: z.iso.datetime().nullable(),
   questions: z.array(publicQuestion),
   /** By question id, only for those she has answered. */
@@ -81,8 +84,12 @@ const score = z.object({ answered: z.number().int(), correct: z.number().int() }
 const subtestResult = score.extend({ id: z.string(), name: z.string() });
 export type SubtestResult = z.infer<typeof subtestResult>;
 
-/** `subtests` is only for the starting test. */
-export const sessionResult = score.extend({ subtests: z.array(subtestResult).optional() });
+/** A boss that has ended. `xp` is what the win paid, or 0. */
+const bossResult = z.object({ topic: z.object({ id: z.string(), name: z.string() }), won: z.boolean(), xp: z.number().int() });
+export type BossResult = z.infer<typeof bossResult>;
+
+/** `subtests` is only for the starting test, `boss` only for a boss with at least one answer. */
+export const sessionResult = score.extend({ subtests: z.array(subtestResult).optional(), boss: bossResult.optional() });
 export type SessionResult = z.infer<typeof sessionResult>;
 
 const sessionPlace = z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int() });

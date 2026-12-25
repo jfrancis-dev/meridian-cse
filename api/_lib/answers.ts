@@ -1,10 +1,21 @@
 import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
-import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult, SubtestResult } from '../../shared/quiz.js';
+import type { BossResult, Explanation, Feedback, MissReason, NewAnswer, SessionResult, SubtestResult } from '../../shared/quiz.js';
 import { earnedBy } from '../../shared/xp.js';
 import { AppError } from './errors.js';
 import { recordAnswer } from './reviews.js';
 import { award } from './xp.js';
+
+/** What the core needs to know about bosses. The module `path` has the rules, and `app.ts` passes them on. */
+export interface Bosses {
+  /**
+   * The session that a start leads to: her open boss, or the last one if it is beaten or she must wait. Null if a new one
+   * may start. Refuses a boss that isn't open to her yet.
+   */
+  current(tx: pg.PoolClient, userId: string, topic: string, now: Date): Promise<string | null>;
+  /** Decides a boss that has just ended, and pays a win once. Undefined if it has no answer. */
+  end(tx: pg.PoolClient, userId: string, sessionId: string): Promise<BossResult | undefined>;
+}
 
 /** Saves an answer once and returns its feedback (SPEC section 3, "Answering"). */
 export async function saveAnswer(
@@ -68,6 +79,7 @@ export async function finishSession(
   userId: string,
   sessionId: string,
   now: Date,
+  bosses?: Bosses,
 ): Promise<SessionResult> {
   const { kind } = await lockSession(tx, userId, sessionId);
   await tx.query(
@@ -80,6 +92,7 @@ export async function finishSession(
     [sessionId, userId],
   );
   const result = rows[0]!;
+  if (kind === 'boss') return { ...result, boss: await bosses?.end(tx, userId, sessionId) };
   return kind === 'diagnostic' ? { ...result, subtests: await bySubtest(tx, userId, sessionId) } : result;
 }
 

@@ -74,6 +74,8 @@ test('a bad session request is refused before the database is used', async () =>
       { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'diagnostic' }, { kind: 'boss' }, { kind: undefined },
       { count: 0 }, { count: 51 }, { count: 1.5 }, { count: '10' }, { count: undefined },
       ...[{ topic: 'logic' }, { skill: 'logic-x' }, { question: crypto.randomUUID() }].map((extra) => ({ kind: 'diagnostic', count: 40, ...extra })),
+      ...[{ count: 9 }, { topic: undefined }, { skill: 'logic-x' }, { question: crypto.randomUUID() }]
+        .map((change) => ({ kind: 'boss', topic: 'logic', ...change })),
       { topic: 1 }, { topic: '' }, { topic: 'a\0' }, { skill: null }, { question: crypto.randomUUID() }, { kind: 'review', question: 'x' },
     ].map((change) => JSON.stringify({ ...good, ...change })),
   ];

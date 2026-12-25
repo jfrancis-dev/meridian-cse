@@ -1,9 +1,10 @@
 import type pg from 'pg';
 import { manilaToday } from '../../shared/dates.js';
+import { bossSize } from '../../shared/path.js';
 import { weakestSkills, type SkillAnswers } from '../../shared/picking.js';
 import { publicQuestion } from '../../shared/question.js';
 import type { NewSession, QuizSession } from '../../shared/quiz.js';
-import { sessionFeedback } from './answers.js';
+import { sessionFeedback, type Bosses } from './answers.js';
 import { AppError } from './errors.js';
 import { pickDiagnostic, pickPractice, pickQuestions, type Candidate, type DiagnosticCandidate, type Item } from './pick.js';
 import { askableMistakes, syncWithBank } from './reviews.js';
@@ -13,8 +14,8 @@ import { practisable, publicStimulus } from './topics.js';
 export type OnSkip = (question: { questionId: string; version: number }) => void;
 
 /**
- * Starts a session, or returns the stored one if this id is already hers. She has one starting test, so that may come
- * back with another id than this one.
+ * Starts a session, or returns the stored one if this id is already hers. She has one starting test, and one boss at a
+ * time in a topic, so these may come back with another id than this one. Without `bosses` there are none.
  */
 export async function startSession(
   tx: pg.PoolClient,
@@ -22,14 +23,15 @@ export async function startSession(
   wanted: NewSession,
   now: Date,
   onSkip: OnSkip,
+  bosses?: Bosses,
 ): Promise<QuizSession> {
   const stored = await findSession(tx, userId, wanted.id, onSkip);
   if (stored) return stored;
-  const first = wanted.kind === 'diagnostic' ? await firstDiagnostic(tx, userId) : null;
-  if (first) return loadSession(tx, userId, first, onSkip);
+  const current = await currentSession(tx, userId, wanted, now, bosses);
+  if (current) return loadSession(tx, userId, current, onSkip);
 
   const items = await pickItems(tx, userId, wanted, now);
-  if (items.length === 0) throw new AppError('not_found');
+  if (items.length === 0 || (wanted.kind === 'boss' && items.length < bossSize)) throw new AppError('not_found');
   // The same request may be running twice. The second insert waits for the first, then does nothing.
   await tx.query(
     `insert into learner.sessions (id, user_id, kind, items, started_at)
@@ -37,6 +39,16 @@ export async function startSession(
     [wanted.id, userId, wanted.kind, JSON.stringify(items), now],
   );
   return loadSession(tx, userId, wanted.id, onSkip);
+}
+
+/** The session that this start leads to instead of a new one. */
+async function currentSession(
+  tx: pg.PoolClient, userId: string, { kind, topic }: NewSession, now: Date, bosses?: Bosses,
+): Promise<string | null> {
+  if (kind === 'diagnostic') return firstDiagnostic(tx, userId);
+  if (kind !== 'boss') return null;
+  if (!bosses || !topic) throw new AppError('invalid');
+  return bosses.current(tx, userId, topic, now);
 }
 
 /** The id of her starting test, open or finished. The lock lets two starts at once save only one. */
@@ -53,7 +65,7 @@ async function firstDiagnostic(tx: pg.PoolClient, userId: string): Promise<strin
 async function pickItems(tx: pg.PoolClient, userId: string, wanted: NewSession, now: Date): Promise<Item[]> {
   if (wanted.kind === 'review') return pickQuestions(await reviewCandidates(tx, userId, wanted, now), wanted.count, Math.random);
   const candidates = await practiceCandidates(tx, userId, wanted);
-  if (wanted.kind === 'diagnostic') return pickDiagnostic(candidates, Math.random);
+  if (wanted.kind === 'diagnostic' || wanted.kind === 'boss') return pickDiagnostic(candidates, Math.random);
   if (wanted.skill) return pickQuestions(candidates, wanted.count, Math.random);
   const skills = [...new Set(candidates.map((q) => q.skill))];
   const weakest = weakestSkills(skills, await lastAnswers(tx, userId), Math.random);

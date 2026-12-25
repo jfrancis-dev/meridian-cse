@@ -10,7 +10,7 @@ export interface PracticeCandidate extends Candidate {
   skill: string;
 }
 
-/** A question for the starting test, which measures a bit of everything. */
+/** A question for the starting test or a boss, which ask a bit of everything. */
 export interface DiagnosticCandidate extends PracticeCandidate {
   topic: string;
   subtest: string;
@@ -41,7 +41,10 @@ export function pickPractice(candidates: PracticeCandidate[], weakest: string[],
   return arrange(shuffle(byStimulus([...weak, ...rest]), random).flat(), random);
 }
 
-/** The starting test: 10 from each subtest, mixed, so that a part of it has already measured a bit of everything. */
+/**
+ * The starting test: 10 from each subtest, mixed, so that a part of it has already measured a bit of everything. Also a
+ * boss, whose candidates all have the same topic: 10 of them.
+ */
 export function pickDiagnostic(candidates: DiagnosticCandidate[], random: () => number): Item[] {
   const picked = groupBy(candidates, (q) => q.subtest).flatMap((subtest) => pickSubtest(subtest, random));
   return arrange(shuffle(byStimulus(picked), random).flat(), random);
