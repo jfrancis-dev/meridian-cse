@@ -36,6 +36,8 @@ export class DayPlan {
   private visit = 0;
   private loading = false;
   private waiting: (() => void)[] = [];
+  /** What the modules are sending in this visit. Loads that come meanwhile share it, or its end would count for each. */
+  private sending: Promise<void> | null = null;
 
   /** For a Today that has just opened. Answers that could not be saved go out again meanwhile. */
   open(): void {
@@ -55,6 +57,7 @@ export class DayPlan {
     this.newest++;
     this.loading = false;
     this.waiting = [];
+    this.sending = null;
   }
 
   /** Asks the server again. The old plan stays on the screen until the reply comes. */
@@ -92,15 +95,22 @@ export class DayPlan {
     return Promise.race([new Promise<Step | null>((go) => this.waiting.push(() => go(this.step()))), late(tapPatience)]);
   }
 
-  /** Something that waited was saved, so there is less to do now. */
+  /** Something that waited was saved, so there is less to do now. A newer visit finds that out by itself. */
   private countAgain(visit: number): void {
+    if (visit !== this.visit) return;
     this.sent.update((count) => count + 1);
-    if (visit === this.visit) void this.load();
+    void this.load();
   }
 
-  private async sendForModules(): Promise<void> {
+  private sendForModules(): Promise<void> {
+    return (this.sending ??= this.sendKept());
+  }
+
+  private async sendKept(): Promise<void> {
     const visit = this.visit;
     const saved = await Promise.all(this.entries.map((entry) => entry.sendUnsent?.()));
+    if (visit !== this.visit) return;
+    this.sending = null;
     if (saved.includes(true)) this.countAgain(visit);
   }
 

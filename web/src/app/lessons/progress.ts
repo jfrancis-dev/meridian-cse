@@ -45,15 +45,16 @@ export class LessonProgress {
     return sent;
   }
 
-  /** Sends every place that is still kept. What fails stays for the next time. True if one was saved. */
+  /**
+   * Sends every place that is still kept. What fails stays for the next time. True if one was saved,
+   * also by another call: that one doesn't know who asks now.
+   */
   async sendUnsent(): Promise<boolean> {
     let saved = false;
-    for (const { slug } of lessons) {
-      if (!this.kept(slug)) continue;
-      await this.last; // it may be on its way already
+    for (const { slug } of lessons.filter(({ slug }) => this.kept(slug))) {
+      await this.last; // it may be on its way already, from another screen
       const place = this.kept(slug);
-      if (!place) continue;
-      await this.save(slug, place).catch(() => {});
+      if (place) await this.save(slug, place).catch(() => {});
       saved ||= !this.kept(slug);
     }
     return saved;

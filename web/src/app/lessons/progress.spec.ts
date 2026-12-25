@@ -1,3 +1,4 @@
+import { effect } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
@@ -66,6 +67,23 @@ test('sends one place at a time, and of those that wait only the newest', async 
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(4)); // the first reply removed only its own
   sent[1]!.reply();
   await Promise.all(saves);
+  expect(localStorage).toHaveLength(0);
+});
+
+test('what is still kept goes out as it is after the wait, not as it was before', async () => {
+  const progress = start();
+  progress.save(slug, at(3)).catch(() => {});
+  await settle();
+  const sending = progress.sendUnsent();
+  await settle();
+  const newer = progress.save(slug, at(4));
+  sent[0]!.reply();
+  await vi.waitFor(() => expect(sent).toHaveLength(2));
+  sent[1]!.reply();
+  await newer;
+  await settle();
+  expect(sent.map((s) => s.place)).toEqual([at(3), at(4)]);
+  expect(await sending).toBe(true);
   expect(localStorage).toHaveLength(0);
 });
 
@@ -219,6 +237,48 @@ describe('the end of a lesson that is still kept when Today opens', () => {
     expect(localStorage).toHaveLength(0);
     await settle();
     expect([sent.length, today.mock.calls.length]).toEqual([1, 2]);
+  });
+
+  /** Every step that the plan offers from now on. */
+  const offered = (plan: DayPlan) => {
+    const steps: string[] = [];
+    TestBed.runInInjectionContext(() => effect(() => void steps.push(plan.step()?.kind ?? 'none')));
+    return steps;
+  };
+
+  test.each<[string, (plan: DayPlan) => Promise<unknown>]>([
+    ['the lesson itself', async () => {
+      TestBed.inject(LessonProgress).save(slug, at(6, true)).catch(() => {}); // her last "Continue"
+    }],
+    ['an earlier Today', async (plan) => {
+      plan.open();
+      await settle();
+      plan.close();
+    }],
+  ])('counts once if %s is sending it, and Today opens meanwhile', async (_name, before) => {
+    const { plan, today } = openPlan(0);
+    plan.close();
+    localStorage.clear();
+    await settle();
+    [sent.length, order.length] = [0, 0];
+    today.mockClear();
+    const steps = offered(plan);
+    localStorage.setItem(key, JSON.stringify(at(6, true)));
+    await before(plan);
+    await settle();
+    const asked = today.mock.calls.length;
+    const told = plan.saved();
+    plan.open();
+    void plan.load(); // and the tab becomes visible again
+    await settle();
+    expect(sent.map((s) => s.place)).toEqual([at(6, true)]);
+    arrives();
+    await vi.waitFor(() => expect(plan.step()).toEqual({ kind: 'practice', count: 15 }));
+    await settle();
+    expect(plan.reply()!.plan.lessonDone).toBe(true);
+    expect(plan.saved() - told).toBe(1); // the level card asks again, once
+    expect(today.mock.calls.length - asked).toBe(3);
+    expect([sent.length, steps.includes('lesson'), localStorage.length]).toEqual([1, false, 0]);
   });
 
   test('stays kept offline, offers no second lesson, and goes out with the next load', async () => {
