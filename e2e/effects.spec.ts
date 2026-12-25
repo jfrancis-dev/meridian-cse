@@ -84,7 +84,7 @@ const effect = (page: Page) => page.locator('app-effect-view').locator('.small, 
 
 test('a tap ticks at once, and the effect starts within 100 ms of the reply', async ({ page }) => {
   // The first page of a new browser takes up to 50 ms longer. So one effect shows, and then a new page load is measured:
-  // its first effect, which is the slowest one she can get.
+  // its first effect. A browser that she has just opened can be slower.
   await openPractice(page, right);
   await options(page).first().tap();
   await expect(effect(page)).toHaveText('+10 XP');
