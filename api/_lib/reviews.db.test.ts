@@ -476,26 +476,26 @@ describe.concurrent('due reviews', () => {
     await her.seed(passages[1]!, learning('2027-02-09'), []);
     await her.seed({ id: changed.id, version: 1 }, learning('2027-02-05'), []);
     await her.seed(table, { state: 'mastered', streak: 4, due_on: null, mastered_version: table.version }, []);
-    await her.seed(chart, learning('2027-01-01'), []); // the app can't show it yet
+    await her.seed(chart, learning('2027-01-01'), []);
     await other.seed(plain[3]!, learning('2027-02-01'), []);
 
     const { rows } = await owner.query(
       `select count(*)::int as n from learner.mistakes where user_id = $1 and state = 'learning'
-         and due_on between '2000-01-01' and '2027-02-10' and question_id <> $2`,
-      [her.user, chart.id],
+         and due_on between '2000-01-01' and '2027-02-10'`,
+      [her.user],
     );
-    expect(rows).toEqual([{ n: 5 }]);
-    expect(await her.due()).toBe(5);
+    expect(rows).toEqual([{ n: 6 }]);
+    expect(await her.due()).toBe(6);
     expect(await other.due()).toBe(1);
 
     const response = await her.review();
     const text = await response.text();
     const session = quizSession.parse(JSON.parse(text));
     expect(session).toMatchObject({ kind: 'review', finishedAt: null, feedback: {} });
-    const order = [plain[1]!, passages[0]!, passages[1]!, changed, plain[0]!];
+    const order = [chart, plain[1]!, passages[0]!, passages[1]!, changed, plain[0]!];
     const place = (id: string) => order.findIndex((q) => q.id === id);
     const places = session.questions.map((q) => place(q.id));
-    expect([places[0], ...places.slice(1, 3).sort(), ...places.slice(3)]).toEqual([0, 1, 2, 3, 4]);
+    expect([...places.slice(0, 2), ...places.slice(2, 4).sort(), ...places.slice(4)]).toEqual([0, 1, 2, 3, 4, 5]);
     expect(session.questions.map((q) => q.version)).toEqual(places.map((p) => order[p]!.version));
     const secrets = order.flatMap((q) => {
       const { solution, options } = q.snapshots[q.version]!;
@@ -505,7 +505,7 @@ describe.concurrent('due reviews', () => {
     expect(text).not.toMatch(/Seeded|"(correct|rationale|solution|answer)"/);
 
     const only = async (change: object) => (await json<QuizSession>(await her.review(change))).questions.map((q) => q.id);
-    expect(await only({ count: 1 })).toEqual([plain[1]!.id]);
+    expect(await only({ count: 1 })).toEqual([chart.id]);
     const topic = passages[0]!.topic;
     expect((await only({ topic })).sort()).toEqual(order.filter((q) => q.topic === topic).map((q) => q.id).sort());
     expect((await her.review({ skill: 'nothing' })).status).toBe(404);
@@ -513,7 +513,7 @@ describe.concurrent('due reviews', () => {
     // She answers one and leaves: the others are still due.
     const first = order.find((q) => q.id === session.questions[0]!.id)!;
     await her.answer(session.id, first, rightOf(first as Question));
-    expect(await her.due()).toBe(4);
+    expect(await her.due()).toBe(5);
     // A review is not a practice to continue.
     expect(today.parse(await json(await her.get('/today'))).open).toBeNull();
   });

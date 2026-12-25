@@ -10,7 +10,7 @@ let count = 0;
 /**
  * Shows one question and lets her choose once. The parent hears `chosenChange`, and passes `result`
  * when the answer is saved. For the next question, the parent sets `chosen` back to null.
- * With the class `split`, a passage, table or row of figures stands beside the question on a computer.
+ * With the class `split`, a passage, table, chart or row of figures stands beside the question on a computer.
  */
 @Component({
   imports: [NgComponentOutlet, RichText],

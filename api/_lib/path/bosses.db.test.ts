@@ -98,8 +98,8 @@ async function liveIn(topic: string): Promise<Fact[]> {
   const { rows } = await owner.query<Fact>(
     `select q.id, q.topic_id as topic, q.stimulus_id as stimulus,
        case when q.difficulty < 3 then 'easy' when q.difficulty = 3 then 'medium' else 'hard' end as level
-     from public.questions q left join public.stimuli s on s.id = q.stimulus_id
-     where q.status in ('checked', 'verified') and s.kind is distinct from 'chart' and q.topic_id = $1 order by q.slug`,
+     from public.questions q
+     where q.status in ('checked', 'verified') and q.topic_id = $1 order by q.slug`,
     [topic],
   );
   return rows;

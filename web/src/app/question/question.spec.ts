@@ -148,8 +148,8 @@ test('a table has a caption, headers for columns and rows, and numbers as the ba
   expect(texts('.number')).toEqual(['Year', 'Km', '2024', '?', '2025', '7.5']);
 });
 
-test.each(['chart', 'video'])('a %s says that it cannot be shown, without options', async (kind) => {
-  const { element, buttons } = await show({ stimulus: { kind, data: {} } as PublicQuestion['stimulus'] });
+test('a video says that it cannot be shown, without options', async () => {
+  const { element, buttons } = await show({ stimulus: { kind: 'video', data: {} } as unknown as PublicQuestion['stimulus'] });
   expect(element.textContent).toContain("This question can't be shown yet.");
   expect(buttons).toEqual([]);
 });

@@ -45,9 +45,8 @@ async function json<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-// Written apart from the code: every live question except those with a chart.
-const allowed = `from public.questions q left join public.stimuli s on s.id = q.stimulus_id
-  where q.status in ('checked', 'verified') and s.kind is distinct from 'chart'`;
+// Written apart from the code: every live question.
+const allowed = `from public.questions q where q.status in ('checked', 'verified')`;
 
 test('a practice takes 60% from the skills that she misses now, not from what she or another member missed before', async () => {
   const { rows } = await owner.query<{ skill: string }>(
@@ -131,6 +130,7 @@ test('the starting test has 10 live questions from each subtest, from all topics
   const publicKeys = [
     'id', 'kind', 'finishedAt', 'questions', 'feedback', 'version', 'topic', 'skill', 'stem', 'stimulus', 'options', 'position',
     'body', 'visual', 'data', 'title', 'paragraphs', 'caption', 'columns', 'rows', 'renderer', 'figures', 'dot', 'bars',
+    'type', 'xLabel', 'yLabel', 'unit', 'labels', 'series', 'name', 'values',
   ];
   expect(keysOf(session).filter((key) => !publicKeys.includes(key))).toEqual([]);
 });
