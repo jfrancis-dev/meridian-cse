@@ -72,17 +72,17 @@ async function open(page: Page, title: string) {
 }
 
 const buckets = ['Must be true', 'Could be true', 'Contradicted'];
-/** The right bucket of each statement, by step. */
+/** The right bucket of each conclusion, by step. */
 const answers: Record<number, number[]> = { 1: [0, 1, 2], 3: [0, 1, 1, 2] };
 
 async function sortByTap(page: Page, step: number) {
   for (const [index, target] of answers[step]!.entries()) {
-    await expect(page.getByText(`Statement ${index + 1} of ${answers[step]!.length}`)).toBeVisible();
+    await expect(page.getByText(`Conclusion ${index + 1} of ${answers[step]!.length}`)).toBeVisible();
     await look(page);
     await button(page, buckets[target]!).tap();
     await expect(reply(page)).toContainText(`✓ ${buckets[target]}.`);
     await look(page);
-    if (index < answers[step]!.length - 1) await button(page, 'Next statement').tap();
+    if (index < answers[step]!.length - 1) await button(page, 'Next conclusion').tap();
   }
 }
 
@@ -135,7 +135,7 @@ for (const [way, drag] of Object.entries(drags))
     await expect(reply(page)).toHaveText('');
 
     for (const [index, target] of answers[1]!.entries()) {
-      await expect(page.getByText(`Statement ${index + 1} of 3`)).toBeVisible();
+      await expect(page.getByText(`Conclusion ${index + 1} of 3`)).toBeVisible();
       const wrong = (target + 1) % 3;
       await (await drag(page, await middle(page, bucket(page, wrong)))).letGo();
       await expect(reply(page)).toContainText(`✗ Not “${buckets[wrong]}”.`);
@@ -145,7 +145,7 @@ for (const [way, drag] of Object.entries(drags))
       await expect(card(page)).toHaveCount(0);
       await expect(bucket(page, target).locator('li')).toHaveCount(1);
       await look(page);
-      await button(page, index < 2 ? 'Next statement' : 'Continue').tap();
+      await button(page, index < 2 ? 'Next conclusion' : 'Continue').tap();
     }
     await expect(heading(page)).toHaveText('Step 2 of 6');
   });
@@ -160,7 +160,7 @@ test('the sorter works by keyboard alone', async ({ page }) => {
     await expect(button(page, name)).toBeFocused();
   };
   for (const [index, target] of answers[1]!.entries()) {
-    await expect(page.getByText(`Statement ${index + 1} of 3`)).toBeVisible();
+    await expect(page.getByText(`Conclusion ${index + 1} of 3`)).toBeVisible();
     if (index > 0) await expect(card(page)).toBeFocused();
     const wrong = target === 2 ? 0 : target + 1;
     await tabTo(buckets[Math.min(target, wrong)]!);
@@ -171,7 +171,7 @@ test('the sorter works by keyboard alone', async ({ page }) => {
     }
     await page.keyboard.press('Enter');
     await expect(reply(page)).toContainText('✓');
-    await tabTo(index < 2 ? 'Next statement' : 'Continue');
+    await tabTo(index < 2 ? 'Next conclusion' : 'Continue');
     await page.keyboard.press('Enter');
   }
   await expect(heading(page)).toHaveText('Step 2 of 6');

@@ -46,19 +46,19 @@ afterEach(() => document.body.replaceChildren());
 test('a wrong bucket says why and keeps the card, and the right one takes it', async () => {
   const page = await open();
   expect([page.card(), page.reply()]).toEqual(['First', '']);
-  expect(page.element.textContent).toContain('Statement 1 of 2');
+  expect(page.element.textContent).toContain('Conclusion 1 of 2');
   await page.press('Maybe');
   expect(page.reply()).toBe('✗ Not “Maybe”. Because one.');
   expect([page.card(), page.buckets()]).toEqual(['First', [[], [], []]]);
   await page.press('Yes');
   expect(page.reply()).toBe('✓ Yes. Because one.');
   expect([page.card(), page.buckets()]).toEqual([undefined, [['First'], [], []]]);
-  expect(page.buttons()).toEqual(['Yes', 'Maybe', 'No', 'Next statement']);
+  expect(page.buttons()).toEqual(['Yes', 'Maybe', 'No', 'Next conclusion']);
 
-  // The buckets wait for "Next statement".
+  // The buckets wait for "Next conclusion".
   await page.press('No');
   expect(page.reply()).toBe('✓ Yes. Because one.');
-  await page.press('Next statement');
+  await page.press('Next conclusion');
   expect([page.card(), page.reply()]).toEqual(['Second', '']);
   expect(document.activeElement).toBe(page.element.querySelector('.card'));
   await page.press('No');

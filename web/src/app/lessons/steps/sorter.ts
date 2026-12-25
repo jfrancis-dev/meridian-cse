@@ -10,14 +10,14 @@ export interface SorterStep {
   items: { text: string; bucket: number; feedback: string }[];
 }
 
-/** She puts one statement at a time into a bucket: by a tap on the bucket, by drag, or by keyboard. */
+/** She puts one conclusion at a time into a bucket: by a tap on the bucket, by drag, or by keyboard. */
 @Component({
   imports: [CdkDrag, CdkDropList, CdkDropListGroup, NextStep],
   selector: 'app-sorter',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
     <div class="board" cdkDropListGroup>
-      <p class="soft">Statement {{ index() + 1 }} of {{ step().items.length }}</p>
+      <p class="soft">Conclusion {{ index() + 1 }} of {{ step().items.length }}</p>
       <div class="place" cdkDropList cdkDropListSortingDisabled [attr.data-text]="current().text">
         @if (!sorted()) {
           @for (item of [current()]; track item) {
@@ -53,7 +53,7 @@ export interface SorterStep {
       @if (index() === step().items.length - 1) {
         <app-next-step />
       } @else {
-        <button type="button" (click)="nextStatement()">Next statement</button>
+        <button type="button" (click)="nextConclusion()">Next conclusion</button>
       }
     }
   `,
@@ -116,7 +116,7 @@ export interface SorterStep {
       outline-offset: 5px;
       background: var(--card);
     }
-    /* It only waits for "Next statement", so it stays easy to read. */
+    /* It only waits for "Next conclusion", so it stays easy to read. */
     .bucket button[aria-disabled='true'] {
       opacity: 1;
       cursor: default;
@@ -142,14 +142,14 @@ export class Sorter {
 
   protected readonly index = signal(0);
   protected readonly current = computed(() => this.step().items[this.index()]!);
-  /** True once the current statement is in its bucket. */
+  /** True once the current conclusion is in its bucket. */
   protected readonly sorted = signal(false);
   /** Empty or one reply. */
   protected readonly reply = signal<{ verdict: string; why: string }[]>([]);
   /** The bucket below her finger while she drags. */
   protected readonly under = signal<number | null>(null);
 
-  /** The statements that are already in this bucket, or null. */
+  /** The conclusions that are already in this bucket, or null. */
   protected inBucket(bucket: number): SorterStep['items'] | null {
     const items = this.step().items.slice(0, this.index() + (this.sorted() ? 1 : 0)).filter((item) => item.bucket === bucket);
     return items.length > 0 ? items : null;
@@ -175,7 +175,7 @@ export class Sorter {
     this.under.set(bucket ? Number(bucket) : null);
   }
 
-  protected nextStatement(): void {
+  protected nextConclusion(): void {
     if (!this.sorted()) return;
     this.index.update((index) => index + 1);
     this.sorted.set(false);

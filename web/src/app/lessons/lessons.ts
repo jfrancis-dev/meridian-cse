@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { afterNextRender, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { LessonList } from '../../../../shared/lesson-progress';
 import { lessons, type LessonSlug } from '../../../../shared/lessons';
@@ -71,9 +71,11 @@ export class Lessons {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly lessons = lessons;
   protected readonly failure = signal<Failure | null>(null);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly saved = signal<LessonList['lessons']>([]);
 
   constructor() {
+    afterNextRender(() => this.heading().nativeElement.focus()); // so that a screen reader says where she is
     void this.load();
   }
 

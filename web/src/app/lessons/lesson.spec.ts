@@ -281,6 +281,14 @@ describe('a practice step', () => {
 });
 
 describe('the list', () => {
+  test('puts the focus on its heading, also while her progress loads', async () => {
+    replies.list = () => new Promise(() => {});
+    const page = await open('/');
+    await page.harness.navigateByUrl('/lessons');
+    await page.shows('Lessons');
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h1')));
+  });
+
   const lesson = (page: Awaited<ReturnType<typeof open>>) => [...page.element.querySelectorAll('li span')].map((e) => e.textContent.trim()).join(', ');
 
   test('shows the links at once, then how far she is', async () => {
