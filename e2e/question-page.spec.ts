@@ -202,6 +202,19 @@ test('the panel says how it went, all marks are above it, and "Explain more" sho
   expect(sent).toEqual(['{"reason":"rushed"}']);
 });
 
+test('if the results do not load, she sees why, also below a long explanation', async ({ page }) => {
+  await open(page, [short(1)], [missed()]);
+  await page.route('**/finish', (route) => route.fulfill({ status: 400, json: { error: 'invalid', requestId: 'abc-123' } }));
+  await answer(page);
+  await button(page, 'Explain more').tap();
+  await scrollTo(page, 'end');
+  await page.waitForTimeout(450); // faster taps at one spot count as a double tap
+  await button(page, 'See results').tap();
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('abc-123')).toBeInViewport({ ratio: 1 });
+  await expect(button(page, 'See results')).toBeInViewport({ ratio: 1 });
+});
+
 test('by keyboard, the panel never covers what has the focus', async ({ page }) => {
   const long = plain.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
   await open(page, [long, short(2)], [missed(), right]);

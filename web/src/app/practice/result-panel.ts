@@ -1,11 +1,12 @@
 import {
-  afterNextRender, Component, computed, effect, ElementRef, inject, Injector, input, signal, viewChild,
+  afterNextRender, Component, computed, contentChild, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
 } from '@angular/core';
 import type { PublicQuestion } from '../../../../shared/question';
 import type { Feedback } from '../../../../shared/quiz';
 import { MissReason } from '../mistakes/miss-reason';
 import { RichText } from '../question/rich-text';
 import { Explanation } from './explanation';
+import { Problem } from './problem';
 
 /**
  * What an answer led to, at the bottom of the screen: a short result, and the full explanation if she asks for it.
@@ -16,7 +17,7 @@ import { Explanation } from './explanation';
   selector: 'app-result-panel',
   host: {
     '[class.open]': 'open()',
-    '[class.checking]': 'checking() && !failed()',
+    '[class.early]': 'early()',
     '[class.explained]': 'explained()',
     '(document:focusin)': 'focused($event.target)',
   },
@@ -82,18 +83,14 @@ import { Explanation } from './explanation';
       animation: slide 180ms ease-out;
     }
     /* A normal save is faster than this, and then it doesn't flicker. */
-    :host(.checking) {
-      animation: appear 1ms 400ms backwards;
+    :host(.early) {
+      visibility: hidden;
+      animation: none;
     }
     /* So short that a quick tap already hits the buttons while they move. */
     @keyframes slide {
       from {
         transform: translateY(1rem);
-      }
-    }
-    @keyframes appear {
-      from {
-        visibility: hidden;
       }
     }
     .summary {
@@ -197,10 +194,13 @@ export class ResultPanel {
   private readonly injector = inject(Injector);
   private readonly status = viewChild.required<ElementRef<HTMLElement>>('status');
   private readonly actions = viewChild.required<ElementRef<HTMLElement>>('actions');
+  private readonly problem = contentChild(Problem, { read: ElementRef<HTMLElement> });
   private readonly explanation = viewChild('explanation', { read: ElementRef<HTMLElement> });
 
   protected readonly explained = signal(false);
   protected readonly open = computed(() => !!this.feedback() || this.checking() || this.failed());
+  /** The first 400 ms of a save. A timer ends it, because with reduced motion an animation has no delay. */
+  protected readonly early = signal(false);
   protected readonly correctAnswer = computed(
     () => this.question().options.find((o) => o.position === this.feedback()?.answer)?.body ?? '',
   );
@@ -210,6 +210,25 @@ export class ResultPanel {
     effect(() => {
       if (!this.feedback()) asked = true;
       else if (asked) afterNextRender(() => this.showMarks(), { injector: this.injector }); // not after a refresh
+    });
+    effect((onCleanup) => {
+      const early = this.checking() && !this.failed();
+      this.early.set(early);
+      if (!early) return;
+      const timer = setTimeout(() => this.early.set(false), 400);
+      onCleanup(() => clearTimeout(timer));
+    });
+    // She may have scrolled past the place of the problem, in the page or in the short result.
+    effect(() => {
+      const problem = this.problem()?.nativeElement;
+      if (!problem) return;
+      afterNextRender(
+        () => {
+          problem.scrollIntoView?.({ block: 'nearest' });
+          if (!untracked(this.feedback)) this.showMarks(); // last, because its smooth scroll would be cut off
+        },
+        { injector: this.injector },
+      );
     });
   }
 

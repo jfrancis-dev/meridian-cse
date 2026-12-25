@@ -162,6 +162,44 @@ describe('without a connection', () => {
   });
 });
 
+describe('the panel while an answer is on its way', () => {
+  test('it stays out of sight for 400 ms, by a timer, because reduced motion ends every animation', async () => {
+    replies.answer = () => new Promise(() => {});
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+    vi.useFakeTimers();
+    page.button('Option 3')!.click();
+    await vi.advanceTimersByTimeAsync(350);
+    const visibility = () => getComputedStyle(page.element.querySelector('app-result-panel')!).visibility;
+    expect(page.status()).toBe('Checking your answer…');
+    expect(visibility()).toBe('hidden');
+    await vi.advanceTimersByTimeAsync(150);
+    expect(visibility()).toBe('visible');
+  });
+
+  test('after a failed save it does not cover the option that has the keyboard focus', async () => {
+    replies.answer = refused('invalid', 400);
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+    const scrollBy = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const intoView = vi.fn(); // jsdom has none
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: intoView, configurable: true });
+    // The panel takes the last 300 px of the window, and the option ends 100 px below its edge.
+    vi.spyOn(page.element.querySelector<HTMLElement>('app-result-panel')!, 'offsetHeight', 'get').mockReturnValue(300);
+    const option = page.button('Option 3')!;
+    const bottom = window.innerHeight - 200;
+    vi.spyOn(option, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, bottom - 48, 300, 48));
+    option.focus();
+    vi.spyOn(option, 'matches').mockReturnValue(true); // :focus-visible
+    option.click();
+    await vi.waitFor(() => expect(page.element.querySelector('[role=alert]')).not.toBeNull());
+    await vi.waitFor(() => expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ top: 108 })));
+    // Any later scroll would cut off this smooth one.
+    expect(intoView.mock.invocationCallOrder.at(-1)).toBeLessThan(scrollBy.mock.invocationCallOrder[0]!);
+    delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+  });
+});
+
 describe('a refused answer', () => {
   test('withdrawn: the question is skipped with a note, and the rest goes on', async () => {
     replies.answer = refused('question_withdrawn', 409);

@@ -58,7 +58,8 @@ export const reasons: { value: Reason; label: string }[] = [
     }
     [role='group'] {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      /* Two beside each other, or one if the text is enlarged. */
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 40%)), 1fr));
       gap: 0.5rem;
     }
     button {
