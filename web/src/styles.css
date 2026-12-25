@@ -15,6 +15,8 @@
   --gold: #7a5a12;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+  /* What Android shows on a tap. It would be blue. */
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 /* index.html sets this before the first paint, and theme.ts after that. */
@@ -131,6 +133,7 @@ button {
   font-weight: 650;
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent; /* it sinks instead */
   transition:
     transform 80ms ease-out,
     box-shadow 80ms ease-out,

@@ -331,6 +331,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     ] as const;
     for (const [target, before, pressed] of targets) {
       await expect(target).toHaveCSS('border-top-left-radius', '12px');
+      await expect(target).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)'); // Android's is blue
       await target.scrollIntoViewIfNeeded();
       const look = async () => ({
         top: (await target.boundingBox())!.y,
