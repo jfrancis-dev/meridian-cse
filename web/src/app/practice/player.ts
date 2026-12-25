@@ -215,6 +215,7 @@ export class Player {
     const questionId = this.place();
     if (chosen === null || !questionId || this.saving()) return;
     this.chosen.set(chosen);
+    this.moments.report({ kind: 'picked' });
     const ms = Math.min(Math.round(performance.now() - this.shownAt), oneHour);
     const answer = { id: crypto.randomUUID(), questionId, chosen, ms };
     keepUnsent(this.id(), answer);

@@ -44,7 +44,8 @@ afterEach(() => {
   localStorage.clear();
 });
 
-const listen = () => TestBed.inject(Moments).listen((moment) => heard.push(moment));
+/** Hears all but the taps, because most tests here are about the reply. */
+const listen = () => TestBed.inject(Moments).listen((moment) => moment.kind !== 'picked' && heard.push(moment));
 
 async function open(url = '/practice/s-1') {
   const harness = await RouterTestingHarness.create(url);
@@ -88,6 +89,34 @@ test('an answer that is saved only by "Try again" is reported once, then', async
   await vi.advanceTimersByTimeAsync(100);
   expect(page.status()).toBe('Correct');
   expect(heard).toEqual([{ kind: 'correct', feedback: right }]);
+});
+
+test('a tap reports "picked" once, inside the tap, and "Try again" and a refresh do not', async () => {
+  const kinds: string[] = [];
+  const hearAll = () => TestBed.inject(Moments).listen((moment) => kinds.push(moment.kind));
+  hearAll();
+  answer = () => {
+    throw new TypeError('offline');
+  };
+  const page = await open();
+  vi.useFakeTimers();
+  page.button('Option 3')!.click();
+  expect(kinds).toEqual(['picked']);
+  page.button('Option 3')!.click();
+  page.button('Option 1')!.click();
+  await vi.advanceTimersByTimeAsync(10_000);
+  page.button('Try again')!.click();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(page.button('Try again')).toBeDefined();
+  expect(kinds).toEqual(['picked']);
+  vi.useRealTimers();
+
+  // The answer is still kept in the browser, so opening the practice again sends it.
+  expect(localStorage).toHaveLength(1);
+  answer = () => Response.json(right);
+  await TestBed.inject(Router).navigateByUrl('/practice');
+  await TestBed.inject(Router).navigateByUrl('/practice/s-1?q=q-1');
+  await vi.waitFor(() => expect(kinds).toEqual(['picked', 'correct']));
 });
 
 test.each(['cracked', 'mastered'] as const)('a "%s" card is reported once, after the answer, and the XP shows', async (card) => {
@@ -147,7 +176,7 @@ test('a listener that throws disturbs neither the player nor the next listener',
   expect(page.button('Try again')).toBeUndefined();
   expect(page.element.querySelector('[role=alert]')).toBeNull();
   expect(heard).toEqual([{ kind: 'correct', feedback: right }]);
-  expect(handleError.mock.calls).toEqual([[broken]]);
+  expect(handleError.mock.calls).toEqual([[broken], [broken]]); // the tap and the reply
 });
 
 test('a listener can stop, and one that starts late hears nothing old', () => {
