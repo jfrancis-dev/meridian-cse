@@ -278,21 +278,31 @@ export class ResultPanel {
 
   /** The panel has just come, perhaps over the options. She must see which one was right, and if there is room, also hers. */
   private showMarks(): void {
-    const question = this.host.nativeElement.closest('app-question');
     const focused = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
     const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.keepClear(
-      [question?.querySelector('.options'), focused, this.inPage() ? this.summary().nativeElement : null],
+      [this.inQuestion('.options'), focused, this.inPage() ? this.summary().nativeElement : null],
       calm ? 'instant' : 'smooth',
-      [question?.querySelector('button.right'), question?.querySelector('button.wrong')],
+      this.marks(),
     );
+  }
+
+  /** The right option, and hers if it was another one. */
+  private marks(): (Element | null | undefined)[] {
+    return [this.inQuestion('button.right'), this.inQuestion('button.wrong')];
+  }
+
+  private inQuestion(selector: string): Element | null | undefined {
+    return this.host.nativeElement.closest('app-question')?.querySelector(selector);
   }
 
   /** What the keyboard has reached must not be under the panel. The browser has scrolled it only into the window. */
   protected focused(target: EventTarget | null): void {
     if (!this.open() || !(target instanceof HTMLElement)) return;
     requestAnimationFrame(() => {
-      if (target.matches(':focus-visible')) this.keepClear([target], 'instant');
+      if (!target.matches(':focus-visible')) return;
+      // The result takes the focus by itself after "Try again", so it may not push the marks off the screen.
+      this.keepClear([target], 'instant', target === this.status().nativeElement ? this.marks() : []);
     });
   }
 
@@ -306,7 +316,10 @@ export class ResultPanel {
     const edge = window.innerHeight - cover.offsetHeight - 8;
     /** The least and the most to scroll to have all of it on the screen, or its top if it is too tall. */
     const range = (element: Element) => {
-      const { top, bottom } = element.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      // Where it will stand: right after the tap, her option is still a little lower and moves back.
+      const sunk = Number(getComputedStyle(element).transform.split(',')[5]?.replace(')', '') ?? 0);
+      const [top, bottom] = [box.top - sunk, box.bottom - sunk];
       return { least: Math.min(bottom - edge, top - 8), most: top - 8 };
     };
     let [least, most] = [-window.scrollY, Infinity];
@@ -334,7 +347,6 @@ export class ResultPanel {
     if (position !== 'sticky') return 0;
     const [box, body] = [side.getBoundingClientRect(), side.parentElement!.getBoundingClientRect()];
     const free = box.top - parseFloat(top); // so far it moves with the page
-    if (by > free) return Math.max(0, body.bottom - box.bottom);
-    return by < free ? Math.min(0, body.top - box.top) : 0;
+    return by > free ? Math.max(0, body.bottom - box.bottom) : 0;
   }
 }

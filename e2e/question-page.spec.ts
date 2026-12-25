@@ -1,6 +1,6 @@
 // The question page and the results: what fits on the screen, and that nothing covers what she needs. Every reply is a
 // stub, so this needs no sign-in. The questions are real, read from the development branch.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import pg from 'pg';
 import type { MistakeDetail } from '../shared/mistakes.js';
 import { publicQuestion, type PublicQuestion } from '../shared/question.js';
@@ -360,7 +360,7 @@ test('from 768px, and on a phone on its side, a passage or table stands beside t
       await expect(options(page).nth(i), what).toBeInViewport({ ratio: 1 });
     }
     await scrollTo(page, 'top');
-    await answer(page, 3);
+    await answer(page);
 
     await rightShows(page, what);
     // She also sees the result, and all of what she can do now. On a phone on its side she scrolls down for it.
@@ -427,6 +427,29 @@ test('after a miss the right option is on the screen at every size, wherever she
         await rightShows(page, what);
         await expect(nextButton(page), what).toBeInViewport({ ratio: 1 });
       }
+});
+
+test('on a phone on its side, after "Try again" by keyboard the right option is on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [chosen, answered] of [[4, 1], [1, 4]] as const) {
+    const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+    await open(page, [longestPassage, short(2)], [reply]);
+    const address = '**/api/sessions/*/answers';
+    const cut = (route: Route) => route.abort();
+    await page.route(address, cut);
+    await options(page).nth(chosen - 1).focus();
+    await page.keyboard.press('Enter');
+    const again = button(page, 'Try again');
+    await expect(again).toBeVisible(); // after 7 seconds of trying
+    await page.unroute(address, cut);
+    await again.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).locator('.status')).toHaveText(/orrect/);
+    await expect(panel(page).locator('.status')).toBeFocused();
+    await settle(page);
+    await rightShows(page, `${chosen} instead of ${answered}`);
+  }
 });
 
 /** Each figure and each option in turn can be brought whole onto the screen. */
@@ -572,8 +595,8 @@ test('a double tap on an option never opens the next question', async ({ page })
     await answer(page);
     const { x, y, width, height } = (await nextButton(page).boundingBox())!;
     const place = [x + width / 2, y + height / 2] as const;
-    await open(page, [short(1, (p) => `Option ${p}${' and more'.repeat(9)}`), short(2)], [right]);
-    // Moves the last option to that place.
+    await open(page, [short(1, (p) => `Option ${p}${' and more'.repeat(9)}`), short(2)], [{ ...right, chosen: 4, answer: 4 }]);
+    // Moves the last option to that place. It is the right one.
     await options(page).last().evaluate((e, y) => {
       const { top, height } = e.getBoundingClientRect();
       e.style.translate = `0 ${y - top - height / 2}px`;
