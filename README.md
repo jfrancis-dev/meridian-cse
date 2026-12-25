@@ -31,9 +31,22 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 `npm run reviews:rebuild -- <user id>` works out every review date again from the saved answers, on the development branch, and lists what differs. Nothing changes until you add `--write`, which corrects the state, streak, due date and mastered version, and nothing else. It also lists where the XP for answers differs from the answers, and never changes XP. The exit code is 1 while differences remain.
 
+## Database files
+
+Nothing in the database records which files ran, so this table does. Add a line with each new file, and correct it when one is run.
+
+| File in `db/` | Development | Production |
+|---|---|---|
+| `001_learner.sql` | yes | yes |
+| `002_rewards.sql` | yes | yes |
+| `003_hardening.sql` | yes | yes |
+| `004_mistake_changes.sql` | yes | yes |
+
+Run a file on production before you deploy the code that needs it.
+
 ## Put it on Vercel
 
-Import the repo as a new project. `vercel.json` holds the build settings and the Singapore region. Add three settings: `DATABASE_URL` (the `cse_app` login), `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`. Never add the owner's connection string.
+Import the repo as a new project. `vercel.json` holds the build settings and the Singapore region. The build first runs the tests that need no database or browser, and the type check. If one fails, nothing is deployed and the old version stays online. Add three settings: `DATABASE_URL` (the `cse_app` login), `NEON_AUTH_BASE_URL` and `NEON_AUTH_JWKS_URL`. Never add the owner's connection string.
 
 ## Invite someone
 

@@ -190,13 +190,14 @@ level, accuracy or streak that can be worked out.
 - Values are always parameters (`$1`). Only constants from the code may be put into the SQL text.
 - Name the columns. No `select *` from a table in the API. Keep `user_id = $1` in each query, although row-level security also checks it.
 - Dates are `YYYY-MM-DD` text, in Manila time (`shared/dates.ts`).
+- **Keep all her data,** also after the exam. Nothing deletes it by itself. Only the owner deletes it, when she asks.
 
 ### Changing the schema
 
 1. A new file, `db/005_<name>.sql` and up, with `begin` and `commit`. **Never edit 001 to 004:** they have run on production.
 2. A new table needs `user_id text not null references learner.members`, a primary key that stops duplicates, checks for fixed values, only the
    rights that the API needs, and row-level security with the policy `own_rows`, as in `004`. An index only for a query that needs one.
-3. Add the file to the list in `db/setup.mjs`, which sets up an empty database. On a database that exists, run it by hand as the owner.
+3. Add the file to the list in `db/setup.mjs`, which sets up an empty database, and to the table in `README.md`, which says where each file ran. On a database that exists, run it by hand as the owner.
 4. An agent runs it on the **development** branch only, and lists it in `sessions.md` under "For the owner". The owner runs it on production
    **before** the code that needs it is deployed. So the old code must also work with the new schema.
 
@@ -309,13 +310,13 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Rule | Decided in | Code | Status |
 |---|---|---|---|
 | Grading | `SPEC.md` 3 | `shared/grading.ts` | Built |
-| Practice, reviews: picking and order | `PLAN.md` 6 | `api/_lib/pick.ts` | Built: unseen first, then longest ago, passages together. Planned: 60% weakest skills (9a) |
+| Practice, reviews: picking and order | `PLAN.md` 6 | `api/_lib/pick.ts` | Built: unseen first, then longest ago, passages together. Planned: 60% weakest skills (9a, `SPEC.md` 10) |
 | Review schedule, mastery | `SPEC.md` 4 | `shared/schedule.ts` | Built |
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
 | XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
 | Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | In test (6a): the engine and one lesson |
-| Diagnostic, daily plan, chest | `PLAN.md` 6, 8 | | Planned (9a, 9b) |
+| Diagnostic, daily plan, chest | `PLAN.md` 6, 8, `SPEC.md` 10 | | Planned (9a, 9b) |
 | Progress, path, bosses | `PLAN.md` 6, 8 | | Planned (10a, 10b) |
 | Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |
 
@@ -428,20 +429,16 @@ describes, such as a lesson made of steps that exist. The supervisor writes its 
 
 ### Open: no rule yet
 
-Settle these before the task that needs them. Don't build a guess without marking it.
-
-| Question | Needed by |
-|---|---|
-| What makes a skill one of her "weakest", also with few answers | 9a |
-| How many questions fit into 15, 30 and 45 minutes | 9b |
-| How long her data is kept, and what happens to it after the exam. Until then, delete nothing | After March 14, 2027 |
+None. If a task finds one, list it here with the task that needs it, and don't build a guess without marking it.
 
 ### Known limits, accepted
 
-- The last review day, March 12, 2027, is fixed in `shared/schedule.ts`, while the exam date is saved for each member. Another exam date needs both changed.
-- No CI, linter or formatter. The checks run on the owner's computer, so run them all before a commit.
-- SQL files are run by hand, and nothing in the database records which ones ran. `sessions.md` says what production has.
-- Field styles are copied in four components, and guarded storage is written in four ways (section 8). Fix it when a task touches those files.
+- **The exam date is fixed.** If the CSC moves the exam: change `lastReviewDay` in `shared/schedule.ts` (two days before), `SPEC.md` section 4 and
+  `exam_date` in `learner.members`, then run `npm run reviews:rebuild`.
+- **No CI service, linter or formatter.** The Vercel build runs the unit tests, web tests and type check, and deploys nothing if one fails. The database and
+  browser tests run only on the owner's computer, so run them before a commit.
+- SQL files are run by hand. The table in `README.md` says where each one ran.
+- Field styles are copied in four components until F3. `practice/unsent.ts` and `rewards/effects/sounds.ts` guard storage on their own: use `storage` when a task touches them.
 - `cse-content` is public, so the answers can be found by someone who looks for them.
 
 ### Keeping this file true
