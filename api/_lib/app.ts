@@ -1,16 +1,15 @@
 import { Hono, type Context } from 'hono';
 import { matchedRoutes } from 'hono/route';
-import { z } from 'zod';
 import type { Me } from '../../shared/api.js';
 import { daysBetween, manilaToday } from '../../shared/dates.js';
-import { mistakeChange, mistakeFilter } from '../../shared/mistakes.js';
 import { newAnswer, newReport, newSession } from '../../shared/quiz.js';
 import { finishSession, saveAnswer } from './answers.js';
 import type { Clock } from './clock.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
-import { changeMistake, listMistakes, loadMistake } from './mistakes.js';
+import { mistakesRoutes } from './mistakes-routes.js';
 import { saveReport } from './reports.js';
+import { bodyOf, idOf, type Env } from './routes.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
 import { loadToday } from './today.js';
 import type { VerifyToken } from './token.js';
@@ -24,8 +23,6 @@ export interface Services {
   clock: Clock;
   log?: (line: string) => void;
 }
-
-type Env = { Variables: { requestId: string; userId: string } };
 
 export function createApp({ db, verifyToken, signIn, clock, log = console.log }: Services) {
   const app = new Hono<Env>().basePath('/api');
@@ -131,28 +128,6 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     return c.json(await db.withUser(userId, (tx) => loadToday(tx, userId, now)));
   });
 
-  app.get('/mistakes', async (c) => {
-    const userId = c.get('userId');
-    const filter = parsed(mistakeFilter, c.req.query());
-    const now = clock();
-    return c.json(await db.withUser(userId, (tx) => listMistakes(tx, userId, filter, now)));
-  });
-
-  app.get('/mistakes/:questionId', async (c) => {
-    const userId = c.get('userId');
-    const id = idOf(c, 'questionId');
-    const now = clock();
-    return c.json(await db.withUser(userId, (tx) => loadMistake(tx, userId, id, now)));
-  });
-
-  app.patch('/mistakes/:questionId', async (c) => {
-    const userId = c.get('userId');
-    const id = idOf(c, 'questionId');
-    const change = await bodyOf(c, mistakeChange);
-    const now = clock();
-    return c.json(await db.withUser(userId, (tx) => changeMistake(tx, userId, id, change, now)));
-  });
-
   app.post('/reports', async (c) => {
     const userId = c.get('userId');
     const report = await bodyOf(c, newReport);
@@ -161,24 +136,10 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     return c.body(null, 204);
   });
 
+  // The routes files. A module adds one line here. The rules for such a file are in `routes.ts`.
+  app.route('/', mistakesRoutes({ db, clock }));
+
   return app;
-}
-
-async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
-  return parsed(schema, await c.req.json().catch(() => null));
-}
-
-function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
-  const result = schema.safeParse(value);
-  if (!result.success) throw new AppError('invalid');
-  return result.data;
-}
-
-/** An id that cannot exist looks the same as one that does not. */
-function idOf(c: Context, name: 'id' | 'questionId'): string {
-  const id = z.uuid().safeParse(c.req.param(name));
-  if (!id.success) throw new AppError('not_found');
-  return id.data;
 }
 
 function causeOf(error: Error): string {

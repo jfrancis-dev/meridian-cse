@@ -22,5 +22,6 @@ export const routes: Routes = [
   { path: 'mistakes', component: Notebook },
   { path: 'mistakes/:questionId', component: Mistake },
   ...development,
+  // A module adds one line here, with the route list from its folder.
   { path: '**', redirectTo: '' },
 ];

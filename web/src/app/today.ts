@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgComponentOutlet } from '@angular/common';
 import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Today as TodayReply } from '../../../shared/quiz';
@@ -6,9 +6,10 @@ import { Api } from './api';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
+import { TODAY_ENTRY } from './today-entries';
 
 @Component({
-  imports: [DatePipe, RouterLink, SignOutButton, StartPractice],
+  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPractice],
   selector: 'app-today',
   template: `
     @if (me(); as me) {
@@ -34,6 +35,9 @@ import { SignOutButton } from './sign-out-button';
         }
         <a routerLink="/practice">Choose a topic</a>
         <a routerLink="/mistakes">Mistake Notebook</a>
+        @for (entry of entries; track entry) {
+          <ng-container [ngComponentOutlet]="entry" />
+        }
         <app-sign-out-button />
       </main>
     }
@@ -60,6 +64,8 @@ export class Today {
   private readonly api = inject(Api);
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
+  /** What the modules add, if there are any. */
+  protected readonly entries = (inject(TODAY_ENTRY, { optional: true }) ?? []).flatMap((entry) => entry.component ?? []);
   protected readonly today = signal<TodayReply | null>(null);
   protected readonly me = computed(() => {
     const state = this.session.state();

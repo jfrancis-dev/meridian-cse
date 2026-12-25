@@ -8,6 +8,7 @@ import type { NewAnswer, QuizSession, SessionResult } from '../../../../shared/q
 import { Api } from '../api';
 import { Failure } from '../failure';
 import { MissReason } from '../mistakes/miss-reason';
+import { Moments } from '../moments';
 import { Question } from '../question/question';
 import { RichText } from '../question/rich-text';
 import { Session } from '../session';
@@ -114,6 +115,7 @@ export class Player {
 
   private readonly api = inject(Api);
   private readonly session = inject(Session);
+  private readonly moments = inject(Moments);
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
@@ -233,6 +235,7 @@ export class Player {
       this.quiz.update((quiz) => quiz && { ...quiz, feedback: { ...quiz.feedback, [answer.questionId]: feedback } });
       this.saving.set(null);
       if (again) this.focus(this.status); // "Try again" is gone
+      this.moments.report({ kind: feedback.correct ? 'correct' : 'missed', feedback });
     } catch (error) {
       const code = error instanceof Failure ? error.code : 'unavailable';
       if (settled.includes(code)) dropUnsent(id, answer.id);

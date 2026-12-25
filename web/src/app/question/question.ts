@@ -1,7 +1,8 @@
-import { Component, computed, input, model } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { Component, computed, input, model, type Type } from '@angular/core';
+import { isFormat } from '../../../../shared/formats';
 import type { PublicQuestion } from '../../../../shared/question';
-import { DataTable } from './data-table';
-import { Passage } from './passage';
+import { components } from './formats';
 import { RichText } from './rich-text';
 
 let count = 0;
@@ -11,21 +12,15 @@ let count = 0;
  * when the answer is saved. For the next question, the parent sets `chosen` back to null.
  */
 @Component({
-  imports: [DataTable, Passage, RichText],
+  imports: [NgComponentOutlet, RichText],
   selector: 'app-question',
   template: `
     @let stimulus = question().stimulus;
     @if (stimulus) {
-      @switch (stimulus.kind) {
-        @case ('passage') {
-          <app-passage [data]="stimulus.data" />
-        }
-        @case ('table') {
-          <app-data-table [data]="stimulus.data" />
-        }
-        @default {
-          <p>This question can't be shown yet.</p>
-        }
+      @if (format(); as format) {
+        <ng-container [ngComponentOutlet]="format" [ngComponentOutletInputs]="{ data: stimulus.data }" />
+      } @else {
+        <p>This question can't be shown yet.</p>
       }
     }
     <p class="stem" [id]="stemId"><app-rich-text [text]="question().stem" /></p>
@@ -120,10 +115,12 @@ export class Question {
 
   protected readonly stemId = `question-stem-${++count}`;
   protected readonly picked = computed(() => this.result()?.chosen ?? this.chosen());
-  protected readonly canAnswer = computed(() => {
+  /** Draws what the question is about. Null: there is nothing to draw, or the app can't show that kind. */
+  protected readonly format = computed<Type<unknown> | null>(() => {
     const kind = this.question().stimulus?.kind;
-    return kind === undefined || kind === 'passage' || kind === 'table';
+    return kind !== undefined && isFormat(kind) ? components[kind] : null;
   });
+  protected readonly canAnswer = computed(() => !this.question().stimulus || this.format() !== null);
 
   protected choose(position: number): void {
     if (this.picked() === null) this.chosen.set(position);

@@ -6,7 +6,7 @@ import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
 import { pickQuestions, type Candidate } from './pick.js';
 import { askableMistakes, syncWithBank } from './reviews.js';
-import { practisable } from './topics.js';
+import { practisable, publicStimulus } from './topics.js';
 
 /** Called for a question that is left out because the app cannot show its format. */
 export type OnSkip = (question: { questionId: string; version: number }) => void;
@@ -86,14 +86,7 @@ async function findSession(tx: pg.PoolClient, userId: string, id: string, onSkip
   const found = await tx.query<{ id: string; version: number }>(
     `select v.question_id as id, v.version, v.snapshot->>'topic' as topic, v.snapshot->>'skill' as skill,
        v.snapshot->>'stem' as stem,
-       case
-         when v.snapshot->>'stimulus' is null then null
-         when s.kind = 'passage' then jsonb_build_object('kind', s.kind, 'data', jsonb_build_object(
-           'title', d.data->'title', 'paragraphs', d.data->'paragraphs'))
-         when s.kind = 'table' then jsonb_build_object('kind', s.kind, 'data', jsonb_build_object(
-           'caption', d.data->'caption', 'columns', d.data->'columns', 'rows', d.data->'rows'))
-         else '{}' -- not a kind the app can show, so the check below leaves it out
-       end as stimulus,
+       ${publicStimulus} as stimulus,
        (select jsonb_agg(jsonb_build_object('position', o.position::int,
             'body', v.snapshot->'options'->(o.position::int - 1)->>'body', 'visual', null) order by o.place)
           from jsonb_array_elements_text(i.item->'order') with ordinality o(position, place)) as options
