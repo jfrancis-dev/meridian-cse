@@ -26,7 +26,7 @@ const kept: NewAnswer = { id: 'kept-id', questionId: 'q-2', chosen: 3, ms: 1234 
 const key = 'unsent:s-1';
 
 type Reply = () => Response | Promise<Response>;
-let replies: { session: Reply; answer: Reply; finish: Reply; report: Reply; change: Reply };
+let replies: { session: Reply; answer: Reply; finish: Reply; report: Reply; change: Reply; mistake: Reply };
 let sent: { url: string; body: unknown }[];
 
 beforeEach(() => {
@@ -39,6 +39,7 @@ beforeEach(() => {
     finish: () => Response.json({ answered: 2, correct: 1 }),
     report: () => new Response(null, { status: 204 }),
     change: () => Response.json({}), // the player does not read it
+    mistake: () => Response.json({ reason: null }), // only the part that it reads
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
@@ -48,7 +49,7 @@ beforeEach(() => {
     sent.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
     if (url.endsWith('/answers')) return replies.answer();
     if (url.endsWith('/finish')) return replies.finish();
-    if (url.startsWith('/api/mistakes/')) return replies.change();
+    if (url.startsWith('/api/mistakes/')) return init?.method === 'PATCH' ? replies.change() : replies.mistake();
     return url === '/api/reports' ? replies.report() : replies.session();
   });
 });
@@ -317,6 +318,29 @@ describe('after a miss', () => {
     await vi.waitFor(() => expect(page.button('Misread it')).toBeDefined());
     expect(chosen(page.element)).toBeUndefined();
   });
+
+  test('after a lost reply it shows the reason that the server has, or none if it cannot ask', async () => {
+    replies.answer = () => Response.json(wrong);
+    replies.change = offline;
+    replies.mistake = () => Response.json({ reason: 'careless' }); // it was saved
+    const page = await answered();
+    await vi.waitFor(() => expect(page.button('Misread it')).toBeDefined());
+    const alert = () => page.element.querySelector('app-miss-reason [role=alert]');
+    page.button('Misread it')!.click();
+    await vi.waitFor(() => expect(page.button('Misread it')!.getAttribute('aria-disabled')).toBe('true'));
+    expect(page.button('Next question')!.getAttribute('aria-disabled')).toBeNull();
+    await vi.waitFor(() => expect(page.button('Misread it')!.getAttribute('aria-disabled')).toBe('false'), 5000);
+    expect(chosen(page.element)).toBe('✓ Misread it');
+    expect(alert()).toBeNull();
+
+    replies.mistake = offline;
+    page.button('Rushed')!.click();
+    await vi.waitFor(() => expect(page.element.textContent).toContain('Your choice may not be saved.'), 5000);
+    expect(chosen(page.element)).toBeUndefined();
+    expect(alert()).not.toBeNull();
+    page.button('Next question')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 2 of 3'));
+  }, 15_000);
 
   test('a refresh shows the reason she chose, and a right answer asks nothing', async () => {
     replies.session = () =>

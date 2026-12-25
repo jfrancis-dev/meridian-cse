@@ -3,6 +3,7 @@ import { provideRouter, Router, withComponentInputBinding } from '@angular/route
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { MistakeCard, MistakeDetail, MistakeList } from '../../../../shared/mistakes';
 import { routes } from '../app.routes';
+import { Auth } from '../auth';
 import { Session } from '../session';
 
 const card = (n: number, change: Partial<MistakeCard> = {}): MistakeCard => ({
@@ -58,6 +59,7 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -423,37 +425,100 @@ describe('one mistake', () => {
       await vi.waitFor(() => expect(localStorage).toHaveLength(0));
     });
 
-    test.each([
-      ['with storage', false],
-      ['with storage refused', true],
-    ])('never shows for another person, and is back when she signs in again, %s', async (_, refuse) => {
-      if (refuse) {
-        const no = () => { throw new DOMException('refused', 'SecurityError'); };
-        vi.stubGlobal('localStorage', { getItem: no, setItem: no, removeItem: no });
-      }
-      const session = TestBed.inject(Session);
-      /** Her sign-in ends, and this person signs in with the same browser. */
-      const signsIn = async (person: string) => {
-        token = null;
-        replies.detail = refused('signed_out', 401);
-        await page.router.navigateByUrl('/mistakes');
-        await page.router.navigateByUrl('/mistakes/q-1');
-        await vi.waitFor(() => expect(session.state().status).toBe('signed-out'));
+    test('never shows for another person, and is back when she signs in again', async () => {
+      /** This person opens the app in the same browser. */
+      const opens = async (person: string, note: string) => {
+        TestBed.resetTestingModule();
+        TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
         token = tokenOf(person);
-        await session.load();
+        return show({ note });
       };
-      const page = await show({ note: 'Old note' });
-      type(page, 'Only for me');
-      await signsIn('other-id');
-      await reopen(page, 'Their note');
-      expect([field(page).value, label(page)]).toEqual(['Their note', 'Your note']);
-      await signsIn('her-id');
-      await reopen(page, 'Old note');
-      expect([field(page).value, label(page)]).toEqual(['Only for me', unsaved]);
-      if (refuse) return;
+      type(await show({ note: 'Old note' }), 'Only for me');
+      const theirs = await opens('other-id', 'Their note');
+      expect([field(theirs).value, label(theirs)]).toEqual(['Their note', 'Your note']);
+      const hers = await opens('her-id', 'Old note');
+      expect([field(hers).value, label(hers)]).toEqual(['Only for me', unsaved]);
       const stored = JSON.stringify(Object.entries(localStorage));
       expect(stored).toContain('Only for me');
       expect(stored).not.toMatch(/@|head\.|sign/);
+    });
+
+    test('is back after her sign-in ended, also when the browser refuses storage', async () => {
+      const no = () => { throw new DOMException('refused', 'SecurityError'); };
+      vi.stubGlobal('localStorage', { getItem: no, setItem: no, removeItem: no });
+      const startAgain = vi.spyOn(TestBed.inject(Auth), 'startAgain').mockReturnValue();
+      const session = TestBed.inject(Session);
+      const page = await show({ note: 'Old note' });
+      type(page, 'Only for me');
+      token = null;
+      replies.change = refused('signed_out', 401);
+      page.button('Save note')!.click();
+      await vi.waitFor(() => expect(session.state().status).toBe('signed-out'));
+      token = tokenOf('her-id');
+      await session.load();
+      await reopen(page, 'Old note');
+      expect([field(page).value, label(page)]).toEqual(['Only for me', unsaved]);
+      expect(startAgain).not.toHaveBeenCalled();
+    });
+
+    test('on its way when she opens another mistake, leaves that one alone', async () => {
+      const page = await show({ note: 'Old note' });
+      const answers: ((response: Response) => void)[] = [];
+      replies.change = () => new Promise((resolve) => answers.push(resolve));
+      const cases: [Reply, string][] = [[() => Response.json(card(1)), 'Old note'], [refused('invalid', 400), 'For the first']];
+      for (const [reply, back] of cases) {
+        type(page, 'For the first');
+        page.button('Save note')!.click();
+        await vi.waitFor(() => expect(answers).toHaveLength(1));
+        replies.detail = () => Response.json(detail({ questionId: 'q-2', stem: 'Stem 2', note: 'Second' }));
+        await page.router.navigateByUrl('/mistakes/q-2'); // the same component, with another question
+        await vi.waitFor(() => expect(field(page)?.value).toBe('Second'));
+        expect(page.button('Save note')).toBeDefined(); // not "Saving…"
+        type(page, 'For the second');
+        answers.pop()!(await reply(''));
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect([field(page).value, label(page), page.alert()]).toEqual(['For the second', unsaved, undefined]);
+        expect(page.element.querySelector('form [role=status]')!.textContent).toBe('');
+        expect(Object.values(localStorage)).toContain('For the second');
+        replies.detail = () => Response.json(detail({ note: 'Old note' }));
+        await page.router.navigateByUrl('/mistakes/q-1');
+        await vi.waitFor(() => expect(field(page)?.value).toBe(back)); // only a saved one is gone
+        localStorage.clear();
+      }
+    });
+  });
+
+  describe('when the sign-in changes while the page is open', () => {
+    const tap = async (what: string) => {
+      const page = await show({ note: 'Old note' });
+      const startAgain = vi.spyOn(TestBed.inject(Auth), 'startAgain').mockReturnValue();
+      const field = page.element.querySelector('textarea')!;
+      field.value = 'Only for me';
+      field.dispatchEvent(new Event('input'));
+      return { page, startAgain, now: () => {
+        TestBed.inject(Auth).forgetToken(); // its 10 minutes are over
+        page.button(what)!.click();
+      } };
+    };
+
+    test.each(['Save note', 'Guessed'])('to another person, "%s" sends nothing and the app starts again', async (what) => {
+      const { startAgain, now } = await tap(what);
+      token = tokenOf('other-id');
+      now();
+      await vi.waitFor(() => expect(startAgain).toHaveBeenCalledTimes(1));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(sentBy('PATCH')).toEqual([]);
+      expect(Object.values(localStorage)).toEqual(['Only for me']);
+    });
+
+    test.each(['Save note', 'Guessed'])('to a new token of her own, "%s" just saves', async (what) => {
+      const { page, startAgain, now } = await tap(what);
+      token = tokenOf('her-id').replace('.sign', '.new');
+      now();
+      await vi.waitFor(() => expect(sentBy('PATCH')).toHaveLength(1));
+      await vi.waitFor(() => expect(page.element.querySelector('form [aria-disabled=true], app-miss-reason [aria-disabled=true]')).toBeNull());
+      expect(page.alert()).toBeUndefined();
+      expect(startAgain).not.toHaveBeenCalled();
     });
   });
 

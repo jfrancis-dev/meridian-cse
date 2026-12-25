@@ -301,3 +301,33 @@ test('a typed note survives leaving, "Retry", a reload and the end of her sign-i
   await page.reload(); // the stub still has the old note, so the typed one is gone from the browser
   await expect(field).toHaveValue('Old note');
 });
+
+for (const what of ['Save note', 'Guessed'])
+  test(`if another person has signed in meanwhile, "${what}" sends nothing and the app loads again for them`, async ({ page }) => {
+    const hers = withdrawn(null, { note: 'Old note' });
+    const theirs = { ...hers, note: 'Their note' };
+    const field = page.getByLabel('Your note');
+    const changes: string[] = [];
+    await page.route('**/api/mistakes/*', (route) => {
+      const sentWith = route.request().headers()['authorization'];
+      if (sentWith !== `Bearer ${token}`) return route.fulfill({ status: 401, json: { error: 'signed_out', requestId: 'r-1' } });
+      if (route.request().method() === 'PATCH') changes.push(token!);
+      return route.fulfill({ json: token === tokenOf('her-id') ? hers : theirs });
+    });
+    await page.goto(`/mistakes/${hers.questionId}`);
+    await expect(field).toHaveValue('Old note');
+    await field.fill('Only for me');
+
+    token = tokenOf('other-id'); // from another tab
+    await page.getByRole('button', { name: what }).click();
+    await expect(field).toHaveValue('Their note');
+    await expect(page.getByText('not saved yet')).toHaveCount(0);
+    expect(changes).toEqual([]);
+
+    token = tokenOf('her-id');
+    await page.reload();
+    await expect(field).toHaveValue('Only for me');
+    await page.getByRole('button', { name: 'Save note' }).click();
+    await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+    expect(changes).toEqual([tokenOf('her-id')]);
+  });

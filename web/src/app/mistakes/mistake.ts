@@ -123,6 +123,8 @@ export class Mistake {
     const isGone = () => this.destroyRef.destroyed || id !== this.questionId();
     this.mistake.set(null);
     this.failure.set(null);
+    this.noteFailure.set(null);
+    this.saving.set(false);
     try {
       const mistake = await this.api.mistake(id);
       if (isGone()) return;
@@ -156,6 +158,9 @@ export class Mistake {
     if (this.saving()) return;
     const note = field.value;
     const place = this.place;
+    const mistake = this.mistake();
+    /** True if she left, or opened another mistake, so the reply is no longer about this field. */
+    const isGone = () => this.destroyRef.destroyed || mistake !== this.mistake();
     this.saving.set(true);
     this.saved.set(false);
     this.noteFailure.set(null);
@@ -163,15 +168,15 @@ export class Mistake {
     try {
       await this.api.changeMistake(this.questionId(), { note });
       this.notes.drop(place, note);
-      if (this.destroyRef.destroyed) return;
+      if (isGone()) return;
       this.savedNote = note;
       if (field.value !== note) return this.typed(field.value); // she typed on in the meantime
       this.unsaved.set(false);
       this.saved.set(true);
     } catch (error) {
-      if (!this.destroyRef.destroyed) this.noteFailure.set(this.session.checkAccess(error));
+      if (!isGone()) this.noteFailure.set(this.session.checkAccess(error));
     } finally {
-      this.saving.set(false);
+      if (!isGone()) this.saving.set(false);
     }
   }
 }

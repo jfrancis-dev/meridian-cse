@@ -4,7 +4,7 @@ import { storage } from '../storage';
 
 /**
  * The notes she typed but did not save, so that leaving, a refresh or the end of her sign-in does not lose them.
- * Each belongs to one person and one question. The browser may refuse storage; then they last until the tab closes.
+ * Each belongs to one person and one question. The browser may refuse storage; then they last until the page loads again.
  */
 @Injectable({ providedIn: 'root' })
 export class UnsavedNotes {
