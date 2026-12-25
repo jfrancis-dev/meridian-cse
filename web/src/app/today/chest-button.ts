@@ -1,8 +1,10 @@
 import { Component, DestroyRef, inject } from '@angular/core';
+import { BusyLabel } from '../busy-label';
 import { Chest } from './chest';
 
 /** Stands in the place of the main button when the plan is done. Two jobs, so two buttons. */
 @Component({
+  imports: [BusyLabel],
   selector: 'app-chest-button',
   template: `
     @if (chest.offers() === 'open') {
@@ -12,11 +14,11 @@ import { Chest } from './chest';
           <g class="lid"><path d="M6 14h36v8H6zM24 14c-4-9-13-9-12-3 1 3 6 3 12 3zm0 0c4-9 13-9 12-3-1 3-6 3-12 3z" /></g>
           <path d="M24 22v20" />
         </svg>
-        <span>{{ chest.busy() ? 'Opening…' : 'Open your chest' }}</span>
+        <app-busy-label label="Open your chest" [busy]="chest.busy()" />
       </button>
     } @else if (chest.offers() === 'load') {
       <button type="button" class="quiet" [attr.aria-disabled]="chest.busy()" (click)="chest.tryAgain()">
-        {{ chest.busy() ? 'Loading…' : 'Try again' }}
+        <app-busy-label label="Try again" busyLabel="Loading…" [busy]="chest.busy()" />
       </button>
     }
   `,

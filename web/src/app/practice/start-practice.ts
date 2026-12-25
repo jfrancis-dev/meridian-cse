@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { diagnosticSize } from '../../../../shared/picking';
 import type { NewSession } from '../../../../shared/quiz';
+import { BusyLabel } from '../busy-label';
 import type { Failure } from '../failure';
 import { Opening } from './opening';
 import { Problem } from './problem';
@@ -10,11 +11,11 @@ import { Problem } from './problem';
  * the starting test, or the boss of a topic.
  */
 @Component({
-  imports: [Problem],
+  imports: [BusyLabel, Problem],
   selector: 'app-start-practice',
   template: `
     <button type="button" [class.quiet]="quiet() ?? !!topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
-      {{ busy() ? 'Opening…' : label() }}
+      <app-busy-label [label]="label()" [busy]="busy()" />
     </button>
     @if (silent() ? null : failure(); as failure) {
       @if (kind() === 'review' && failure.code === 'not_found') {

@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
 import type { NewSession } from '../../../shared/quiz';
+import { BusyLabel } from './busy-label';
 import { DayPlan } from './day-plan';
 import { explain, explanations, Failure } from './failure';
 import { Opening } from './practice/opening';
@@ -15,7 +16,7 @@ import { injectReward } from './today-entries';
  * part is, and a tap before the reply starts the right part once the reply comes.
  */
 @Component({
-  imports: [NgComponentOutlet, Room],
+  imports: [BusyLabel, NgComponentOutlet, Room],
   selector: 'app-start-plan',
   template: `
     <div #room class="room part" [attr.data-longest]="longestLabel">
@@ -25,7 +26,7 @@ import { injectReward } from './today-entries';
         <p class="done" tabindex="-1">Done for today</p>
       } @else {
         <button type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
-          {{ busy() ? 'Opening…' : label() }}
+          <app-busy-label [label]="label()" [busy]="busy()" />
         </button>
       }
     </div>

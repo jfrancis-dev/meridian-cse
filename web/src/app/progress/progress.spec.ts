@@ -155,7 +155,7 @@ test('a start that failed says so in the place of the hint, with the code last, 
   start = refused;
   const page = await loaded();
   const topic = page.topicOf('Sentences');
-  const room = topic.querySelector<HTMLElement>('.room')!;
+  const room = topic.querySelector<HTMLElement>('app-practise-topic > .room')!;
   expect(text(room)).toBe('Up to 10 questions, more of them from what you find hard.');
   const tap = () => page.button('Practise this topic', topic).click();
   tap();

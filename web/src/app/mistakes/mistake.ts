@@ -2,6 +2,7 @@ import {
   afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { BusyLabel } from '../busy-label';
 import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import type { MistakeDetail } from '../../../../shared/mistakes';
 import { Api } from '../api';
@@ -18,7 +19,7 @@ import { UnsavedNotes } from './unsaved-notes';
 
 /** One mistake in full, with her reason and note. It shows the saved copy, so it stays when the question is withdrawn. */
 @Component({
-  imports: [CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
+  imports: [BusyLabel, CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
   selector: 'app-mistake',
   template: `
     <main class="screen columns">
@@ -48,7 +49,7 @@ import { UnsavedNotes } from './unsaved-notes';
                 <app-problem [failure]="failure" />
               }
               <button type="submit" class="quiet" [attr.aria-disabled]="saving()">
-                {{ saving() ? 'Saving…' : 'Save note' }}
+                <app-busy-label label="Save note" busyLabel="Saving…" [busy]="saving()" />
               </button>
               <p role="status">{{ saved() ? 'Saved' : '' }}</p>
             </form>

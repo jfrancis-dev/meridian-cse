@@ -3,6 +3,7 @@ import {
   untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { BusyLabel } from '../busy-label';
 import type { Feedback, NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
@@ -23,7 +24,7 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
+  imports: [BusyLabel, Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
   selector: 'app-player',
   template: `
     <main class="screen" [class.asking]="!results() && question()" [class.wide]="!results() && question()?.stimulus">
@@ -84,7 +85,7 @@ const oneHour = 3_600_000;
                     <button type="button" (click)="next()">Next question</button>
                   } @else {
                     <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
-                      {{ finishing() ? 'Opening…' : 'See results' }}
+                      <app-busy-label label="See results" [busy]="finishing()" />
                     </button>
                   }
                 } @else if (saving()?.again) {

@@ -130,7 +130,7 @@ test('a practice asks for the topic, and a start that failed says so in the plac
   start = refused;
   const page = await loaded();
   const tap = () => page.button('Practise Numbers').click();
-  const room = page.button('Practise Numbers').closest('li')!.querySelector<HTMLElement>('.room')!;
+  const room = page.button('Practise Numbers').closest('li')!.querySelector<HTMLElement>('app-practise-topic > .room')!;
   tap();
   await vi.waitFor(() => expect(text(room.querySelector('[role=alert]'))).toContain('Something went wrong'));
   // It has the room of this very text. The number of letters doesn't tell how many lines a text needs.

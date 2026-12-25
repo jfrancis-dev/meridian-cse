@@ -143,15 +143,23 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     await show('Done for today', { ...nothing, due: 5, plan: { ...nothing.plan, left: 0 } });
     await show('The other 28 can wait until tomorrow.', { ...nothing, open: { id: 'p-1', answered: 3, total: 10 }, due: 40, plan: { ...nothing.plan, left: 12 } });
 
-    // A start that fails.
-    await page.route('**/api/sessions', (route) => route.fulfill({ status: 503, json: failed }));
-    await button(page, 'Start 12 reviews').tap();
-    await expect(page.getByRole('alert')).toContainText('Something went wrong');
-    await stays('a start that failed');
-    await button(page, 'Mixed practice').tap();
-    await expect(button(page, 'Opening…')).toHaveCount(0);
-    await expect(page.getByRole('alert')).toHaveCount(1);
-    await stays('a mixed practice that failed');
+    // A start that fails, held until the page is measured while the button is busy.
+    let refuse!: () => void;
+    await page.route('**/api/sessions', async (route) => {
+      await new Promise<void>((resolve) => (refuse = resolve));
+      await route.fulfill({ status: 503, json: failed });
+    });
+    for (const name of ['Start 12 reviews', 'Mixed practice']) {
+      const asked = page.waitForRequest('**/api/sessions');
+      await button(page, name).tap();
+      await asked;
+      await expect(button(page, 'Opening…')).toBeVisible();
+      await stays(`${name}, opening`);
+      refuse();
+      await expect(button(page, name)).toBeVisible();
+      await expect(page.getByRole('alert')).toContainText('Something went wrong');
+      await stays(`${name}, failed`);
+    }
 
     // A later load that fails, while she looks at the end of the page.
     await answers(failed, 503);
@@ -396,6 +404,10 @@ for (const [width, height] of [[375, 667], [844, 390]] as const)
     };
     await doubleTap();
     await expect(button(page, 'Opening…')).toBeVisible();
+    await settle(page);
+    // Everything stays where it is while the boss opens. Only the label is another one.
+    const withoutLabel = (all: Awaited<ReturnType<typeof places>>) => all.map((place) => (Array.isArray(place) ? place[1] : place));
+    expect(withoutLabel(await places())).toEqual(withoutLabel(before));
     answer();
     await expect(page.getByRole('alert')).toContainText('Something went wrong');
     await expect(page.getByText('send this code')).toBeAttached();
