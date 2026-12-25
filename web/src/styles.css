@@ -118,8 +118,10 @@ input[type='radio'] {
   accent-color: var(--accent);
 }
 
-/* The edge is a shadow, because a border would move the page when the button sinks. */
-button {
+/* A tile is a link that looks like a quiet button.
+   The edge is a shadow, because a border would move the page when the button sinks. */
+button,
+a.tile {
   --edge: var(--control-line);
   position: relative;
   min-height: 3rem;
@@ -140,7 +142,8 @@ button {
     border-color 80ms ease-out;
 }
 
-button.quiet {
+button.quiet,
+a.tile {
   border-color: var(--control-line);
   background: var(--card);
   color: var(--ink);
@@ -151,13 +154,15 @@ button[aria-disabled='true'] {
   cursor: progress;
 }
 
-button:not([aria-disabled='true']):active {
+button:not([aria-disabled='true']):active,
+a.tile:active {
   box-shadow: none;
   transform: translateY(3px);
 }
 
 /* Covers the place that the button has just left, or a tap on its top edge would be lost. */
-button:active::before {
+button:active::before,
+a.tile:active::before {
   content: '';
   position: absolute;
   inset: -5px 0 0;
@@ -168,6 +173,61 @@ a {
   padding-block: 0.75rem;
   color: var(--accent);
   font-weight: 650;
+}
+
+a.tile {
+  display: grid;
+  flex: 1 1 8.5rem;
+  align-content: center;
+  justify-self: stretch;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  text-decoration: none;
+}
+
+/* Two halves of a screen: below each other on a phone, side by side on a computer. */
+.halves,
+.halves > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.25rem;
+}
+
+/* The drawing of a screen that is loading or empty. It waits, so that a fast load doesn't flicker. */
+.picture {
+  justify-self: center;
+  height: 6rem;
+  animation: show-picture 200ms ease-out 400ms backwards;
+}
+
+@keyframes show-picture {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .screen.columns {
+    width: min(100%, 60rem);
+  }
+
+  .halves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+  }
+
+  a.tile {
+    flex-basis: 40%; /* two in a row */
+  }
+
+  .screen.columns > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .screen.columns > :is(button, app-start-practice) {
+    justify-self: start;
+  }
 }
 
 /* Outside the edge of a button. */
@@ -184,13 +244,15 @@ a {
     transition: none !important;
   }
 
-  button:not([aria-disabled='true']):active {
+  button:not([aria-disabled='true']):active,
+  a.tile:active {
     border-color: var(--control-line);
     box-shadow: 0 3px 0 var(--edge);
     transform: none;
   }
 
-  button.quiet:not([aria-disabled='true']):active {
+  button.quiet:not([aria-disabled='true']):active,
+  a.tile:active {
     border-color: var(--accent);
   }
 }

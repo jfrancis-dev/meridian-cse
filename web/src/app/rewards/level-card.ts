@@ -29,13 +29,17 @@ const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
     }
   `,
   styles: `
+    :host {
+      flex: 1 1 100%;
+      order: 1; /* below the tiles */
+    }
     :host:empty {
       display: none;
     }
     section {
       display: grid;
-      gap: 0.5rem;
-      padding: 1.25rem;
+      gap: 0.25rem;
+      padding: 1rem;
     }
     .top {
       display: flex;
@@ -46,7 +50,7 @@ const inDays = (count: number) => `${count} ${count === 1 ? 'day' : 'days'}`;
     }
     .level {
       color: var(--accent);
-      font-size: 1.5rem;
+      font-size: 1.25rem;
       font-weight: 700;
       line-height: 1.25;
     }

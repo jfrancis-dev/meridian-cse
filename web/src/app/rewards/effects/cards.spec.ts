@@ -72,6 +72,30 @@ test('without a gold card it says how to get one', async () => {
   expect(page.element.querySelectorAll('li')).toHaveLength(0);
 });
 
+test('without a gold card, also while it loads, there is the drawing of a whole card, never a gold one', async () => {
+  let answer!: () => void;
+  const loaded = new Promise<void>((resolve) => (answer = resolve));
+  const answers = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/mistakes') await loaded;
+    return answers(url);
+  });
+  reply = listOf(card(1, { state: 'learning' }));
+  const page = await open('/cards');
+  const drawings = (selector: string) => page.element.querySelectorAll(selector).length;
+  expect([drawings('.picture svg'), drawings('svg .gold')]).toEqual([1, 0]);
+  answer();
+  await vi.waitFor(() => expect(page.element.textContent).toContain('will appear here'));
+  expect([drawings('.picture svg'), drawings('svg .gold')]).toEqual([1, 0]);
+});
+
+test('each gold card has the gold drawing', async () => {
+  reply = listOf(card(1), card(2));
+  const page = await open('/cards');
+  await vi.waitFor(() => expect(page.element.querySelectorAll('li svg .gold')).toHaveLength(2));
+  expect(page.element.querySelector('.picture')).toBeNull();
+});
+
 test('if it fails, it says so, and "Try again" loads the cards', async () => {
   reply = () => Response.json({ error: 'unavailable', requestId: 'r-1' }, { status: 503 });
   vi.useFakeTimers();

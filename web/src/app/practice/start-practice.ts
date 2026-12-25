@@ -17,7 +17,7 @@ class Opening {
   imports: [Problem],
   selector: 'app-start-practice',
   template: `
-    <button type="button" [class.quiet]="topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
+    <button type="button" [class.quiet]="quiet() || topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
       {{ busy() ? 'Opening…' : label() }}
     </button>
     @if (failure(); as failure) {
@@ -40,6 +40,8 @@ export class StartPractice {
   readonly topic = input<string>();
   readonly question = input<string>();
   readonly label = input('Mixed practice');
+  /** For a screen that has another filled button. One about a topic is always quiet. */
+  readonly quiet = input(false);
 
   private readonly api = inject(Api);
   private readonly session = inject(Session);

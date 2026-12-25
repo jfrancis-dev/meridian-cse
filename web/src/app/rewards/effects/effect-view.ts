@@ -1,4 +1,5 @@
 import { afterRenderEffect, Component, computed, ElementRef, input, viewChild } from '@angular/core';
+import { CardArt, star } from '../../mistakes/card-art';
 import type { Effect } from './choose-effect';
 
 export interface Shown {
@@ -20,6 +21,7 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
  * without motion the finished picture stands there at once.
  */
 @Component({
+  imports: [CardArt],
   selector: 'app-effect-view',
   template: `
     @if (shown()?.effect?.size === 'big') {
@@ -30,41 +32,21 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
       @for (item of items(); track item) {
         @let effect = item.effect;
         <div [class]="effect.size" [attr.data-tone]="tones[effect.kind]">
-          <svg viewBox="0 0 60 80" aria-hidden="true">
-            @switch (effect.kind) {
-              @case ('correct') {
+          @switch (effect.kind) {
+            @case ('missed') { <app-card-art /> }
+            @case ('cracked') { <app-card-art [stage]="effect.cracks" /> }
+            @case ('mastered') { <app-card-art stage="gold" [animated]="true" /> }
+            @default {
+              <svg viewBox="0 0 60 80" aria-hidden="true">
                 <circle class="full" cx="30" cy="40" r="28" />
-                <path class="sign" d="M17 41l9 10 17-21" />
-              }
-              @case ('mastered') {
-                <g class="gold">
-                  <path style="--x: -40px; --y: -30px" d="M2 2h32l-6 36-26-8z" />
-                  <path style="--x: 40px; --y: -36px" d="M34 2h24v44l-30-8z" />
-                  <path style="--x: 36px; --y: 34px" d="M58 46v32H22l6-40z" />
-                  <path style="--x: -38px; --y: 38px" d="M22 78H2V30l26 8z" />
-                </g>
-                <path class="star" [attr.d]="star" />
-              }
-              @case ('levelUp') {
-                <circle class="full" cx="30" cy="40" r="28" />
-                <path class="sign" d="M30 56V26M18 37l12-12 12 12" />
-              }
-              @case ('missed') {
-                <rect class="card" x="3" y="3" width="54" height="74" rx="7" />
-                <path class="line" [attr.d]="star" />
-              }
-              @case ('cracked') {
-                <rect class="card" x="3" y="3" width="54" height="74" rx="7" />
-                @for (crack of cracks.slice(0, effect.cracks); track crack) {
-                  <path class="line" [attr.d]="crack" />
+                @switch (effect.kind) {
+                  @case ('correct') { <path class="sign" d="M17 41l9 10 17-21" /> }
+                  @case ('levelUp') { <path class="sign" d="M30 56V26M18 37l12-12 12 12" /> }
+                  @default { <path class="star" [attr.d]="star" /> }
                 }
-              }
-              @default {
-                <circle class="full" cx="30" cy="40" r="28" />
-                <path class="star" [attr.d]="star" />
-              }
+              </svg>
             }
-          </svg>
+          }
           @if (effect.texts.length > 0) {
             <div>
               @for (text of effect.texts; track text) {
@@ -137,15 +119,16 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
       text-align: center;
       animation-name: grow;
     }
-    svg {
+    svg,
+    app-card-art {
       flex: none;
       height: 2rem;
       overflow: visible;
     }
-    .medium svg {
+    .medium :is(svg, app-card-art) {
       height: 3rem;
     }
-    .big svg {
+    .big :is(svg, app-card-art) {
       height: min(8rem, 22vh);
     }
     .points {
@@ -158,38 +141,15 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
     .full {
       fill: var(--tone);
     }
-    .card {
-      fill: var(--page);
-      stroke: var(--tone);
-      stroke-width: 4;
-    }
-    .line,
     .sign {
       fill: none;
-      stroke: var(--tone);
-      stroke-width: 4;
+      stroke: var(--on-accent);
+      stroke-width: 6;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    .sign {
-      stroke: var(--on-accent);
-      stroke-width: 6;
-    }
     .star {
       fill: var(--on-accent);
-    }
-    .gold path {
-      fill: var(--gold);
-      stroke: var(--card);
-      stroke-width: 1.5;
-      stroke-linejoin: round;
-      animation: piece 600ms ease-out;
-    }
-    .gold path:nth-child(even) {
-      fill-opacity: 0.75;
-    }
-    .gold + .star {
-      animation: appear 700ms ease-in;
     }
     @keyframes appear {
       from {
@@ -208,12 +168,6 @@ export const mayMove = () => !globalThis.matchMedia?.('(prefers-reduced-motion: 
         opacity: 0;
       }
     }
-    @keyframes piece {
-      from {
-        transform: translate(var(--x), var(--y)) rotate(40deg);
-        opacity: 0;
-      }
-    }
   `,
 })
 export class EffectView {
@@ -223,8 +177,7 @@ export class EffectView {
   private readonly points = viewChild<ElementRef<HTMLElement>>('points');
 
   protected readonly tones = tones;
-  protected readonly star = 'M30 25l4.5 9.5 10.5 1.5-7.5 7.3 1.8 10.4L30 48.8l-9.3 4.9 1.8-10.4L15 36l10.5-1.5z';
-  protected readonly cracks = ['M36 5l-9 17 8 10-6 9', 'M29 41l10 12-7 9 5 13', 'M29 41l-11 3-4 10-9 3'];
+  protected readonly star = star;
 
   constructor() {
     // The points fly from the option to their place.

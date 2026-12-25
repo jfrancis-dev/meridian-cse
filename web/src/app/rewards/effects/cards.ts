@@ -3,19 +3,17 @@ import { RouterLink } from '@angular/router';
 import type { MistakeCard } from '../../../../../shared/mistakes';
 import { Api } from '../../api';
 import type { Failure } from '../../failure';
+import { CardArt, stages } from '../../mistakes/card-art';
 import { Problem } from '../../practice/problem';
 import { RichText } from '../../question/rich-text';
 import { Session } from '../../session';
 
-/** What a card in play is called after 0 to 3 correct reviews in a row. */
-const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
-
 /** Every mistake she has mastered, as a gold card. The more often she missed it, the finer the card. */
 @Component({
-  imports: [Problem, RichText, RouterLink],
+  imports: [CardArt, Problem, RichText, RouterLink],
   selector: 'app-cards',
   template: `
-    <main class="screen">
+    <main class="screen columns">
       <h1 #heading tabindex="-1">My cards</h1>
       <a routerLink="/">Back to Today</a>
       <p role="status">{{ summary() }}</p>
@@ -30,10 +28,13 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
                 <a [routerLink]="['/mistakes', card.questionId]" [class]="'rare-' + card.stars.length">
                   <p class="soft">{{ card.topic.name }} · {{ card.skill.name }}</p>
                   <p class="stem"><app-rich-text [text]="card.stem" /></p>
-                  <p class="missed">
-                    <span class="stars" aria-hidden="true">{{ card.stars }}</span>
-                    Missed {{ card.timesMissed }} {{ card.timesMissed === 1 ? 'time' : 'times' }}
-                  </p>
+                  <div class="gold">
+                    <app-card-art stage="gold" />
+                    <p class="missed">
+                      <span class="stars" aria-hidden="true">{{ card.stars }}</span>
+                      Missed {{ card.timesMissed }} {{ card.timesMissed === 1 ? 'time' : 'times' }}
+                    </p>
+                  </div>
                 </a>
               </li>
             }
@@ -41,6 +42,9 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
         } @else {
           <p>Your gold cards will appear here. A card turns gold after 4 correct reviews in a row.</p>
         }
+      }
+      @if (!failure() && gold().length === 0) {
+        <app-card-art class="picture" />
       }
     </main>
   `,
@@ -56,7 +60,10 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
     li a {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      justify-self: stretch; /* newer browsers use it here too, and links are at the start */
       gap: 0.5rem;
+      height: 100%;
       padding: 1rem;
       border: 1px solid var(--gold);
       border-radius: 1rem;
@@ -80,6 +87,15 @@ const stages = ['New', 'Cracked', 'Cracked twice', 'Nearly broken'];
       text-decoration: underline;
       text-decoration-color: var(--accent);
       text-underline-offset: 0.2em;
+    }
+    .gold {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .gold app-card-art {
+      flex: none;
+      height: 3.5rem;
     }
     .missed {
       font-weight: 650;

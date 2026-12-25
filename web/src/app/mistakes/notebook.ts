@@ -9,6 +9,7 @@ import { Problem } from '../practice/problem';
 import { StartPractice } from '../practice/start-practice';
 import { RichText } from '../question/rich-text';
 import { Session } from '../session';
+import { CardArt } from './card-art';
 import { reasons } from './miss-reason';
 import { MistakeState } from './mistake-state';
 
@@ -23,15 +24,15 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
 
 /** The Mistake Notebook: every question she missed. The filters are in the address, so a refresh keeps them. */
 @Component({
-  imports: [MistakeState, Problem, RichText, RouterLink, StartPractice],
+  imports: [CardArt, MistakeState, Problem, RichText, RouterLink, StartPractice],
   selector: 'app-notebook',
   template: `
-    <main class="screen">
+    <main class="screen columns">
       <h1 #heading tabindex="-1">Mistake Notebook</h1>
       <a routerLink="/">Back to Today</a>
       @let all = list();
       @if (all && all.due > 0) {
-        <app-start-practice kind="review" [label]="'Start reviews (' + all.due + ' due)'" />
+        <app-start-practice kind="review" [quiet]="failure() !== null" [label]="'Start reviews (' + all.due + ' due)'" />
       }
       @if (all && all.topics.length > 0) {
         <div class="filters">
@@ -79,8 +80,11 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load(filter())">Try again</button>
-      } @else if (all) {
-        @if (all.mistakes.length > 0) {
+      } @else {
+        @if (all && all.topics.length > 0 && filtered()) {
+          <a routerLink="/mistakes" (click)="heading.focus()">Show all</a>
+        }
+        @if (all && all.mistakes.length > 0) {
           <ul>
             @for (mistake of all.mistakes; track mistake.questionId) {
               <li>
@@ -98,8 +102,8 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
               </li>
             }
           </ul>
-        } @else if (all.topics.length > 0 && !loading()) {
-          <a routerLink="/mistakes" (click)="heading.focus()">Show all</a>
+        } @else {
+          <app-card-art class="picture" />
         }
       }
     </main>
@@ -109,6 +113,11 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
+    }
+    @media (min-width: 64rem) {
+      .filters {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     label {
       display: grid;
@@ -131,7 +140,10 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
     li a {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      justify-self: stretch; /* newer browsers use it here too, and links are at the start */
       gap: 0.5rem;
+      height: 100%;
       padding: 1rem;
       border-color: var(--control-line);
       color: var(--ink);
@@ -178,6 +190,7 @@ export class Notebook {
       state: known(states, this.state()),
     };
   });
+  protected readonly filtered = computed(() => Object.values(this.filter()).some((value) => value !== undefined));
   protected readonly skills = computed(() => this.list()?.topics.find((t) => t.id === this.filter().topic)?.skills);
   protected readonly summary = computed(() => {
     const list = this.list();

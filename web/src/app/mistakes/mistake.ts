@@ -10,42 +10,49 @@ import { Problem } from '../practice/problem';
 import { StartPractice } from '../practice/start-practice';
 import { Question } from '../question/question';
 import { Session } from '../session';
+import { CardArt } from './card-art';
 import { MissReason } from './miss-reason';
 import { MistakeState } from './mistake-state';
 import { UnsavedNotes } from './unsaved-notes';
 
 /** One mistake in full, with her reason and note. It shows the saved copy, so it stays when the question is withdrawn. */
 @Component({
-  imports: [Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
+  imports: [CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
   selector: 'app-mistake',
   template: `
-    <main class="screen">
+    <main class="screen columns">
       @if (mistake(); as mistake) {
         <h1 #heading tabindex="-1">Your mistake</h1>
         <a routerLink="/mistakes" queryParamsHandling="preserve">Back to Mistake Notebook</a>
-        <p class="soft">{{ mistake.topic.name }} · {{ mistake.skill.name }}</p>
-        <app-mistake-state [mistake]="mistake" />
-        <app-question [question]="mistake.question" [result]="mistake.explanation" />
-        <app-explanation [question]="mistake.question" [explanation]="mistake.explanation" />
-        <app-miss-reason [questionId]="mistake.questionId" [reason]="mistake.reason" />
-        <form (submit)="saveNote($event, note)" novalidate>
-          <label>
-            <span>Your note{{ unsaved() ? ' (not saved yet)' : '' }}</span>
-            <textarea
-              #note name="note" rows="3" maxlength="1000" [value]="firstNote()" (input)="typed(note.value)"
-            ></textarea>
-          </label>
-          @if (noteFailure(); as failure) {
-            <app-problem [failure]="failure" />
-          }
-          <button type="submit" class="quiet" [attr.aria-disabled]="saving()">
-            {{ saving() ? 'Saving…' : 'Save note' }}
-          </button>
-          <p role="status">{{ saved() ? 'Saved' : '' }}</p>
-        </form>
-        @if (mistake.canRetry) {
-          <app-start-practice kind="review" label="Retry" [question]="mistake.questionId" />
-        }
+        <div class="halves">
+          <div>
+            <p class="soft">{{ mistake.topic.name }} · {{ mistake.skill.name }}</p>
+            <app-mistake-state [mistake]="mistake" />
+            <app-question [question]="mistake.question" [result]="mistake.explanation" />
+          </div>
+          <div>
+            <app-explanation [question]="mistake.question" [explanation]="mistake.explanation" />
+            <app-miss-reason [questionId]="mistake.questionId" [reason]="mistake.reason" />
+            <form (submit)="saveNote($event, note)" novalidate>
+              <label>
+                <span>Your note{{ unsaved() ? ' (not saved yet)' : '' }}</span>
+                <textarea
+                  #note name="note" rows="3" maxlength="1000" [value]="firstNote()" (input)="typed(note.value)"
+                ></textarea>
+              </label>
+              @if (noteFailure(); as failure) {
+                <app-problem [failure]="failure" />
+              }
+              <button type="submit" class="quiet" [attr.aria-disabled]="saving()">
+                {{ saving() ? 'Saving…' : 'Save note' }}
+              </button>
+              <p role="status">{{ saved() ? 'Saved' : '' }}</p>
+            </form>
+            @if (mistake.canRetry) {
+              <app-start-practice kind="review" label="Retry" [question]="mistake.questionId" />
+            }
+          </div>
+        </div>
       } @else if (failure(); as failure) {
         <h1>The question could not load</h1>
         <a routerLink="/mistakes" queryParamsHandling="preserve">Back to Mistake Notebook</a>
@@ -53,6 +60,7 @@ import { UnsavedNotes } from './unsaved-notes';
         <button type="button" (click)="load(questionId())">Try again</button>
       } @else {
         <p role="status">Getting things ready…</p>
+        <app-card-art class="picture" />
       }
     </main>
   `,

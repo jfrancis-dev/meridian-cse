@@ -1,3 +1,4 @@
+import { stages } from '../../mistakes/card-art';
 import type { Moment } from '../../moments';
 import type { Sound } from './sounds';
 
@@ -20,7 +21,7 @@ const texts = {
   mastered: 'Gold card', levelUp: 'Level up', bossBeaten: 'Boss beaten', planDone: "Today's plan is done",
   lessonDone: 'Lesson finished', mockDone: 'Mock finished',
 };
-const crackTexts = ['Cracked', 'Cracked twice', 'Nearly broken'];
+const crackTexts = stages.slice(1);
 const sizes = ['small', 'medium', 'big'];
 
 /**

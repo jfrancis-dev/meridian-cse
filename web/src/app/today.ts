@@ -14,31 +14,37 @@ import { TODAY_ENTRY } from './today-entries';
   selector: 'app-today',
   template: `
     @if (me(); as me) {
-      <main class="screen">
+      <main class="screen columns">
         <h1>Today</h1>
-        <section class="countdown panel" aria-label="Time until the exam">
-          <strong>{{ me.daysLeft }}</strong>
-          <p>
-            {{ me.daysLeft === 1 ? 'day' : 'days' }} until the exam<br />
-            <span class="soft">{{ me.examDate | date: 'EEEE, MMMM d, y' }}</span>
-          </p>
-        </section>
-        <app-start-practice />
-        <!-- After the button, so that it never moves when these arrive. -->
-        @let due = today()?.due ?? 0;
-        @if (due > 0) {
-          <app-start-practice kind="review" [label]="'Start reviews (' + due + ' due)'" />
-        }
-        @if (today()?.open; as open) {
-          <a [routerLink]="['/practice', open.id]">
-            Continue your practice ({{ open.answered }} of {{ open.total }} answered)
-          </a>
-        }
-        <a routerLink="/practice">Choose a topic</a>
-        <a routerLink="/mistakes">Mistake Notebook</a>
-        @for (entry of entries; track entry) {
-          <ng-container [ngComponentOutlet]="entry" />
-        }
+        <div class="halves">
+          <div>
+            <section class="countdown panel" aria-label="Time until the exam">
+              <strong>{{ me.daysLeft }}</strong>
+              <p>
+                {{ me.daysLeft === 1 ? 'day' : 'days' }} until the exam<br />
+                <span class="soft">{{ me.examDate | date: 'EEEE, MMMM d, y' }}</span>
+              </p>
+            </section>
+            @let due = today()?.due ?? 0;
+            <app-start-practice [quiet]="due > 0" />
+            <!-- After the button, so that it never moves when these arrive. -->
+            @if (due > 0) {
+              <app-start-practice kind="review" [label]="'Start reviews (' + due + ' due)'" />
+            }
+            @if (today()?.open; as open) {
+              <a class="tile" [routerLink]="['/practice', open.id]">
+                Continue your practice ({{ open.answered }} of {{ open.total }} answered)
+              </a>
+            }
+          </div>
+          <div class="tiles">
+            <a class="tile" routerLink="/practice">Choose a topic</a>
+            <a class="tile" routerLink="/mistakes">Mistake Notebook</a>
+            @for (entry of entries; track entry) {
+              <ng-container [ngComponentOutlet]="entry" />
+            }
+          </div>
+        </div>
         <app-sign-out-button />
         <app-theme-switch />
       </main>
@@ -50,13 +56,19 @@ import { TODAY_ENTRY } from './today-entries';
       flex-wrap: wrap;
       align-items: center;
       gap: 0.25rem 1rem;
-      padding: 1.25rem;
+      padding: 0.75rem 1rem;
     }
     strong {
       color: var(--accent);
-      font-size: 3.5rem;
+      font-size: 2rem;
       font-variant-numeric: tabular-nums;
       line-height: 1;
+    }
+    /* An odd last tile fills its row, so a missing module leaves no hole. */
+    .tiles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
     }
   `,
 })

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { TopicList } from '../../../../shared/quiz';
 import { Api } from '../api';
 import type { Failure } from '../failure';
+import { CardArt } from '../mistakes/card-art';
 import { Session } from '../session';
 import { Problem } from './problem';
 import { StartPractice } from './start-practice';
@@ -10,10 +11,10 @@ import { StartPractice } from './start-practice';
 type Topic = TopicList['topics'][number];
 
 @Component({
-  imports: [Problem, RouterLink, StartPractice],
+  imports: [CardArt, Problem, RouterLink, StartPractice],
   selector: 'app-topics',
   template: `
-    <main class="screen">
+    <main class="screen columns">
       <h1>Choose a topic</h1>
       <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
@@ -29,6 +30,7 @@ type Topic = TopicList['topics'][number];
           </section>
         } @empty {
           <p role="status">Getting things ready…</p>
+          <app-card-art class="picture" />
         }
       }
     </main>
@@ -41,6 +43,14 @@ type Topic = TopicList['topics'][number];
     h2 {
       margin: 0.5rem 0 0;
       font-size: 1.125rem;
+    }
+    @media (min-width: 64rem) {
+      section {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      h2 {
+        grid-column: 1 / -1;
+      }
     }
   `,
 })

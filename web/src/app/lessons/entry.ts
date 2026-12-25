@@ -7,10 +7,10 @@ import { LessonProgress } from './progress';
 @Component({
   imports: [RouterLink],
   selector: 'app-lessons-entry',
-  template: `<a routerLink="/lessons">Lessons</a>`,
+  template: `<a class="tile" routerLink="/lessons">Lessons</a>`,
   styles: `
     :host {
-      display: grid;
+      display: contents;
     }
   `,
 })

@@ -1,5 +1,6 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
+import { CardArt } from './mistakes/card-art';
 import { Session } from './session';
 import { SignIn } from './sign-in';
 import { SignOutButton } from './sign-out-button';
@@ -7,13 +8,16 @@ import { Theme } from './theme';
 
 // Sign-in replaces the page without changing the address, so she returns to the same place.
 @Component({
-  imports: [RouterOutlet, SignIn, SignOutButton],
+  imports: [CardArt, RouterOutlet, SignIn, SignOutButton],
   selector: 'app-root',
   template: `
     @let state = session.state();
     @switch (state.status) {
       @case ('loading') {
-        <main class="screen"><p role="status">Getting things ready…</p></main>
+        <main class="screen">
+          <p role="status">Getting things ready…</p>
+          <app-card-art class="picture" />
+        </main>
       }
       @case ('signed-out') {
         <app-sign-in />

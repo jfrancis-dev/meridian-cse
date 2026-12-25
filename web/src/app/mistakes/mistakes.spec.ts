@@ -86,13 +86,13 @@ async function open(url: string) {
 describe('the notebook', () => {
   test('says the state, the reason and what happened to each question in words', async () => {
     const cards: [Partial<MistakeCard>, string][] = [
-      [{ due: true, streak: 2, timesMissed: 3, reason: 'careless' }, 'Due now 2 of 4 correct reviews in a row Reason: Misread it Missed 3 times'],
-      [{}, 'Next review January 9 0 of 4 correct reviews in a row'],
-      [{ dueOn: null, reason: 'concept' }, "No more reviews before the exam 0 of 4 correct reviews in a row Reason: Didn't know how"],
+      [{ due: true, streak: 2, timesMissed: 3, reason: 'careless' }, 'Due now Cracked twice: 2 of 4 correct reviews in a row Reason: Misread it Missed 3 times'],
+      [{}, 'Next review January 9 New: 0 of 4 correct reviews in a row'],
+      [{ dueOn: null, reason: 'concept' }, "No more reviews before the exam New: 0 of 4 correct reviews in a row Reason: Didn't know how"],
       [{ state: 'mastered', streak: 4, dueOn: null }, 'Mastered'],
       [{ state: 'retired', dueOn: null, notice: 'withdrawn' }, 'Withdrawn No longer in the app. You can still read it here.'],
-      [{ notice: 'corrected' }, 'Next review January 9 0 of 4 correct reviews in a row This question was corrected'],
-      [{ due: true, streak: 3, notice: 'mastered_before' }, 'Due now 3 of 4 correct reviews in a row Mastered before a correction'],
+      [{ notice: 'corrected' }, 'Next review January 9 New: 0 of 4 correct reviews in a row This question was corrected'],
+      [{ due: true, streak: 3, notice: 'mastered_before' }, 'Due now Nearly broken: 3 of 4 correct reviews in a row Mastered before a correction'],
     ];
     replies.list = () => Response.json(listOf(...cards.map(([change], index) => card(index, change))));
     const { element, status, button } = await open('/mistakes');
@@ -195,6 +195,54 @@ describe('the notebook', () => {
     expect(document.activeElement).toBe(first.element.querySelector('h1'));
   });
 
+  test('"Show all" is there while a filter is on, also with a match, and clears them all', async () => {
+    const { element, status, router, pick, select } = await open('/mistakes?state=nonsense');
+    const showAll = () => [...element.querySelectorAll('a')].find((a) => a.textContent === 'Show all');
+    await vi.waitFor(() => expect(status()).toBe('1 mistake'));
+    expect(showAll()).toBeUndefined(); // that is no filter
+    select('Reason')!.focus();
+    pick('Topic', 'logic');
+    pick('Reason', 'rushed');
+    await vi.waitFor(() => expect(router.url).toContain('reason=rushed'));
+    await vi.waitFor(() => expect(status()).toBe('1 mistake'));
+    expect(document.activeElement).toBe(select('Reason'));
+    expect(element.querySelector('main > [role=status]')!.nextElementSibling).toBe(showAll());
+    showAll()!.click();
+    await vi.waitFor(() => expect(router.url).toBe('/mistakes'));
+    await vi.waitFor(() => expect(showAll()).toBeUndefined());
+    expect(document.activeElement).toBe(element.querySelector('h1'));
+  });
+
+  test('a drawing stands there while it first loads, when it is empty and without a match', async () => {
+    let reply!: (response: Response) => void;
+    replies.list = () => new Promise((resolve) => (reply = resolve));
+    const { element, status, router } = await open('/mistakes');
+    const picture = () => element.querySelector('main > .picture svg[aria-hidden=true]');
+    await vi.waitFor(() => expect(reply).toBeDefined());
+    expect(picture()).not.toBeNull();
+    replies.list = (url) => Response.json(url.includes('?') ? listOf() : listOf(card(1)));
+    reply(Response.json({ due: 0, topics: [], mistakes: [] }));
+    await vi.waitFor(() => expect(status()).toBe('Questions you miss will appear here.'));
+    expect(picture()).not.toBeNull();
+    await router.navigateByUrl('/mistakes?reason=rushed');
+    await vi.waitFor(() => expect(status()).toBe('No mistakes match.'));
+    expect(picture()).not.toBeNull();
+    await router.navigateByUrl('/mistakes');
+    await vi.waitFor(() => expect(status()).toBe('1 mistake'));
+    expect(picture()).toBeNull();
+  });
+
+  test('during a failure, "Try again" is the only filled button', async () => {
+    replies.list = () => Response.json({ due: 5, topics, mistakes: [card(1)] });
+    const { element, pick, button } = await open('/mistakes');
+    const filled = () => [...element.querySelectorAll('button:not(.quiet)')].map(text);
+    await vi.waitFor(() => expect(filled()).toEqual(['Start reviews (5 due)']));
+    replies.list = refused('invalid', 400);
+    pick('Reason', 'rushed');
+    await vi.waitFor(() => expect(filled()).toEqual(['Try again']));
+    expect(button('Start reviews')).toBeDefined();
+  });
+
   test('if it does not load, it shows the request id, and "Try again" works', async () => {
     replies.list = refused('invalid', 400);
     const { button, element, status } = await open('/mistakes?state=mastered');
@@ -228,6 +276,12 @@ describe('one mistake', () => {
     button('Retry')!.click();
     await vi.waitFor(() => expect(element.textContent).toContain('There is nothing to review here any more.'));
     expect(sentBy('POST').map((s) => s.body)).toEqual([{ id: expect.any(String), kind: 'review', question: 'q-1', count: 1 }]);
+  });
+
+  test('its state is drawn, and shows in words', async () => {
+    const { element } = await show({ streak: 3 });
+    expect(element.querySelectorAll('app-mistake-state app-card-art .line')).toHaveLength(3);
+    expect(text(element.querySelector('app-mistake-state'))).toContain('Nearly broken: 3 of 4 correct reviews in a row');
   });
 
   test('a withdrawn question can be read but not tried again', async () => {
