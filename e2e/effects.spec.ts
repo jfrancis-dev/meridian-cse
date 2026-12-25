@@ -9,6 +9,10 @@ declare global {
   interface Window {
     heard: { contexts: number; notes: number; notesInClick: number; vibrations: number };
     times: { reply: number; effect: number };
+    /** How many CSS animations have started. */
+    started: number;
+    /** What the code itself animated: its class, and how far from its place it started, in px. */
+    moved: { name: string; distance: number }[];
   }
 }
 
@@ -34,6 +38,18 @@ test.beforeEach(async ({ page }) => {
     navigator.vibrate = () => !!++window.heard.vibrations;
     // The last listener of a click, so the notes until now were made inside it.
     window.addEventListener('click', () => (window.heard.notesInClick = window.heard.notes));
+    // Counted as they start, because a small effect moves for only 180 ms.
+    window.started = 0;
+    document.addEventListener('animationstart', () => window.started++, true);
+    window.moved = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...how) {
+      const place = this.getBoundingClientRect();
+      const animation = animate.apply(this, how);
+      const from = this.getBoundingClientRect();
+      window.moved.push({ name: this.className, distance: Math.hypot(from.x - place.x, from.y - place.y) });
+      return animation;
+    };
   });
 });
 const heard = (page: Page) => page.evaluate(() => window.heard);
@@ -67,6 +83,12 @@ async function openPractice(page: Page, ...feedback: Feedback[]) {
 const effect = (page: Page) => page.locator('app-effect-view').locator('.small, .medium, .big');
 
 test('a tap ticks at once, and the effect starts within 100 ms of the reply', async ({ page }) => {
+  // The first page of a new browser takes up to 50 ms longer. So one effect shows, and then a new page load is measured:
+  // its first effect, which is the slowest one she can get.
+  await openPractice(page, right);
+  await options(page).first().tap();
+  await expect(effect(page)).toHaveText('+10 XP');
+
   await openPractice(page, right, wrong);
   await page.evaluate(() => {
     window.times = { reply: 0, effect: 0 };
@@ -87,6 +109,20 @@ test('a tap ticks at once, and the effect starts within 100 ms of the reply', as
   expect(start - reply).toBeLessThan(100);
   expect(await heard(page)).toMatchObject({ contexts: 1, notesInClick: 1, vibrations: 1 });
   await expect(effect(page)).toHaveCount(0, { timeout: 1500 });
+});
+
+test('the points fly from the option to their place, but not with reduced motion', async ({ page }) => {
+  const flights = () => page.evaluate(() => window.moved.filter(({ name }) => name === 'points').map((m) => m.distance));
+  await openPractice(page, right);
+  await options(page).last().tap();
+  await expect(effect(page)).toHaveText('+10 XP');
+  await expect.poll(async () => (await flights())[0] ?? 0).toBeGreaterThan(100);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openPractice(page, right);
+  await options(page).last().tap();
+  await expect(effect(page)).toHaveText('+10 XP');
+  expect(await flights()).toEqual([]);
 });
 
 test('the next tap counts while a gold card shows, and by keyboard too', async ({ page }) => {
@@ -205,14 +241,15 @@ for (const [colorScheme, reducedMotion] of [['light', 'no-preference'], ['light'
     await page.emulateMedia({ colorScheme, reducedMotion });
     await openPreview(page);
     for (const [kind, size, text] of kinds) {
+      await page.evaluate(() => (window.started = 0));
       await kindButton(page, kind).tap();
       await expect(effect(page), kind).toHaveClass(size);
       const start = Date.now();
       await expect(effect(page), kind).toHaveText(text);
       await expect(effect(page).locator('svg')).toBeVisible();
-      const moving = await page.evaluate(() => document.getAnimations().length);
-      if (reducedMotion === 'reduce') {
-        expect(moving, kind).toBe(0);
+      if (reducedMotion === 'no-preference') await expect.poll(() => page.evaluate(() => window.started), kind).toBeGreaterThan(0);
+      else {
+        expect(await page.evaluate(() => window.started + document.getAnimations().length), kind).toBe(0);
         const { checked, faint } = await faintTexts(page, 'app-effect-view');
         expect(checked).toBeGreaterThan(0);
         expect(faint).toEqual([]);
