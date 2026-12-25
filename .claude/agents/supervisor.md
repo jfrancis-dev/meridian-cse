@@ -28,6 +28,10 @@ handoffs, with an example.
 
 ## Each task
 
+Before you start a task, look for the file `claude/e2e-pause`. If it exists, the owner's end-to-end session needs the folder:
+write "Paused for the end-to-end test" under "Now", start nothing, and end your turn, also on a heartbeat. Go on when the
+file is gone. If it is more than 4 hours old, that session stopped: delete it and go on.
+
 Take the next open task in order. Update "Now" in `claude/sessions.md` whenever the phase changes.
 
 1. **Plan.** Start a new `architect`: "Plan task N." Read its specification. Approve it if every "Done when" point is a
@@ -42,7 +46,8 @@ Take the next open task in order. Update "Now" in `claude/sessions.md` whenever 
    so its code may still change a little." Only one task ahead, and not if it depends on a part that may fail review. Build M
    only after N is accepted. If a fix to N changed something that M's specification relies on, tell M's builder.
 4. **Accept.** Go through the acceptance criteria one by one. Each needs evidence from the tester or the reviewer: a
-   command and its result, or a file and line. "It works" is not evidence. Check with `git log` and `git status` that the
+   command and its result, or a file and line. An automated test that the tester read and ran is evidence. "It works" is not.
+   Points that the tester left as `E2E:` don't block: copy them to Notes for the end-to-end session. Check with `git log` and `git status` that the
    commits exist on `build` and that nothing is left uncommitted.
    - Met: tick the task and add a line under Notes only if a later task needs it. Tell the owner one line: task, result,
      commit. Then start the next task without asking.
@@ -99,6 +104,12 @@ show where you are. If work for the task is already in git or uncommitted, tell 
 
 Tick it, write the answer under Decisions, and update the task that waited. The answer allows the builder to change
 `SPEC.md` or `PLAN.md` to match, if that is needed. Then do the waiting tasks.
+
+## End-to-end reports
+
+The deep test is a session that the owner starts, described in `claude/e2e.md`. After 4b, 8b, 11b and 13b, tell the owner in
+one line that it is a good time for it, and go on without waiting. When a new report is in `claude/e2e-reports/`, add its
+`blocker` and `major` failures as one fix task under Requests and do it before the next task. Delete the `E2E:` notes it covered.
 
 ## New requests from the owner
 
