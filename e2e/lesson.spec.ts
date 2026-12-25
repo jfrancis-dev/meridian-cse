@@ -38,6 +38,7 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
     '/api/topics': {
       topics: [
         { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },
+        { id: 'logic', skills: [{ id: 'logic-syllogism', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -618,6 +619,203 @@ test('a relation works by keyboard alone on a phone on its side, and fits with t
     );
     expect(cut).toEqual([]);
     const { after, height } = await relationParts(page);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(after.top).toBeLessThan(height - 48); // its first line
+  });
+});
+
+const venn = (page: Page) => page.locator('app-venn');
+const vennReply = (page: Page) => venn(page).getByRole('status');
+const place = (page: Page, number: number) => page.getByRole('button', { name: `Place ${number}:` });
+const [mustBe, couldBe] = ['Must be true', 'Could be false'] as const;
+/** Each puzzle of "Draw it before you trust it": a wrong place, those that fit, and the right answer to each conclusion. */
+const drawings: Record<number, { wrong: number; fitting: number[]; answers: (typeof mustBe | typeof couldBe)[] }> = {
+  1: { wrong: 1, fitting: [2, 3], answers: [couldBe, couldBe, mustBe] },
+  3: { wrong: 4, fitting: [2], answers: [mustBe, couldBe, couldBe] },
+  6: { wrong: 3, fitting: [4], answers: [couldBe, mustBe, couldBe] },
+};
+
+/** Where the parts of a `venn` step are. `all`: the drawing with the card and its answers, `after`: the reply and its button. */
+const vennParts = (page: Page) =>
+  venn(page).evaluate((root) => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const [drawing, after] = [box('.drawing'), box('.after')];
+    const testing = !!root.querySelector('.card');
+    const [card, answers] = testing ? [box('.card'), box('.answers')] : [drawing, drawing];
+    return {
+      height: innerHeight,
+      testing,
+      all: Math.max(drawing.bottom, answers.bottom) - Math.min(drawing.top, card.top),
+      isBeside: drawing.right <= after.left,
+      drawing: { top: drawing.top, bottom: drawing.bottom },
+      after: { top: after.top, bottom: after.bottom },
+    };
+  });
+/** What she needs is on the screen after a reply, without a scroll of hers. */
+async function vennFits(page: Page) {
+  const { all, after, drawing, height, isBeside, testing } = await vennParts(page);
+  expect(all).toBeLessThanOrEqual(height);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.bottom).toBeLessThanOrEqual(height);
+  if (!testing && !isBeside) expect(drawing.top).toBeGreaterThanOrEqual(0);
+  expect(await pageFits(page)).toBe(true);
+}
+/** Places that are too small or touch, and names that are too small or touch a line or a place. */
+const drawingFaults = (page: Page) =>
+  venn(page).evaluate((root) => {
+    const faults: string[] = [];
+    const svg = root.querySelector('svg')!;
+    const scale = svg.getBoundingClientRect().width / 320;
+    const places = [...root.querySelectorAll('.place')].map((element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      if (Math.min(width, height) < 44) faults.push(`place ${element.textContent}: ${width} x ${height}`);
+      if (parseFloat(getComputedStyle(element).fontSize) < 16) faults.push(`number ${element.textContent}`);
+      return { x: left + width / 2, y: top + height / 2, radius: width / 2 };
+    });
+    for (const [i, a] of places.entries())
+      for (const b of places.slice(i + 1)) if (Math.hypot(a.x - b.x, a.y - b.y) < a.radius + b.radius) faults.push('two places touch');
+    const lines = [...svg.querySelectorAll('ellipse')].flatMap((line) =>
+      Array.from({ length: 720 }, (_, i) => line.getPointAtLength((line.getTotalLength() * i) / 720).matrixTransform(line.getScreenCTM()!)),
+    );
+    for (const name of svg.querySelectorAll('text')) {
+      if (18 * scale < 16) faults.push(`${name.textContent} is small`);
+      const { left, right } = name.getBoundingClientRect();
+      const baseline = svg.getBoundingClientRect().top + Number(name.getAttribute('y')) * scale;
+      // From the top of a capital to the end of a "y".
+      const away = ({ x, y }: { x: number; y: number }) =>
+        Math.hypot(Math.max(left - x, 0, x - right), Math.max(baseline - 14 * scale - y, 0, y - baseline - 4 * scale));
+      if (lines.some((point) => away(point) < 1.25 * scale)) faults.push(`${name.textContent} crosses a line`);
+      if (places.some((p) => away(p) < p.radius)) faults.push(`${name.textContent} crosses a place`);
+      if (left < 0 || right > innerWidth) faults.push(`${name.textContent} is cut`);
+    }
+    return faults;
+  });
+
+test('"Draw it before you trust it" can be finished by tap, each reply is on the screen, and a double tap gives no answer', async ({ page }) => {
+  test.setTimeout(120_000);
+  const server = await stub(page, 0, 'draw-it');
+  server.place = null;
+  const solve = async (step: number, doubled = false) => {
+    const { wrong, fitting, answers } = drawings[step]!;
+    /** A double tap must do no more than a tap. */
+    const goOn = async (name: string, gap: number) => {
+      if (doubled) return doubleTap(page, name, gap);
+      await look(page);
+      await button(page, name).tap();
+    };
+    expect(await drawingFaults(page)).toEqual([]);
+    for (const number of [wrong, ...fitting]) {
+      await look(page);
+      await place(page, number).tap();
+      await expect(vennReply(page)).toContainText(`${number === wrong ? '✗' : '✓'} Place ${number}`);
+      await vennFits(page);
+    }
+    await goOn('Test the conclusions', 60);
+    for (const [index, answer] of answers.entries()) {
+      await expect(page.getByText(`Conclusion ${index + 1} of 3`)).toBeVisible();
+      await expect(vennReply(page)).toHaveText('');
+      for (const [name, mark] of [[answer === mustBe ? couldBe : mustBe, '✗'], [answer, '✓']] as const) {
+        await look(page);
+        if (doubled && mark === '✓') await doubleTap(page, name, 120);
+        else await button(page, name).tap();
+        await expect(vennReply(page)).toContainText(mark);
+        await vennFits(page);
+      }
+      if (index < 2) await goOn('Next conclusion', index ? 300 : 200);
+    }
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+  const passRule = async (title: string) => {
+    await expect(heading(page)).toHaveText(title);
+    await look(page);
+    await button(page, 'Continue').tap();
+  };
+
+  await open(page, 'Step 1 of 7', '/lessons/draw-it');
+  await solve(1, true);
+  await passRule('Step 2 of 7');
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await look(page);
+  await place(page, 2).tap();
+  await look(page);
+  await button(page, 'Test the conclusions').tap();
+  await expect(page.getByText('Conclusion 1 of 3')).toBeVisible();
+  await page.reload();
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await solve(3);
+  await passRule('Step 4 of 7');
+  for (const number of [1, 2, 3]) {
+    await expect(heading(page)).toHaveText(`Question ${number} of 3`);
+    await look(page);
+    await options(page).first().tap();
+    await look(page);
+    await button(page, number < 3 ? 'Next question' : 'See results').tap();
+  }
+  await passRule('You got 3 of 3');
+  await expect(heading(page)).toHaveText('Step 6 of 7');
+  await solve(6);
+  await expect(heading(page)).toHaveText('Step 7 of 7');
+  await look(page);
+  await button(page, 'Finish lesson').tap();
+  await expect(heading(page)).toHaveText('Lesson finished');
+  expect(server.place).toEqual({ step: 0, completed: true });
+});
+
+test('a drawing works by keyboard alone on a phone on its side, and fits with text at 200%', async ({ page }) => {
+  const server = await stub(page, 0, 'draw-it');
+  await page.setViewportSize({ width: 844, height: 390 });
+  const focusIsOn = (what: ReturnType<typeof button>) => what.evaluate((e) => e === document.activeElement);
+  /** Reaches it with Tab and presses it. A place or an answer keeps the focus. */
+  const press = async (what: ReturnType<typeof button>, mark?: '✓' | '✗') => {
+    for (let i = 0; i < 12 && !(await focusIsOn(what)); i++) await page.keyboard.press('Tab');
+    await expect(what).toBeFocused();
+    await page.keyboard.press(mark === '✗' ? 'Space' : 'Enter');
+    if (!mark) return;
+    await expect(vennReply(page)).toContainText(mark);
+    await expect(what).toBeFocused();
+  };
+  const solve = async (check: () => Promise<void>) => {
+    expect(await drawingFaults(page)).toEqual([]);
+    await press(place(page, 1), '✗');
+    await check();
+    for (const number of [2, 3]) {
+      await page.keyboard.press('Tab'); // the places follow each other
+      await press(place(page, number), '✓');
+      await check();
+    }
+    await press(button(page, 'Test the conclusions'));
+    for (const [index, answer] of drawings[1]!.answers.entries()) {
+      await expect(page.getByText(`Conclusion ${index + 1} of 3`)).toBeVisible();
+      await expect(venn(page).locator('.card')).toBeFocused();
+      if (answer === couldBe) {
+        await press(button(page, mustBe), '✗');
+        await check();
+      }
+      await press(button(page, answer), '✓');
+      await check();
+      await press(button(page, index < 2 ? 'Next conclusion' : 'Continue'));
+    }
+    await expect(heading(page)).toHaveText('Step 2 of 7');
+    await expect(heading(page)).toBeFocused();
+  };
+  await open(page, 'Step 1 of 7', '/lessons/draw-it');
+  await solve(async () => {
+    expect((await vennParts(page)).isBeside).toBe(true);
+    await vennFits(page);
+  });
+
+  server.place = null;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'Step 1 of 7', '/lessons/draw-it');
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  await solve(async () => {
+    expect(await pageFits(page)).toBe(true);
+    const cut = await venn(page).evaluate((root) =>
+      [...root.querySelectorAll('p, h2, button, div')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+    );
+    expect(cut).toEqual([]);
+    const { after, height } = await vennParts(page);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });
