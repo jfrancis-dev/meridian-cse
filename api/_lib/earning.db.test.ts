@@ -282,6 +282,21 @@ describe.concurrent('after a change in the bank', () => {
     await her.expectNoDifferences();
   });
 
+  test('mastering the corrected version on the day of the last review is a gold moment too', { timeout: 40_000 }, async () => {
+    const q = changed;
+    const her = await newLearner('2027-01-05');
+    await her.answers(q, false, 1);
+    for (const day of cycle) {
+      her.at(day);
+      await her.answers(q, true, 1);
+    }
+    her.at(cycle.at(-1)!, '11:00:00');
+    expect(await json(await her.send('/today'))).toMatchObject({ due: 1 }); // the check review
+    // This review was paid an hour ago, so only the mastery pays.
+    expect(await her.answers(q, true)).toEqual([50, 'mastered']);
+    await her.expectNoDifferences();
+  });
+
   test('a question that comes back twice in one day pays one review', async () => {
     const q = easy;
     const her = await newLearner('2027-01-05');

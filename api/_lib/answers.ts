@@ -160,8 +160,8 @@ async function findFeedback(
          'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review, m.reason,
        coalesce(e.xp, 0) as xp,
        -- Mastering a version for the second time pays nothing, but it makes a gold card too.
-       case when e.reviewed then
-         case when e.mastered or (e.latest and m.state = 'mastered') then 'mastered' else 'cracked' end end as card
+       case when e.mastered or (e.reviewed and e.latest and m.state = 'mastered') then 'mastered'
+         when e.reviewed then 'cracked' end as card
      from learner.attempts a
      left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
      left join learner.mistakes m on m.user_id = a.user_id and m.question_id = a.question_id
