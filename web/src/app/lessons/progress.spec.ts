@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
 import { Api } from '../api';
 import { Auth } from '../auth';
+import { DayPlan } from '../day-plan';
 import { Failure } from '../failure';
 import { TODAY_ENTRY } from '../today-entries';
 import { lessonEntry } from './entry';
@@ -177,4 +178,56 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   expect(await next!()).toEqual({ label: 'Lesson: Which way does “if” point?', link: '/lessons/if-then', minutes: 8, started: false });
   saved.push({ slug: 'if-then', ...at(0, true) });
   expect(await next!()).toBeNull();
+});
+
+describe('the end of a lesson that is still kept when Today opens', () => {
+  /** Opens the plan. The server counts the lesson once its end is saved. */
+  function openPlan(due: number) {
+    localStorage.setItem(key, JSON.stringify(at(6, true)));
+    start();
+    const today = vi.fn(async () => {
+      const lessonDone = saved.length > 0;
+      return { open: null, due, diagnostic: undefined, plan: { size: 20, left: lessonDone ? 15 : 20, lessonDone } };
+    });
+    Object.assign(TestBed.inject(Api), { today });
+    const plan = TestBed.inject(DayPlan);
+    plan.open();
+    return { plan, today };
+  }
+  const arrives = () => {
+    saved = [{ slug, ...at(6, true) }];
+    sent.at(-1)!.reply();
+  };
+
+  test.each([
+    ['with a lesson next', 0, null, { kind: 'practice', count: 15 }],
+    ['with reviews due', 3, { kind: 'reviews', count: 3 }, { kind: 'reviews', count: 3 }],
+  ])('goes out, and is the one lesson of the day, %s', async (_name, due, first, then) => {
+    const { plan, today } = openPlan(due);
+    await settle();
+    expect(sent.map((s) => s.place)).toEqual([at(6, true)]);
+    expect(plan.step()).toEqual(first); // reviews needn't wait for it
+    arrives();
+    await vi.waitFor(() => expect(plan.reply()?.plan).toEqual({ size: 20, left: 15, lessonDone: true }));
+    expect(plan.step()).toEqual(then);
+    expect(plan.saved()).toBe(1); // so the level card asks again
+    expect(localStorage).toHaveLength(0);
+    await settle();
+    expect([sent.length, today.mock.calls.length]).toEqual([1, 2]);
+  });
+
+  test('stays kept offline, offers no second lesson, and goes out with the next load', async () => {
+    const { plan } = openPlan(0);
+    await settle();
+    sent[0]!.reply(new Failure('unavailable', null, true));
+    await vi.waitFor(() => expect(plan.step()).toEqual({ kind: 'practice', count: 20 }));
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(at(6, true));
+    expect([sent.length, plan.saved()]).toEqual([1, 0]);
+    void plan.load();
+    await settle();
+    expect(sent).toHaveLength(2);
+    arrives();
+    await vi.waitFor(() => expect(plan.step()).toEqual({ kind: 'practice', count: 15 }));
+    expect(localStorage).toHaveLength(0);
+  });
 });

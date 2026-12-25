@@ -253,7 +253,8 @@ Copy `web/src/app/mistakes/mistake.ts`:
 - After an `await`, check that the screen is still there and still about the same thing.
 - `Api` already refreshes the token and retries. Don't add another retry. Only add a request to its retry list if sending it twice is safe.
 - **What she typed or answered is never lost.** Keep it in `localStorage` until the server has it, always guarded, because the browser may refuse storage.
-  Use the `storage` object in `web/src/app/storage.ts`. Something must also send it again without her: `sendUnsent` does so for answers when Today opens.
+  Use the `storage` object in `web/src/app/storage.ts`. Something must also send it again without her: when Today opens, `sendUnsent` does so for answers, and a
+  module does so through its entry (`today-entries.ts`).
 
 ### Routing
 
@@ -303,7 +304,7 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **After an answer,** the right option is on the screen, above what stays at the bottom, at every size. Her own option, and then the result, come
   into view only as far as that allows (`keepClear` in `result-panel.ts`).
 - **Nothing moves under her finger:** what a reply adds to a screen that she can already use stands below everything there, in the order of the
-  document too. Today keeps room for the longest texts of its main button (`start-plan.ts`).
+  document too. A text that changes has the room of its longest one (`.room` in `start-plan.ts`).
 - **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.

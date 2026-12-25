@@ -22,7 +22,7 @@ export class DayPlan {
   readonly step = this.nextPart.asReadonly();
   /** Why there is no plan. */
   readonly failure = this.problem.asReadonly();
-  /** How often an answer was saved that waited in the browser. */
+  /** How often something was saved that waited in the browser: answers, or what a module keeps. */
   readonly saved = this.sent.asReadonly();
 
   /** Counts the loads, because only the newest one may set anything. */
@@ -39,9 +39,7 @@ export class DayPlan {
     this.nextPart.set(null);
     const visit = this.visit;
     void sendUnsent(this.api).then((saved) => {
-      if (!saved) return;
-      this.sent.update((count) => count + 1);
-      if (visit === this.visit) void this.load(); // there is less to do now
+      if (saved) this.countAgain(visit);
     });
     void this.load();
   }
@@ -59,12 +57,19 @@ export class DayPlan {
     const mine = ++this.newest;
     this.loading = true;
     this.problem.set(null);
+    const sending = this.sendForModules();
     let reply: Today | null = null;
     let step: Step | null = null;
     let error: unknown;
     try {
       const today = await this.api.today();
-      step = nextStep(today, needsLesson(today) ? await this.nextLesson() : null);
+      let lesson: NextLesson | null = null;
+      if (needsLesson(today)) {
+        await sending; // a lesson that she has finished may be on its way
+        if (mine !== this.newest) return;
+        lesson = await this.nextLesson();
+      }
+      step = nextStep(today, lesson);
       reply = today;
     } catch (reason) {
       error = reason;
@@ -82,6 +87,18 @@ export class DayPlan {
     if (!this.loading && !this.step()) void this.load();
     if (this.loading) await new Promise<void>((go) => this.waiting.push(go));
     return this.step();
+  }
+
+  /** Something that waited was saved, so there is less to do now. */
+  private countAgain(visit: number): void {
+    this.sent.update((count) => count + 1);
+    if (visit === this.visit) void this.load();
+  }
+
+  private async sendForModules(): Promise<void> {
+    const visit = this.visit;
+    const saved = await Promise.all(this.entries.map((entry) => entry.sendUnsent?.()));
+    if (saved.includes(true)) this.countAgain(visit);
   }
 
   /** The first lesson that a module offers. If it can't say, the plan has no lesson. */

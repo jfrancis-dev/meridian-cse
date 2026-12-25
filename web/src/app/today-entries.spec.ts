@@ -24,7 +24,8 @@ async function shown(providers: Provider[]) {
   const fixture = TestBed.createComponent(Today);
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
-  expect(element.querySelector('main')!.lastElementChild!.tagName).toBe('APP-THEME-SWITCH');
+  // Only what the reply of the plan brings may stand below it.
+  expect(element.querySelector('app-theme-switch')!.nextElementSibling!.className).toBe('halves more');
   return [...element.querySelectorAll('main button, main a')].map((e) => e.textContent!.trim());
 }
 afterEach(() => vi.unstubAllGlobals());

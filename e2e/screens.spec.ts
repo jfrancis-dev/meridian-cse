@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MistakeCard, MistakeDetail } from '../shared/mistakes.js';
 import type { PublicQuestion } from '../shared/question.js';
-import { heading, pageFits } from './page-checks.js';
+import { heading, pageFits, settle } from './page-checks.js';
 
 const card = (n: number, change: Partial<MistakeCard> = {}): MistakeCard => ({
   questionId: `00000000-0000-4000-8000-00000000000${n}`, topic: { id: 'logic', name: 'Logical reasoning' },
@@ -45,6 +45,18 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
   return arrive;
 }
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/**
+ * Every control of Today that is there before the reply, or the text that takes the place of the main button, with its place
+ * on the page: x, y, width, height. That is its place in the layout, also while a button that was tapped is still moving back.
+ */
+const placesOf = (page: Page) =>
+  page.locator('app-start-plan :is(button, .done), .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label')
+    .evaluateAll((all) => all.map((e) => {
+      const control = e as HTMLElement;
+      let [x, y] = [0, 0];
+      for (let at: HTMLElement | null = control; at; at = at.offsetParent as HTMLElement | null) [x, y] = [x + at.offsetLeft, y + at.offsetTop];
+      return [e.textContent!.trim(), [x, y, control.offsetWidth, control.offsetHeight].join(' ')];
+    }));
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the main button starts once by a tap before the plan arrives, and stays where it is, at ${width}px`, async ({ page }) => {
@@ -62,17 +74,13 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
       }
       await route.fulfill({ json: { ...quiz, id: sent[0]!.id } });
     });
-    /** The main button, or the text that takes its place, "Mixed practice" and every tile, with their places. */
-    const places = () => page.locator('app-start-plan > :first-child, .halves:not(.more) :is(app-start-practice button, a)')
-      .evaluateAll((all) => all.map((e) => [e.textContent!.trim(), JSON.stringify(e.getBoundingClientRect())]));
-
     await page.goto('/');
     await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
     const main = button(page, "Start today's plan");
     await expect(main).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Mixed practice')).toBeInViewport({ ratio: 1 });
-    const before = await places();
-    expect(before.length).toBeGreaterThan(5);
+    const before = await placesOf(page);
+    expect(before.length).toBeGreaterThan(10);
     const { x, y, width: wide, height: high } = (await main.boundingBox())!;
     for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + wide / 2, y + high / 2);
     await expect(button(page, 'Opening…')).toBeVisible();
@@ -80,26 +88,62 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     arrive();
     await expect(page.getByRole('link', { name: 'Continue your practice (3 of 10 answered)' })).toBeVisible();
     await expect.poll(() => sent).toEqual([{ id: expect.any(String), kind: 'review', count: 5 }]);
-    const stays = async (name: string) => expect((await places()).map(([, place]) => place), name).toEqual(before.map(([, place]) => place));
-    await stays('reviews');
+    expect((await placesOf(page)).map(([, place]) => place)).toEqual(before.map(([, place]) => place));
     open();
     await expect(heading(page)).toHaveText('Question 1 of 1');
     expect(sent).toHaveLength(1);
+  });
 
-    // The other parts have the longest texts. Nothing may move for them either.
-    const show = async (name: string, json: object, status = 200) => {
-      await page.route('**/api/today', (route) => route.fulfill({ status, json }));
+for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667, 200], [360, 640, 200], [1366, 768, 100]] as const)
+  test(`no control of Today moves for any text or failure, at ${width}px with text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page); // its reply never comes
+    const open = async () => {
       await page.goto('/');
-      await expect(page.getByText(name)).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
+      if (size !== 100) await page.addStyleTag({ content: `:root { font-size: ${size}% !important; }` });
+    };
+    await open();
+    const before = await placesOf(page);
+    const stays = async (name: string) => {
+      expect((await placesOf(page)).map(([, place]) => place), name).toEqual(before.map(([, place]) => place));
       expect(await pageFits(page), name).toBe(true);
+    };
+    const answers = async (json: object, status = 200) => {
+      await page.unroute('**/api/today');
+      await page.route('**/api/today', (route) => route.fulfill({ status, json }));
+    };
+    const show = async (name: string, json: object, status = 200) => {
+      await answers(json, status);
+      await open();
+      await expect(page.getByText(name)).toBeVisible();
       await stays(name);
     };
-    const nothing = { open: null, due: 0, diagnostic: null, plan };
+    const nothing = { open: null, due: 0, diagnostic: null, plan: { size: 20, left: 20, lessonDone: true } };
+    const failed = { error: 'unavailable', requestId: crypto.randomUUID() };
+    await show('Your plan could not load', failed, 503);
     await show('The test has 40 questions.', nothing);
     await show('Continue the starting test (12 of 40 answered)', { ...nothing, diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } });
-    await show('The other 28 can wait until tomorrow.', { ...nothing, due: 40, plan: { ...plan, left: 12 } });
-    await show('Done for today', { ...nothing, due: 5, plan: { ...plan, left: 0 } });
-    await show('Your plan could not load', { error: 'unavailable', requestId: crypto.randomUUID() }, 503);
+    await show('Done for today', { ...nothing, due: 5, plan: { ...nothing.plan, left: 0 } });
+    await show('The other 28 can wait until tomorrow.', { ...nothing, open: { id: 'p-1', answered: 3, total: 10 }, due: 40, plan: { ...nothing.plan, left: 12 } });
+
+    // A start that fails.
+    await page.route('**/api/sessions', (route) => route.fulfill({ status: 503, json: failed }));
+    await button(page, 'Start 12 reviews').tap();
+    await expect(page.getByRole('alert')).toContainText('Something went wrong');
+    await stays('a start that failed');
+
+    // A later load that fails, while she looks at the end of the page.
+    await answers(failed, 503);
+    const goOn = page.getByRole('link', { name: 'Continue your practice (3 of 10 answered)' });
+    await goOn.scrollIntoViewIfNeeded();
+    await settle(page);
+    const place = await goOn.boundingBox();
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await expect(button(page, "Start today's plan")).toBeAttached();
+    expect(await goOn.boundingBox()).toEqual(place);
+    await stays('a later load that failed');
+    expect(await goOn.boundingBox()).toEqual(place);
   });
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
@@ -126,7 +170,7 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
 test('nothing scrolls sideways at 375px with text at 200%, and no tile or card is cut', async ({ page }) => {
   (await stub(page))();
   for (const [address, last] of [
-    ['/', page.getByRole('radio', { name: 'Dark' })],
+    ['/', page.getByRole('link', { name: /^Continue your practice/ })],
     ['/mistakes', page.getByRole('listitem').nth(5)],
     [`/mistakes/${detail.questionId}`, button(page, 'Retry')],
   ] as const) {
@@ -170,7 +214,7 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
   expect(await reached(page, 10)).toEqual([
     'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'My cards', 'Sounds and vibration On',
-    'Continue your practice (3 of 10 answered)', 'Sign out', 'Automatic',
+    'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);
   await expect(heading(page)).toBeFocused();

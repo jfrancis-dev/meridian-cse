@@ -72,8 +72,12 @@ describe('Today has one filled button', () => {
     await vi.waitFor(() => expect(textsOf('[role=status]')[0]).toContain("doesn't know if reviews are due"));
     expect(filled()).toEqual(["Start today's plan"]);
     expect(all()).toEqual(["Start today's plan", 'Mixed practice', ...tiles]);
-    expect(element.querySelector('app-start-practice button')!.getAttribute('aria-disabled')).toBe('false');
-    expect(textsOf('.code')).toEqual(['If your plan keeps failing to load, send this code: r-1']);
+    expect(textsOf('.code')).toEqual(['If the first button keeps failing, send this code: r-1']);
+    const fetched = vi.spyOn(globalThis, 'fetch');
+    element.querySelector<HTMLButtonElement>('app-start-practice button')!.click();
+    await vi.waitFor(() => expect(fetched.mock.calls.map(([url]) => url)).toContain('/api/sessions'));
+    const [, init] = fetched.mock.calls.find(([url]) => url === '/api/sessions')!;
+    expect(JSON.parse(init!.body as string)).toMatchObject({ kind: 'practice', count: 10 });
   });
 
   test('none after the plan: more practice and the reviews that are due are quiet', async () => {
@@ -154,6 +158,36 @@ describe('the plan', () => {
     page.close();
     document.dispatchEvent(new Event('visibilitychange'));
     expect(page.counts()).toBe(2);
+  });
+
+  test('keeps what stands below if a later load fails, so that nothing moves', async () => {
+    let reply: () => Promise<Response> = replyOf(5, { diagnostic: null });
+    const page = await open(() => reply());
+    await vi.waitFor(() => expect(page.textsOf('.more :is(button, a)')).toHaveLength(2));
+    const before = [...page.element.querySelectorAll('.more :is(button, a)')];
+    reply = refused;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(page.filled()).toEqual(["Start today's plan"]));
+    expect([...page.element.querySelectorAll('.more :is(button, a)')]).toEqual(before);
+    expect(page.element.querySelector('.more')!.lastElementChild!.textContent).toContain('r-1');
+  });
+
+  test('a module sends what it keeps with every load, and what was saved counts at once', async () => {
+    let lessonDone = false;
+    let save!: (saved: boolean) => void;
+    const sendUnsent = vi.fn(() => new Promise<boolean>((resolve) => (save = resolve)));
+    const next = vi.fn(async () => lesson);
+    const today = () => replyOf(0, { open: null, plan: { size: 20, left: lessonDone ? 15 : 20, lessonDone } })();
+    const page = await open(today, [{ provide: TODAY_ENTRY, multi: true, useValue: { next, sendUnsent } }]);
+    await vi.waitFor(() => expect(page.counts()).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(page.filled()).toEqual(["Start today's plan"]); // no second lesson while the first is on its way
+    lessonDone = true;
+    sendUnsent.mockResolvedValue(false);
+    save(true);
+    await vi.waitFor(() => expect(page.filled()).toEqual(['Practise 15 questions']));
+    expect(next).not.toHaveBeenCalled();
+    expect([page.counts(), sendUnsent.mock.calls.length]).toEqual([2, 2]);
   });
 
   test('only the newest load counts', async () => {

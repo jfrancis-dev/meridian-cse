@@ -45,14 +45,35 @@ export class LessonProgress {
     return sent;
   }
 
+  /** Sends every place that is still kept. What fails stays for the next time. True if one was saved. */
+  async sendUnsent(): Promise<boolean> {
+    let saved = false;
+    for (const { slug } of lessons) {
+      const place = this.kept(slug);
+      if (!place) continue;
+      await this.save(slug, place).catch(() => {});
+      saved ||= !this.kept(slug);
+    }
+    return saved;
+  }
+
+  /** True if the server doesn't know yet that she finished a lesson. */
+  keepsAnEnd(): boolean {
+    return lessons.some(({ slug }) => this.kept(slug)?.completed);
+  }
+
   /** What the server knows, after sending what it doesn't know yet. */
   async load(): Promise<LessonList['lessons']> {
     for (const { slug } of lessons) {
-      const key = this.keyOf(slug);
-      const place = key && unsaved(key);
+      const place = this.kept(slug);
       if (place) await this.save(slug, place);
     }
     return (await this.api.lessons()).lessons;
+  }
+
+  private kept(slug: LessonSlug): LessonPlace | null {
+    const key = this.keyOf(slug);
+    return key ? unsaved(key) : null;
   }
 
   /** Null if it is not known who is signed in: then nothing is kept. */

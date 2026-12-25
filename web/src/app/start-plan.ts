@@ -4,43 +4,58 @@ import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
 import type { NewSession } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
-import type { Failure } from './failure';
+import { explain, type Failure } from './failure';
 import { Opening } from './practice/opening';
-import { Problem } from './practice/problem';
 
 /**
  * The main button of Today. It has one job, "do the next part of the plan", so it stays the same element whatever that
  * part is, and a tap before the reply starts the right part once the reply comes.
  */
 @Component({
-  imports: [Problem],
   selector: 'app-start-plan',
   template: `
-    @if (step()?.kind === 'done') {
-      <p #done class="done" tabindex="-1">Done for today</p>
-    } @else {
-      <button #main type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
-        {{ busy() ? 'Opening…' : label() }}
-      </button>
-    }
-    <p class="soft" role="status">{{ line() }}</p>
-    @if (nothingDue()) {
-      <p class="problem" role="alert">There is nothing to review here any more.</p>
-    }
-    @if (failure(); as failure) {
-      <app-problem [failure]="failure" />
-    }
+    <div class="room part" [attr.data-longest]="longestLabel">
+      @if (step()?.kind === 'done') {
+        <p #done class="done" tabindex="-1">Done for today</p>
+      } @else {
+        <button #main type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
+          {{ busy() ? 'Opening…' : label() }}
+        </button>
+      }
+    </div>
+    <div class="room" [attr.data-longest]="noPlan">
+      <p class="soft" role="status">{{ message() ? '' : line() }}</p>
+      @if (message(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+    </div>
   `,
   styles: `
     :host {
       display: grid;
       gap: 0.75rem;
     }
-    /* Room for the longest texts at 375px, so that nothing below moves when the reply comes. */
-    button,
-    .done,
-    .soft {
+    /* Everything in a room stands on the same place as its longest text, which nobody sees or hears. So the room is
+       always high enough, at every width and text size, and nothing below it moves when the text changes. */
+    .room {
+      display: grid;
+    }
+    .room > *,
+    .room::after {
+      grid-area: 1 / 1;
+    }
+    .room::after {
+      content: attr(data-longest);
+      visibility: hidden;
+    }
+    .part {
       min-height: 4.5rem;
+    }
+    /* As in a button. */
+    .part::after {
+      padding: 0.6rem 1.25rem;
+      border: 2px solid;
+      font-weight: 650;
     }
     .done {
       display: grid;
@@ -61,12 +76,20 @@ export class StartPlan {
   protected readonly opening = inject(Opening);
   protected readonly step = this.plan.step;
   protected readonly busy = computed(() => this.opening.id() === this.id);
-  protected readonly failure = signal<Failure | null>(null);
-  protected readonly nothingDue = signal(false);
+  private readonly failure = signal<Failure | null>(null);
+  private readonly nothingDue = signal(false);
+  /** Why the last tap started nothing. It takes the place of the line until the next tap. */
+  protected readonly message = computed(() => {
+    const failure = this.failure();
+    return this.nothingDue() ? 'There is nothing to review here any more.' : failure && explain(failure);
+  });
+  /** The code of a failure of the plan or of this button. Today shows it where it moves nothing. */
+  readonly code = computed(() => (this.failure() ?? this.plan.failure())?.requestId);
+  protected readonly noPlan = noPlan;
+  protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
   protected readonly label = computed(() => labelOf(this.step()));
   protected readonly line = computed(() => {
-    if (this.plan.failure())
-      return "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
+    if (this.plan.failure()) return noPlan;
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
@@ -126,6 +149,10 @@ export class StartPlan {
     } else this.failure.set(failure);
   }
 }
+
+/** The longest text below the button. */
+const noPlan =
+  "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
 
 const progressOf = ({ answered, total }: { answered: number; total: number }) => `(${answered} of ${total} answered)`;
 

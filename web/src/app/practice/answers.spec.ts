@@ -817,9 +817,9 @@ describe('Today', () => {
     return open('/');
   }
 
-  test('offers the open practice below the tiles, if something else comes first', async () => {
+  test('offers the open practice below everything, if something else comes first', async () => {
     const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 1, plan }));
-    const link = () => element.querySelector('.tiles')!.closest('.halves')!.nextElementSibling!.querySelector('a')!;
+    const link = () => element.querySelector('app-theme-switch')!.nextElementSibling!.querySelector('a')!;
     await vi.waitFor(() => expect(link().textContent!.trim()).toBe('Continue your practice (3 of 10 answered)'));
     expect(link().getAttribute('href')).toBe('/practice/s-9');
   });
@@ -828,8 +828,8 @@ describe('Today', () => {
     const { element, button } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 5, plan }));
     await vi.waitFor(() => expect(button('Start 5 reviews')).toBeDefined());
     expect([...element.querySelectorAll('button, a')].map((e) => e.textContent!.trim())).toEqual([
-      'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook',
-      'Continue your practice (3 of 10 answered)', 'Sign out',
+      'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Sign out',
+      'Continue your practice (3 of 10 answered)',
     ]);
     button('Start 5 reviews')!.click();
     await vi.waitFor(() => expect(sent.find((s) => s.url === '/api/sessions')!.body).toMatchObject({ kind: 'review', count: 5 }));

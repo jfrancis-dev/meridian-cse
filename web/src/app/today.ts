@@ -1,6 +1,8 @@
 import { DatePipe, NgComponentOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject } from '@angular/core';
+import { Component, computed, DestroyRef, inject, linkedSignal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import type { Step } from '../../../shared/plan';
+import type { Today as TodayReply } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
@@ -8,6 +10,11 @@ import { SignOutButton } from './sign-out-button';
 import { StartPlan } from './start-plan';
 import { ThemeSwitch } from './theme-switch';
 import { TODAY_ENTRY } from './today-entries';
+
+interface Shown {
+  reply: TodayReply | null;
+  step: Step | null;
+}
 
 @Component({
   imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
@@ -27,7 +34,7 @@ import { TODAY_ENTRY } from './today-entries';
                 <span class="soft">{{ me.examDate | date: 'EEEE, MMMM d, y' }}</span>
               </p>
             </section>
-            <app-start-plan />
+            <app-start-plan #main />
             <app-start-practice [quiet]="true" />
           </div>
           <div class="tiles">
@@ -38,10 +45,12 @@ import { TODAY_ENTRY } from './today-entries';
             }
           </div>
         </div>
-        <!-- What else the reply brings. It stands below both halves, so that nothing above moves when it comes. -->
+        <app-sign-out-button />
+        <app-theme-switch />
+        <!-- What else the reply brings. It stands last, so that no control moves when it comes. -->
         <div class="halves more">
-          @let step = plan.step()?.kind;
-          @if (plan.reply(); as today) {
+          @let step = shown().step?.kind;
+          @if (shown().reply; as today) {
             @if (step === 'done' && today.due > 0) {
               <div><app-start-practice kind="review" [quiet]="true" [label]="'Start reviews (' + today.due + ' due)'" /></div>
             }
@@ -67,12 +76,10 @@ import { TODAY_ENTRY } from './today-entries';
               }
             }
           }
-          @if (plan.failure()?.requestId; as id) {
-            <div><p class="soft code">If your plan keeps failing to load, send this code: {{ id }}</p></div>
+          @if (main.code(); as id) {
+            <div><p class="soft code">If the first button keeps failing, send this code: {{ id }}</p></div>
           }
         </div>
-        <app-sign-out-button />
-        <app-theme-switch />
       </main>
     }
   `,
@@ -109,6 +116,11 @@ export class Today {
   protected readonly plan = inject(DayPlan);
   /** What the modules add, if there are any. */
   protected readonly entries = (inject(TODAY_ENTRY, { optional: true }) ?? []).flatMap((entry) => entry.component ?? []);
+  /** The newest reply. If a later load fails it stays, or the page would get shorter and move under her finger. */
+  protected readonly shown = linkedSignal<Shown, Shown>({
+    source: () => ({ reply: this.plan.reply(), step: this.plan.step() }),
+    computation: (now, before) => (now.reply ? now : (before?.value ?? now)),
+  });
   protected readonly me = computed(() => {
     const state = this.session.state();
     return state.status === 'ready' ? state.me : null;

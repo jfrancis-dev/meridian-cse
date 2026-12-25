@@ -230,6 +230,9 @@ test('a start that fails says so, and the next try sends the same id', async () 
   start = () => refused('unavailable', 503);
   page.main()!.click();
   await vi.waitFor(() => expect(page.element.querySelector('[role=alert]')?.textContent).toContain('Something went wrong'));
+  expect(page.element.querySelector('[role=alert]')!.parentElement).toBe(page.element.querySelector('app-start-plan [role=status]')!.parentElement);
+  expect(page.line()).toBe(''); // the message has its place
+  expect(page.element.querySelector('.more .code')!.textContent).toContain('r-1');
   expect(page.label()).toBe('Practise 8 questions');
   start = () => Response.json({ id: 'any' });
   page.main()!.click();

@@ -11,6 +11,11 @@ export interface TodayEntry {
   component?: Type<unknown>;
   /** The module's part of the daily plan, or null if nothing is left to do. Only the daily plan (`day-plan.ts`) reads it. */
   next?: () => Promise<NextLesson | null>;
+  /**
+   * Sends what the module still keeps in the browser, and gives true if some of it was saved. The daily plan calls it
+   * with every load, and loads again after a true. It never rejects, and `next` is called only when it is over.
+   */
+  sendUnsent?: () => Promise<boolean>;
 }
 
 /**
