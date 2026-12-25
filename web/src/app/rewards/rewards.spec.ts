@@ -123,6 +123,18 @@ test('an answer that waited in the browser pays on the card as soon as it is sav
   expect(localStorage).toHaveLength(0);
 });
 
+test('a wrong answer that waited pays nothing, and still counts for the day on the card at once', async () => {
+  localStorage.setItem('unsent:s-1', JSON.stringify({ id: 'a-1', questionId: 'q-1', chosen: 1, ms: 5 }));
+  const others = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.endsWith('/answers')) return others(url);
+    reply = () => Response.json(me(160, { days: 1, longest: 6, rested: 0 }));
+    return Response.json(feedback(0));
+  });
+  const { lines } = await open(me(160, { days: 0, longest: 6, rested: 0 }));
+  await vi.waitFor(async () => expect((await lines()).slice(4)).toEqual(['Streak: 1 day', 'Longest: 6 days']));
+});
+
 test('opening the app reports no level, however high', async () => {
   await open(me(5000));
   expect(asked).toBe(2);

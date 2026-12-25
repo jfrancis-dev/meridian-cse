@@ -163,6 +163,29 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     expect(await goOn.boundingBox()).toEqual(place);
   });
 
+for (const [name, correct] of [['right', true], ['wrong', false]] as const)
+  test(`no control of Today moves when a kept answer that is ${name} starts a new streak`, async ({ page }) => {
+    (await stub(page))();
+    let streak = { days: 0, longest: 6, rested: 0 };
+    let save!: () => void;
+    const held = new Promise<void>((resolve) => (save = resolve));
+    await page.route('**/api/me', (route) => route.fulfill({ json: { ...me, streak, xp: streak.days && correct ? 170 : 160 } }));
+    await page.route('**/api/sessions/*/answers', async (route) => {
+      await held;
+      streak = { days: 1, longest: 6, rested: 0 };
+      await route.fulfill({ json: { ...detail.explanation, correct, xp: correct ? 10 : 0, card: null, review: null, reason: null } });
+    });
+    await page.addInitScript(() => localStorage.setItem('unsent:s-1', JSON.stringify({ id: 'a-1', questionId: 'q-1', chosen: 1, ms: 5 })));
+    await page.goto('/');
+    await expect(page.getByText('Welcome back. Longest: 6 days')).toBeVisible();
+    await expect(button(page, 'Start 5 reviews')).toBeVisible();
+    const before = await placesOf(page);
+    save();
+    await expect(page.getByText('Streak: 1 day')).toBeVisible();
+    await expect(page.getByText('Longest: 6 days', { exact: true })).toBeVisible();
+    expect(await placesOf(page)).toEqual(before);
+  });
+
 const chest = {
   day: '2027-01-05', kind: 'note', title: 'For after a long day', sticker: null,
   body: `${'You kept going today, and I saw it. '.repeat(20)}\n\n${'Uninterrupted'.repeat(5)}\n\nSee you tonight.`,
