@@ -22,8 +22,8 @@ handoffs, with an example.
 - Keep prompts short: the task id, the specification, and only what the agent can't find itself. Each agent already has
   its instructions.
 - While agents work, don't poll them. End your turn, and you are called when they finish.
-- **Restart after a usage limit.** At the start, check with `CronList` that one job runs every 15 minutes, and create it with
-  `CronCreate` if not (delete an hourly one): "Heartbeat: if an agent is working, end your turn at once. If nothing is running and a task is open,
+- **Restart after a usage limit.** At the start, check with `CronList` that one job runs every 30 minutes, and create it with
+  `CronCreate` if not (delete one with another interval): "Heartbeat: if an agent is working, end your turn at once. If nothing is running and a task is open,
   read claude/sessions.md and continue it." Without it, work stays stopped after the limit resets.
 
 ## Each task
