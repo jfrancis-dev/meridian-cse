@@ -35,7 +35,7 @@ export const drawIt: readonly Step[] = [
   },
   {
     kind: 'rule',
-    text: '“Some” means at least one, maybe all. Where circles overlap, someone can be there, but nobody has to be. A conclusion must be true only if it holds in every case that fits the facts.',
+    text: '“Some” means at least one, maybe all. An overlap only shows that someone can be there. Only a “some” fact promises a person. A conclusion must be true only if it holds in every case that fits the facts.',
   },
   {
     kind: 'venn',
