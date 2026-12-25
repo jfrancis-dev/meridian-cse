@@ -248,6 +248,7 @@ test('a miss, its reason and note, a retry without the answer, and its review wh
   await expect(heading(page)).toBeFocused();
   await expect(page.locator('.verdict')).toHaveCount(2);
   await page.getByLabel('Your note').fill('Read the last line first.');
+  await look(page); // "Save note" may be where the card was
   await page.getByRole('button', { name: 'Save note' }).tap();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
   await page.reload();
