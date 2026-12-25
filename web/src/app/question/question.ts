@@ -17,44 +17,47 @@ let count = 0;
   selector: 'app-question',
   template: `
     @let stimulus = question().stimulus;
-    @if (stimulus) {
-      <div class="stimulus">
-        @if (format(); as format) {
-          <ng-container [ngComponentOutlet]="format" [ngComponentOutletInputs]="{ data: stimulus.data }" />
-        } @else {
-          <p>This question can't be shown yet.</p>
-        }
-      </div>
-    }
-    <div class="side">
-      <p class="stem" [id]="stemId"><app-rich-text [text]="question().stem" /></p>
-      @if (canAnswer()) {
-        <div class="options" role="group" [attr.aria-labelledby]="stemId">
-          @for (option of question().options; track option.position) {
-            @let verdict = verdictFor(option.position);
-            <button
-              type="button"
-              class="quiet"
-              [class.right]="verdict === 'right'"
-              [class.wrong]="verdict === 'wrong'"
-              [class.pressed]="!result() && picked() === option.position"
-              [attr.aria-pressed]="picked() === option.position"
-              [attr.aria-disabled]="picked() !== null"
-              (click)="choose(option.position)"
-            >
-              <app-rich-text [text]="option.body" />
-              @if (verdict === 'right') {
-                <span class="verdict">✓ {{ picked() === option.position ? 'Correct' : 'Correct answer' }}</span>
-              } @else if (verdict === 'wrong') {
-                <span class="verdict">✗ Your answer</span>
-              }
-            </button>
+    <div class="body">
+      @if (stimulus) {
+        <div class="stimulus">
+          @if (format(); as format) {
+            <ng-container [ngComponentOutlet]="format" [ngComponentOutletInputs]="{ data: stimulus.data }" />
+          } @else {
+            <p>This question can't be shown yet.</p>
           }
         </div>
       }
-      <!-- What the parent shows below the options. -->
-      <ng-content />
+      <div class="side">
+        <p class="stem" [id]="stemId"><app-rich-text [text]="question().stem" /></p>
+        @if (canAnswer()) {
+          <div class="options" role="group" [attr.aria-labelledby]="stemId">
+            @for (option of question().options; track option.position) {
+              @let verdict = verdictFor(option.position);
+              <button
+                type="button"
+                class="quiet"
+                [class.right]="verdict === 'right'"
+                [class.wrong]="verdict === 'wrong'"
+                [class.pressed]="!result() && picked() === option.position"
+                [attr.aria-pressed]="picked() === option.position"
+                [attr.aria-disabled]="picked() !== null"
+                (click)="choose(option.position)"
+              >
+                <app-rich-text [text]="option.body" />
+                @if (verdict === 'right') {
+                  <span class="verdict">✓ {{ picked() === option.position ? 'Correct' : 'Correct answer' }}</span>
+                } @else if (verdict === 'wrong') {
+                  <span class="verdict">✗ Your answer</span>
+                }
+              </button>
+            }
+          </div>
+        }
+        <!-- What the parent shows below the options, and below, over both columns, the result. -->
+        <ng-content />
+      </div>
     </div>
+    <ng-content select="app-result-panel" />
   `,
   styles: `
     :host {
@@ -64,12 +67,13 @@ let count = 0;
       min-width: 0;
     }
     /* One column, in which what the parent adds can stick at the bottom of the screen. */
+    .body,
     .side {
       display: contents;
     }
     /* The parent asks for two columns with the class "split". The shorter one stays while the page scrolls. */
     @media (min-width: 48rem) {
-      :host(.split) {
+      :host(.split) .body {
         display: grid;
         grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
         gap: clamp(1rem, 3vw, 2rem);
@@ -86,16 +90,10 @@ let count = 0;
         gap: 1rem;
       }
     }
-    /* On a phone on its side the options are taller than the screen, so nothing stays: both columns scroll with the page.
-       The right one is as tall as the left one, so that what sticks at its bottom is always in reach. */
+    /* On a phone on its side the options are taller than the screen, so nothing stays: both columns scroll with the page. */
     @media (min-width: 48rem) and (max-height: 30rem) {
       :host(.split) :is(.stimulus, .side) {
         position: static;
-      }
-      :host(.split) .side {
-        display: flex;
-        flex-direction: column;
-        align-self: stretch;
       }
     }
     .stem {

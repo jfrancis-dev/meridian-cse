@@ -135,6 +135,11 @@ const oneHour = 3_600_000;
     app-result-panel.explained app-problem {
       scroll-margin-bottom: 5rem;
     }
+    @media (max-height: 30rem) {
+      app-result-panel app-problem {
+        scroll-margin-bottom: 5rem;
+      }
+    }
     app-result-panel button {
       flex: 1 1 auto;
     }
