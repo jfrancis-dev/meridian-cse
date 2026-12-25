@@ -3,6 +3,7 @@ import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
 import { type Reply, StepReply } from './reply';
+import { showAfter } from './show-after';
 
 export interface SorterStep {
   prompt: string;
@@ -44,20 +45,26 @@ export interface SorterStep {
         </div>
       }
     </div>
-    <app-step-reply [reply]="reply()" />
-    @if (sorted()) {
-      @if (index() === step().items.length - 1) {
-        <app-next-step />
-      } @else {
-        <button type="button" (click)="nextConclusion()">Next conclusion</button>
+    <div #after class="after">
+      <app-step-reply [reply]="reply()" />
+      @if (sorted()) {
+        @if (index() === step().items.length - 1) {
+          <app-next-step />
+        } @else {
+          <button type="button" (click)="nextConclusion()">Next conclusion</button>
+        }
       }
-    }
+    </div>
   `,
   styles: `
-    :host {
+    :host,
+    .after {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
       gap: 1rem;
+    }
+    .after {
+      scroll-margin-block: 0.75rem;
     }
     .prompt {
       font-size: 1.125rem;
@@ -132,6 +139,7 @@ export class Sorter {
   private readonly page = inject(DOCUMENT);
   private readonly injector = inject(Injector);
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
+  private readonly after = viewChild.required<ElementRef<HTMLElement>>('after');
 
   protected readonly index = signal(0);
   protected readonly current = computed(() => this.step().items[this.index()]!);
@@ -154,6 +162,7 @@ export class Sorter {
     const name = this.step().buckets[bucket];
     this.sorted.set(right);
     this.reply.set([{ verdict: right ? `✓ ${name}.` : `✗ Not “${name}”.`, why: item.feedback }]);
+    showAfter(this.after, this.injector);
   }
 
   /** The CDK also names the last bucket she passed when she lets go outside of all. */

@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, inp
 import { NextStep } from '../next-step';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
+import { showAfter } from './show-after';
 
 export interface RelationStep {
   prompt: string;
@@ -132,8 +133,7 @@ export class Relation {
 
   private answer(verdict: string, why: string): void {
     this.reply.set([{ verdict, why }]);
-    // The focus stays on her answer. What is new may be below the screen.
-    afterNextRender(() => this.after().nativeElement.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+    showAfter(this.after, this.injector);
   }
 
   private showCard(): void {

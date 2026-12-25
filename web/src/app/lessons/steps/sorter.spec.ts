@@ -14,6 +14,15 @@ const step: SorterStep = {
   ],
 };
 
+let scrolled: Element[];
+beforeEach(() => {
+  scrolled = [];
+  // The test browser has no layout, and may not have this function.
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+});
+
 async function open() {
   TestBed.configureTestingModule({ providers: [provideRouter([]), LessonFlow] });
   const fixture = TestBed.createComponent(Sorter);
@@ -39,6 +48,8 @@ async function open() {
     reply: () => text('[role=status]'),
     buckets: () => [...element.querySelectorAll('.bucket')].map((b) => [...b.querySelectorAll('li')].map((li) => li.textContent)),
     buttons: () => [...element.querySelectorAll('button')].map((b) => b.textContent.trim()),
+    /** What came onto the screen with each reply. */
+    shown: () => scrolled.map((e) => [!!e.querySelector('[role=status]'), e.querySelector('button')?.textContent.trim()]),
   };
 }
 afterEach(() => document.body.replaceChildren());
@@ -64,14 +75,20 @@ test('a wrong bucket says why and keeps the card, and the right one takes it', a
   await page.press('No');
   expect(page.buckets()).toEqual([['First'], [], ['Second']]);
   expect(page.buttons()).toEqual(['Yes', 'Maybe', 'No', 'Continue']);
+  expect(scrolled).toHaveLength(3); // once for each reply
+  expect(page.shown().at(-1)).toEqual([true, 'Continue']);
 });
 
 test('a drop counts like a tap', async () => {
   const page = await open();
+  const focused = document.activeElement;
   await page.drop(3);
   expect(page.reply()).toBe('✗ Not “No”. Because one.');
   await page.drop(1);
   expect([page.reply(), page.buckets()]).toEqual(['✓ Yes. Because one.', [['First'], [], []]]);
+  expect(scrolled).toHaveLength(2);
+  expect(page.shown()[1]).toEqual([true, 'Next conclusion']);
+  expect(document.activeElement).toBe(focused);
 });
 
 test('a card let go outside a bucket, or at its own place, changes nothing', async () => {
@@ -79,6 +96,7 @@ test('a card let go outside a bucket, or at its own place, changes nothing', asy
   await page.drop(1, false);
   await page.drop(0);
   expect([page.card(), page.reply(), page.buckets()]).toEqual(['First', '', [[], [], []]]);
+  expect(page.shown()).toEqual([]);
 });
 
 test('the only live region is there from the start, and a second equal reply is a new element', async () => {

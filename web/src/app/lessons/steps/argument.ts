@@ -2,6 +2,7 @@ import { afterNextRender, Component, computed, ElementRef, inject, Injector, inp
 import { NextStep } from '../next-step';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
+import { showAfter } from './show-after';
 
 export interface ArgumentStep {
   prompt: string;
@@ -122,8 +123,7 @@ export class Argument {
     const right = falls === this.current().falls;
     this.judged.set(right);
     this.reply.set([{ verdict: right ? `✓ ${name}.` : `✗ Not “${name}”.`, why: this.current().feedback }]);
-    // The focus stays on her answer. What is new may be below the screen.
-    afterNextRender(() => this.after().nativeElement.scrollIntoView({ block: 'nearest' }), { injector: this.injector });
+    showAfter(this.after, this.injector);
   }
 
   protected nextIdea(): void {

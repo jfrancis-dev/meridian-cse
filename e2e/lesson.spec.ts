@@ -95,6 +95,16 @@ async function sortByTap(page: Page, step: number) {
   }
 }
 
+/** The reply, and the button that goes on if there is one, are on the screen without a scroll of hers. */
+async function sorterReplyIsSeen(page: Page) {
+  const { top, bottom, height } = await page.locator('app-sorter .after').evaluate((after) => {
+    const { top, bottom } = after.getBoundingClientRect();
+    return { top, bottom, height: innerHeight };
+  });
+  expect(top).toBeGreaterThanOrEqual(0);
+  expect(bottom).toBeLessThanOrEqual(height);
+}
+
 const argument = (page: Page) => page.locator('app-argument');
 const [stands, falls] = ['Yes, it stands', 'No, it falls'] as const;
 /** The right answer to each idea of "Take it away and see", by step. */
@@ -199,11 +209,13 @@ for (const [way, drag] of Object.entries(drags))
       const wrong = (target + 1) % 3;
       await (await drag(page, await middle(page, bucket(page, wrong)))).letGo();
       await expect(reply(page)).toContainText(`✗ Not “${buckets[wrong]}”.`);
+      await sorterReplyIsSeen(page);
       await expect(card(page)).toBeVisible();
       await (await drag(page, await middle(page, bucket(page, target)))).letGo();
       await expect(reply(page)).toContainText(`✓ ${buckets[target]}.`);
       await expect(card(page)).toHaveCount(0);
       await expect(bucket(page, target).locator('li')).toHaveCount(1);
+      await sorterReplyIsSeen(page);
       await look(page);
       await button(page, index < 2 ? 'Next conclusion' : 'Continue').tap();
     }
@@ -211,6 +223,7 @@ for (const [way, drag] of Object.entries(drags))
   });
 
 test('the sorter works by keyboard alone', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 }); // on its side, where the reply is below the buckets and the screen
   await stub(page);
   await open(page, 'Step 1 of 7');
   await expect(heading(page)).toBeFocused();
@@ -227,10 +240,12 @@ test('the sorter works by keyboard alone', async ({ page }) => {
     if (target === 2) {
       await page.keyboard.press('Space');
       await expect(reply(page)).toContainText('✗ Not');
+      await sorterReplyIsSeen(page);
       await tabTo(buckets[target]!);
     }
     await page.keyboard.press('Enter');
     await expect(reply(page)).toContainText('✓');
+    await sorterReplyIsSeen(page);
     await tabTo(index < 2 ? 'Next conclusion' : 'Continue');
     await page.keyboard.press('Enter');
   }
