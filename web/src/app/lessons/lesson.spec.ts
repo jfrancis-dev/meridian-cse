@@ -9,8 +9,10 @@ import { Moments, type Moment } from '../moments';
 
 const slug = 'must-be-true';
 const address = `/lessons/${slug}`;
-const placeKey = `lesson:${slug}`;
-const practiceKey = `lesson-practice:${slug}:4`;
+const placeKey = `lesson:her-id:${slug}`;
+const practiceKey = `lesson-practice:her-id:${slug}:4`;
+/** A sign-in token of this person. */
+const tokenOf = (person: string) => `head.${btoa(JSON.stringify({ sub: person }))}.sign`;
 const refused = (error: string, status: number) => () => Response.json({ error, requestId: 'r-1' }, { status });
 
 const quiz = (id: string): QuizSession => ({
@@ -26,11 +28,13 @@ let server: { place: (LessonPlace & { slug: string }) | null; live: number; sess
 let replies: { save: Reply; start: Reply<NewSession>; topics: Reply; list: Reply };
 let sent: { method: string; url: string; body: unknown }[];
 let moments: Moment['kind'][];
+let person: string;
 
 beforeEach(() => {
   localStorage.clear();
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding())] });
   moments = [];
+  person = 'her-id';
   TestBed.inject(Moments).listen(({ kind }) => void moments.push(kind));
   sent = [];
   server = { place: null, live: 10, sessions: new Map() };
@@ -45,7 +49,7 @@ beforeEach(() => {
     list: () => Response.json({ lessons: server.place ? [server.place] : [] }),
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url === '/api/auth/get-session') return Response.json({ token: 't' });
+    if (url === '/api/auth/get-session') return Response.json({ token: tokenOf(person) });
     if (url === '/api/today') return Response.json({ open: null, due: 0 });
     const body = init?.body ? JSON.parse(init.body as string) : null;
     sent.push({ method: init!.method!, url, body });
@@ -264,6 +268,16 @@ describe('a practice step', () => {
     await inPractice(page);
     expect(starts()).toHaveLength(2);
     expect(localStorage.getItem(practiceKey)).toBe(starts()[1]!.id);
+  });
+
+  test('a kept practice of another person is not opened, and stays for her', async () => {
+    localStorage.setItem(practiceKey, 'her-practice');
+    person = 'other-id';
+    const page = await openAt(4);
+    await inPractice(page);
+    expect(starts().map((s) => s.id)).not.toContain('her-practice');
+    expect(starts()).toHaveLength(1);
+    expect(localStorage.getItem(practiceKey)).toBe('her-practice');
   });
 
   test('any other failure offers another try, with the same id', async () => {

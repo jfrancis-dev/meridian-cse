@@ -29,7 +29,7 @@ interface Stub {
 async function stub(page: Page, step = 0): Promise<Stub> {
   const server: Stub = { place: { step, completed: false }, offline: false, quiz: null, saves: [] };
   const replies = {
-    '/api/auth/get-session': { token: 't' },
+    '/api/auth/get-session': { token: `head.${btoa(JSON.stringify({ sub: 'her-id' }))}.sign` }, // her place is kept under this id
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
     '/api/today': { open: null, due: 0 },
     '/api/topics': { topics: [{ id: 'assumptions', skills: [{ id: 'conclusion-must', live: 10 }] }] },

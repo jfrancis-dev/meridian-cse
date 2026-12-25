@@ -1,19 +1,22 @@
 import { TestBed } from '@angular/core/testing';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
 import { Api } from '../api';
+import { Auth } from '../auth';
 import { Failure } from '../failure';
 import { TODAY_ENTRY } from '../today-entries';
 import { lessonEntry } from './entry';
 import { LessonProgress } from './progress';
 
 const slug = 'must-be-true';
-const key = `lesson:${slug}`;
+const key = `lesson:her-id:${slug}`;
 const at = (step: number, completed = false): LessonPlace => ({ step, completed });
 
 /** Requests wait here until the test answers them. */
 let sent: { place: LessonPlace; reply: (error?: Failure) => void }[];
 let saved: { slug: string; step: number; completed: boolean }[];
 let order: string[];
+/** Who is signed in. */
+let person: string | null;
 
 function start(providers = lessonEntry) {
   [sent, saved, order] = [[], [], []];
@@ -29,12 +32,15 @@ function start(providers = lessonEntry) {
       return { lessons: saved };
     },
   };
-  TestBed.configureTestingModule({ providers: [...providers, { provide: Api, useValue: api }] });
+  TestBed.configureTestingModule({ providers: [...providers, { provide: Api, useValue: api }, { provide: Auth, useValue: { person: () => person } }] });
   return TestBed.inject(LessonProgress);
 }
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  person = 'her-id';
+});
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
@@ -97,6 +103,37 @@ test.each(['{"step":', 'null', '5', '{"step":"1","completed":false}', '{"step":1
     expect(order).toEqual(['get']);
   },
 );
+
+test('a place that was not saved is never sent for another person, and waits for her', async () => {
+  const progress = start();
+  const failed = progress.save(slug, at(3));
+  await settle();
+  sent[0]!.reply(new Failure('unavailable'));
+  await expect(failed).rejects.toMatchObject({ code: 'unavailable' });
+
+  for (const other of ['other-id', null]) {
+    person = other;
+    order.length = 0;
+    await progress.load();
+    expect(order).toEqual(['get']);
+  }
+  person = 'her-id';
+  const loaded = progress.load();
+  await settle();
+  expect(sent.at(-1)!.place).toEqual(at(3));
+  sent.at(-1)!.reply();
+  await loaded;
+  expect(localStorage).toHaveLength(0);
+});
+
+test('while it is not known who is signed in, a place is sent and not kept', async () => {
+  person = null;
+  const save = start().save(slug, at(1));
+  expect(localStorage).toHaveLength(0);
+  await settle();
+  sent[0]!.reply();
+  await save;
+});
 
 test('it works when the browser refuses its storage', async () => {
   for (const method of ['getItem', 'setItem', 'removeItem'] as const)

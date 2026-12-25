@@ -3,6 +3,7 @@ import { Router } from '@angular/router';
 import { lessons, type LessonSlug } from '../../../../shared/lessons';
 import { contents } from '../../lessons/contents';
 import { Api } from '../api';
+import { Auth } from '../auth';
 import { Failure } from '../failure';
 import { Moments } from '../moments';
 import { Session } from '../session';
@@ -14,6 +15,7 @@ import { storage } from '../storage';
 @Injectable()
 export class LessonFlow {
   private readonly api = inject(Api);
+  private readonly auth = inject(Auth);
   private readonly progress = inject(LessonProgress);
   private readonly session = inject(Session);
   private readonly moments = inject(Moments);
@@ -59,7 +61,7 @@ export class LessonFlow {
     if (!slug || from === null || from !== this.place() || this.saving() || this.finished()) return;
     if (this.isLast()) return void this.finish(slug);
     if (this.step()?.kind === 'practice') {
-      storage.remove(practiceKey(slug, from));
+      this.forgetPractice(slug, from);
       void this.router.navigate([], { replaceUrl: true }); // drops ?q= of this practice
     }
     this.show(from + 1);
@@ -96,24 +98,24 @@ export class LessonFlow {
     const [slug, place, step] = [this.slug(), this.place(), this.step()];
     if (!slug || place === null || step?.kind !== 'practice') return;
     const isOver = () => this.isGone(slug) || this.place() !== place;
-    const key = practiceKey(slug, place);
+    const key = this.practiceKey(slug, place);
     const { skill, count } = step;
     this.failure.set(null);
     try {
-      const kept = storage.get(key);
+      const kept = key && storage.get(key);
       const id = kept ?? crypto.randomUUID();
       if (!kept) {
         const { topics } = await this.api.topics();
         if (isOver()) return;
         const live = topics.flatMap(({ skills }) => skills).find((s) => s.id === skill)?.live ?? 0;
         if (live < count) return this.next(place);
-        storage.set(key, id);
+        if (key) storage.set(key, id);
       }
       try {
         await this.api.startSession({ id, kind: 'practice', skill, count });
       } catch (error) {
         if (!(error instanceof Failure) || error.code !== 'not_found' || isOver()) throw error;
-        storage.remove(key);
+        this.forgetPractice(slug, place);
         return kept ? await this.openPractice() : this.next(place); // not hers, or no questions left
       }
       if (!isOver()) this.practiceId.set(id);
@@ -127,10 +129,19 @@ export class LessonFlow {
     return this.destroyRef.destroyed || slug !== this.slug();
   }
 
+  /** A practice belongs to one person. Null if it is not known who is signed in: then its id is not kept. */
+  private practiceKey(slug: LessonSlug, place: number): string | null {
+    const person = this.auth.person();
+    return person && `lesson-practice:${person}:${slug}:${place}`;
+  }
+
+  private forgetPractice(slug: LessonSlug, place: number): void {
+    const key = this.practiceKey(slug, place);
+    if (key) storage.remove(key);
+  }
+
   private fail(error: unknown, isOver: boolean): void {
     const failure = this.session.checkAccess(error);
     if (!isOver) this.failure.set(failure);
   }
 }
-
-const practiceKey = (slug: LessonSlug, place: number) => `lesson-practice:${slug}:${place}`;
