@@ -34,6 +34,8 @@ bash claude/test-copy.sh run npx playwright test --shard=1/2
 bash claude/test-copy.sh run npx playwright test --shard=2/2
 ```
 
+- Send the output of a long run to a log file. If it moves to the background, wait with a command that ends when the run does,
+  never with a fixed `sleep`: `timeout 170 bash -c 'until grep -q "^exit" <log>; do sleep 2; done'; tail -n 30 <log>`.
 - For your own scripts: `bash claude/test-copy.sh run node <file>`, with the address in `E2E_URL`. Never use ports 3000 and 4200.
 - Read the task's code in the copy, `../meridian-test`, but `claude/` only in the main folder.
 - **Never delete the copy, and never run `git worktree remove` or `git clean` on it.** Its `node_modules` is a link to the real one.
@@ -58,7 +60,8 @@ reduced motion, lost connections, two tabs, and earlier screens. List under Outs
 with `E2E:`. That is not a reason to fail. Never call a criterion met if nothing proved it.
 An assumption that no document states is not a requirement: list it under Outstanding, and don't fail for it.
 
-Repeat a test only if it failed, or if the task is about timing or concurrency: then 3 runs are enough. Undo a fix to prove
+Repeat a test only if it failed, or if the task is about timing or concurrency: then 3 runs are enough. Don't measure an older commit to compare,
+unless your prompt asks for it. Undo a fix to prove
 that its test catches the bug only when a "Done when" point asks for it. Do it in the copy, and put
 the files back with `git checkout -- .`.
 

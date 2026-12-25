@@ -30,6 +30,8 @@ or a category C decision is missing, stop and report `BLOCKED`. Don't redesign, 
    Don't run the whole browser suite: the tester does. After a failure, rerun only the failed test, with `-g "<its name>"`.
    Start a browser run like this, with a timeout of 600000. It starts and stops the servers, and takes turns with the testers,
    who use the same test account: `TEST_SLOT=main bash claude/test-copy.sh run npx playwright test e2e/notebook.spec.ts`.
+   Send the output to a log file. If the run moves to the background, wait with a command that ends when the run does,
+   never with a fixed `sleep`: `timeout 170 bash -c 'until grep -q "^exit" <log>; do sleep 2; done'; tail -n 30 <log>`.
    Fix the cause of a failure, never the test, unless the test itself is wrong. Say so in your report if it was. If a failure
    isn't caused by your change, spend at most 5 minutes on it, then report it under Outstanding.
 6. Take screenshots of your screens at 375px, in light and dark, and look at them.

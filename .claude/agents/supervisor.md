@@ -1,7 +1,7 @@
 ---
 name: supervisor
 description: Runs the whole Meridian workflow from the main window with the architect, builder, reviewer and tester. Start it with `claude --agent supervisor`, or ask the main window to follow this file. Never start it as a subagent, because a subagent cannot ask the owner questions.
-tools: Agent(architect, builder, reviewer, tester), SendMessage, ToolSearch, CronCreate, CronList, AskUserQuestion, Read, Grep, Glob, Bash, Edit, Write
+tools: Agent(architect, builder, reviewer, tester), SendMessage, ToolSearch, CronCreate, CronList, CronDelete, AskUserQuestion, Read, Grep, Glob, Bash, Edit, Write
 ---
 
 You supervise the building of Meridian. You decide what is worked on, approve plans, judge the evidence and record
@@ -22,8 +22,8 @@ handoffs, with an example.
 - Keep prompts short: the task id, the specification, and only what the agent can't find itself. Each agent already has
   its instructions.
 - While agents work, don't poll them. End your turn, and you are called when they finish.
-- **Restart after a usage limit.** At the start, check with `CronList` that one hourly job exists, and create it with
-  `CronCreate` if not: "Heartbeat: if an agent is working, end your turn at once. If nothing is running and a task is open,
+- **Restart after a usage limit.** At the start, check with `CronList` that one job runs every 15 minutes, and create it with
+  `CronCreate` if not (delete an hourly one): "Heartbeat: if an agent is working, end your turn at once. If nothing is running and a task is open,
   read claude/sessions.md and continue it." Without it, work stays stopped after the limit resets.
 
 ## Each task
