@@ -1,4 +1,5 @@
 import { Injectable, signal } from '@angular/core';
+import { storage } from '../../storage';
 
 export type Sound = 'tick' | 'correct' | 'missed' | 'cracked' | 'medium' | 'big';
 
@@ -29,7 +30,8 @@ const vibrations: Partial<Record<Sound, number | number[]>> = {
 /** Her sounds and vibration, with one switch for both. Nothing here throws: without sound, everything else still works. */
 @Injectable({ providedIn: 'root' })
 export class Sounds {
-  private readonly state = signal(readSwitch());
+  /** On, unless she turned it off. */
+  private readonly state = signal(storage.get('sounds') !== 'off');
   readonly on = this.state.asReadonly();
   private context: AudioContext | null = null;
   /** The last tick that was scheduled while the sound was stopped. */
@@ -74,11 +76,7 @@ export class Sounds {
   /** Call this inside a tap. Turning it on ticks once. */
   toggle(): void {
     this.state.update((on) => !on);
-    try {
-      localStorage.setItem('sounds', this.on() ? 'on' : 'off');
-    } catch {
-      // Then the choice lasts until a refresh.
-    }
+    storage.set('sounds', this.on() ? 'on' : 'off'); // if it is refused, the choice lasts until a refresh
     this.wake();
     this.play('tick');
   }
@@ -98,13 +96,4 @@ function playNote(context: AudioContext, [pitch, at, length, peak]: Note): Oscil
   oscillator.start(start);
   oscillator.stop(start + length);
   return oscillator;
-}
-
-/** On, unless she turned it off. */
-function readSwitch(): boolean {
-  try {
-    return localStorage.getItem('sounds') !== 'off';
-  } catch {
-    return true;
-  }
 }

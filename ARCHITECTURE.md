@@ -438,7 +438,7 @@ None. If a task finds one, list it here with the task that needs it, and don't b
 - **No CI service, linter or formatter.** The Vercel build runs the unit tests, web tests and type check, and deploys nothing if one fails. The database and
   browser tests run only on the owner's computer, so run them before a commit.
 - SQL files are run by hand. The table in `README.md` says where each one ran.
-- Field styles are copied in four components until F3. `practice/unsent.ts` and `rewards/effects/sounds.ts` guard storage on their own: use `storage` when a task touches them.
+- Field styles are copied in four components until F3.
 - `cse-content` is public, so the answers can be found by someone who looks for them.
 
 ### Keeping this file true
