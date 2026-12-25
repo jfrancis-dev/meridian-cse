@@ -39,6 +39,23 @@ test('a refused token is refreshed once, then the request is sent again', async 
   ]);
 });
 
+test('the notebook filters are sent on iOS 16 too, where URLSearchParams has no size', async () => {
+  const size = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, 'size')!;
+  Reflect.deleteProperty(URLSearchParams.prototype, 'size');
+  try {
+    const calls = fakeServer({
+      '/api/auth/get-session': [() => json({ token: 't' })],
+      '/api/mistakes': [() => json({})],
+      '/api/mistakes?topic=logic&state=mastered': [() => json({})],
+    });
+    await TestBed.inject(Api).mistakes({ topic: 'logic', reason: undefined, state: 'mastered' });
+    await TestBed.inject(Api).mistakes({ topic: undefined });
+    expect(calls.slice(1)).toEqual(['/api/mistakes?topic=logic&state=mastered Bearer t', '/api/mistakes Bearer t']);
+  } finally {
+    Object.defineProperty(URLSearchParams.prototype, 'size', size);
+  }
+});
+
 test('a token that is refused twice shows sign-in', async () => {
   const calls = fakeServer({
     '/api/auth/get-session': [() => json({ token: 't' })],

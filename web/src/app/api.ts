@@ -28,8 +28,9 @@ export class Api {
   }
 
   mistakes(filter: MistakeFilter): Promise<MistakeList> {
-    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value));
-    return this.get<MistakeList>(`/api/mistakes${query.size ? `?${query}` : ''}`);
+    // Not `size`, which iOS 16 does not have.
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value)).toString();
+    return this.get<MistakeList>(`/api/mistakes${query && `?${query}`}`);
   }
 
   mistake(questionId: string): Promise<MistakeDetail> {
