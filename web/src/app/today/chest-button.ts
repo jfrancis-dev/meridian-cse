@@ -26,15 +26,16 @@ import { Chest } from './chest';
     }
     .open {
       display: flex;
+      flex-wrap: wrap; /* with very large text, and then it still fits the room of the main button */
       align-items: center;
       justify-content: center;
-      gap: 0.75rem;
+      gap: 0 0.75rem;
       font-size: 1.125rem;
     }
     svg {
       flex: none;
-      width: 2.5rem;
-      height: 2.5rem;
+      width: 2.25rem;
+      height: 2.25rem;
       overflow: visible;
       fill: none;
       stroke: currentColor;

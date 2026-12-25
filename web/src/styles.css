@@ -99,6 +99,7 @@ h1 {
    room is always high enough, at every width and text size, and nothing below it moves when the text changes. */
 .room {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .room > *,

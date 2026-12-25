@@ -218,6 +218,33 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [360, 640
     expect(cut).toEqual([]);
   });
 
+test('the second half of a double tap on the main button does not open the chest that has just come', async ({ page }) => {
+  const arrive = await stub(page, { plan: { size: 20, left: 0, lessonDone: true } });
+  const sent: string[] = [];
+  page.on('request', (request) => request.method() === 'POST' && sent.push(new URL(request.url()).pathname));
+  await page.route('**/api/chest', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { ready: true, last: null } : { ready: false, last: chest } }));
+  await page.goto('/');
+  const { x, y, width, height } = (await button(page, "Start today's plan").boundingBox())!;
+  const tap = () => page.touchscreen.tap(x + width / 2, y + height / 2);
+  await page.evaluate(() => {
+    const times: number[] = [];
+    Object.assign(window, { times });
+    window.addEventListener('mousedown', (event) => times.push(event.timeStamp), { capture: true });
+  });
+  await tap();
+  arrive();
+  await page.waitForFunction(() => document.querySelector('app-chest-button button'), null, { polling: 'raf' });
+  await tap();
+  const [first, second] = await page.evaluate(() => (window as unknown as { times: number[] }).times);
+  expect(second! - first!, 'or this test proves nothing').toBeLessThan(400);
+  await page.waitForTimeout(500);
+  await expect(button(page, 'Open your chest')).toBeVisible();
+  expect(sent).toEqual([]);
+  await tap();
+  await expect(page.getByRole('heading', { name: 'A note for you' })).toBeFocused();
+  expect(sent).toEqual(['/api/chest']);
+});
+
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the result of the starting test fits, and leads back to Today, at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height });
