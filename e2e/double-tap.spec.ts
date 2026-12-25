@@ -160,7 +160,7 @@ test('double taps on "Back to Today" do nothing on Today', async ({ page }) => {
     sent.length = 0;
     const place = await doubleTap(page, 'Back to Today', gap);
     await expect(heading(page)).toHaveText('Today');
-    expect(await controlAt(page, place)).toMatch(/^(Mixed practice|Choose a topic|Sign out)$/);
+    expect(await controlAt(page, place)).toBe('Practise 20 questions');
     expect(page.url(), `${gap} ms`).toMatch(/:\d+\/$/);
     expect(sent, `${gap} ms`).toEqual([]);
   }
