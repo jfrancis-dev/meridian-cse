@@ -324,7 +324,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
 | XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
-| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and four lessons |
+| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and five lessons |
 | Diagnostic, daily plan, chest | `PLAN.md` 6, 8, `SPEC.md` 10 | | Planned (9a, 9b) |
 | Progress, path, bosses | `PLAN.md` 6, 8 | | Planned (10a, 10b) |
 | Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |

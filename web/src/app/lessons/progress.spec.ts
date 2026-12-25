@@ -172,5 +172,7 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'exact-sentence', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Which way does it run?', link: '/lessons/which-way' });
   saved.push({ slug: 'which-way', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Draw it before you trust it', link: '/lessons/draw-it' });
+  saved.push({ slug: 'draw-it', ...at(0, true) });
   expect(await next!()).toBeNull();
 });

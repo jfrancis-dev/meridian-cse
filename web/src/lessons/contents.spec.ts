@@ -1,5 +1,6 @@
 import { lessons, type LessonInfo } from '../../../shared/lessons';
 import type { Step } from '../app/lessons/step-kinds';
+import { layouts } from '../app/lessons/steps/venn';
 import { contents } from './contents';
 
 const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -40,6 +41,16 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       for (const { text, feedback } of sentences) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: sentence`);
       for (const { text, sentence, feedback } of pairs)
         check(isPair(text) && wordsIn(`${text} ${sentence} ${feedback}`) <= 40, `${name}: pair`);
+    }
+    if (step.kind === 'venn') {
+      const { prompt, facts, drawing, circles, someone, conclusions } = step;
+      const longest = drawing === 'inside' ? [13, 10, 13] : [13, 13, 13]; // or a name crosses a line of the drawing
+      check(new Set(circles).size === 3 && circles.every((c, i) => c.length <= longest[i]!), `${name}: circles`);
+      const meet = layouts[drawing].places.some((place) => someone.in.every((circle) => place.in.includes(circle)));
+      check(someone.in[0] !== someone.in[1] && meet, `${name}: someone`);
+      check(wordsIn(`${prompt} ${facts.join(' ')} ${someone.text}`) <= 40, `${name}: venn`);
+      check(new Set(conclusions.map(({ must }) => must)).size === 2, `${name}: one must be true and one could be false`);
+      for (const { text, feedback } of conclusions) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: conclusion`);
     }
     if (step.kind !== 'sorter') continue;
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
@@ -89,11 +100,31 @@ test('the rules find a bad lesson', () => {
       sentences: [{ text: 'One', exact: true, feedback: 'F' }],
       pairs: [1, 2, 3, 4].map((n) => ({ text: `a : ${n}`, sentence: 'S', fits: n === 1, feedback: 'F' })),
     },
+    {
+      kind: 'venn', prompt: 'word '.repeat(38), facts: ['F', 'G'], drawing: 'inside', circles: ['Same', 'Same', 'C'],
+      someone: { text: 'S', in: [1, 1] }, places: ['1', '2', '3', '4', '5'],
+      conclusions: [
+        { text: 'A', must: true, feedback: 'word '.repeat(40) },
+        { text: 'B', must: true, feedback: 'F' },
+      ],
+    },
+    {
+      kind: 'venn', prompt: 'P', facts: ['F', 'G'], drawing: 'inside', circles: ['Thirteen char', 'Eleven char', 'C'],
+      someone: { text: 'S', in: [0, 2] }, places: ['1', '2', '3', '4', '5'],
+      conclusions: [{ text: 'A', must: true, feedback: 'F' }, { text: 'B', must: false, feedback: 'F' }],
+    },
+    {
+      kind: 'venn', prompt: 'P', facts: ['F', 'G'], drawing: 'apart', circles: ['Thirteen char', 'Eleven char', 'C'],
+      someone: { text: 'S', in: [0, 1] }, places: ['1', '2', '3', '4', '5'],
+      conclusions: [{ text: 'A', must: true, feedback: 'F' }, { text: 'B', must: false, feedback: 'F' }],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
     'step 4: argument', 'step 4: one falls and one stands', 'step 4: idea', 'step 4: idea',
     'step 5: relation', 'step 5: one exact sentence', 'step 5: one pair fits', 'step 5: sentence', 'step 5: pair', 'step 5: pair',
     'step 6: relation', 'step 6: one exact sentence', 'step 6: one pair fits',
+    'step 7: circles', 'step 7: someone', 'step 7: venn', 'step 7: one must be true and one could be false', 'step 7: conclusion',
+    'step 8: circles', 'step 9: someone',
   ]);
 });

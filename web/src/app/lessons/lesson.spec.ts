@@ -47,7 +47,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -425,6 +425,55 @@ describe.each(['exact-sentence', 'which-way'] as const)('%s', (slug) => {
     expect(saves().at(-1)).toEqual({ step: 0, completed: true });
     expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
   });
+});
+
+test('"Draw it before you trust it" is finished by clicks, and a refresh returns to the first part of its puzzle', async () => {
+  const address = '/lessons/draw-it';
+  const steps = contents['draw-it'];
+  const page = await open(address);
+  const refresh = async () => {
+    await page.harness.navigateByUrl('/lessons');
+    await page.harness.navigateByUrl(address);
+  };
+  const says = (text: string) => vi.waitFor(() => expect(page.element.textContent).toContain(text));
+  /** Taps every place, so also each one that fits. */
+  const findPlaces = async () => {
+    await says('Tap each place');
+    page.element.querySelectorAll<HTMLElement>('.place').forEach((place) => place.click());
+    await page.press('Test the conclusions');
+  };
+  let refreshed = 0;
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === 'practice') {
+      await page.shows('Question 1 of 3');
+      const { id, skill, count } = starts().at(-1)!;
+      expect([skill, count]).toEqual(['logic-syllogism', 3]);
+      server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+      await refresh();
+      await page.shows('You got 2 of 3');
+      expect(starts().map((s) => s.id)).toEqual([id, id]);
+      await page.press('Continue');
+      continue;
+    }
+    await page.shows(`Step ${index + 1} of 7`);
+    if (step.kind === 'venn') {
+      await findPlaces();
+      await says('Conclusion 1 of 3');
+      await refresh();
+      await page.shows(`Step ${index + 1} of 7`);
+      refreshed++;
+      await findPlaces();
+      for (const [n, { must }] of step.conclusions.entries()) {
+        await says(`Conclusion ${n + 1} of 3`);
+        await page.press(must ? 'Must be true' : 'Could be false');
+        await page.press(n < 2 ? 'Next conclusion' : 'Continue');
+      }
+    } else await page.press(index < 6 ? 'Continue' : 'Finish lesson');
+  }
+  await page.shows('Lesson finished');
+  expect(refreshed).toBe(3);
+  expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+  expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
 test('with too few questions for its first practice, "Which way does it run?" still has its second', async () => {
