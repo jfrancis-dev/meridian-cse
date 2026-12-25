@@ -29,7 +29,7 @@ results, answers that leak, and access by another user or a non-member. A mistak
 ```bash
 bash claude/test-copy.sh prepare <commit>
 bash claude/test-copy.sh checks            # all checks except the browser, about 1 minute
-bash claude/test-copy.sh run npm run e2e   # starts both servers, runs the command, stops them. Set the timeout to 400000
+bash claude/test-copy.sh run npm run e2e   # starts both servers, runs the command, stops them. Set the timeout to 600000
 ```
 
 - For your own scripts: `bash claude/test-copy.sh run node <file>`, with the address in `E2E_URL`. Never use ports 3000 and 4200.

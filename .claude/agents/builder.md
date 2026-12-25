@@ -20,8 +20,10 @@ small deviation and report it under Decisions. If the design itself has to chang
 3. Build what the specification says and nothing from later tasks.
 4. Write the tests it lists, at least one for each acceptance criterion and for each rule under "Must pass in every session" that you touch.
    Rules the database must hold get a database test. What the learner sees gets a browser test.
-5. While you build, run only the test files you are working on, such as `npx playwright test e2e/notebook.spec.ts`. When
-   the work is finished, run all the checks and the browser tests, with the commands in `CLAUDE.md`. Fix the cause of a failure,
+5. While you build, run only the test files you are working on. When the work is finished, run all the checks with the
+   command in `CLAUDE.md`, and all the browser tests. Start every browser run like this, with a timeout of 600000. It starts
+   and stops the servers, and takes turns with the testers, who use the same test account:
+   `TEST_SLOT=main bash claude/test-copy.sh run npm run e2e`, or `… run npx playwright test e2e/notebook.spec.ts`. Fix the cause of a failure,
    never the test, unless the test itself is wrong. Say so in your report if it was.
 6. Take screenshots of your screens at 375px, in light and dark, and look at them.
 7. Commit on the `build` branch.
