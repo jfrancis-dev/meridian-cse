@@ -7,10 +7,13 @@ import { faintTexts, heading, nextButton, options, pageFits } from './page-check
 
 const slug = 'must-be-true';
 const address = `/lessons/${slug}`;
+const second = '/lessons/take-it-away';
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const card = (page: Page) => page.locator('app-sorter .card');
 const reply = (page: Page) => page.locator('app-sorter [role=status]');
 const bucket = (page: Page, index: number) => page.locator('app-sorter .bucket').nth(index);
+/** "Must it be true?" in the list. */
+const listed = (page: Page) => page.getByRole('listitem').filter({ hasText: 'Must it be true?' });
 /** A person needs a moment to see what is new. A faster tap at the same spot counts as a double tap. */
 const look = (page: Page) => page.waitForTimeout(450);
 
@@ -26,17 +29,17 @@ interface Stub {
   quiz: QuizSession | null;
   saves: LessonPlace[];
 }
-async function stub(page: Page, step = 0): Promise<Stub> {
+async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
   const server: Stub = { place: { step, completed: false }, offline: false, quiz: null, saves: [] };
   const replies = {
     '/api/auth/get-session': { token: `head.${btoa(JSON.stringify({ sub: 'her-id' }))}.sign` }, // her place is kept under this id
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
     '/api/today': { open: null, due: 0 },
-    '/api/topics': { topics: [{ id: 'assumptions', skills: [{ id: 'conclusion-must', live: 10 }] }] },
+    '/api/topics': { topics: [{ id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) }] },
   };
   for (const [path, json] of Object.entries(replies)) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/lessons', (route) =>
-    route.fulfill({ json: { lessons: server.place ? [{ slug, ...server.place }] : [] } }),
+    route.fulfill({ json: { lessons: server.place ? [{ slug: lesson, ...server.place }] : [] } }),
   );
   await page.route('**/api/lessons/*', (route) => {
     const place = route.request().postDataJSON() as LessonPlace;
@@ -66,8 +69,8 @@ async function stub(page: Page, step = 0): Promise<Stub> {
   });
   return server;
 }
-async function open(page: Page, title: string) {
-  await page.goto(address);
+async function open(page: Page, title: string, at = address) {
+  await page.goto(at);
   await expect(heading(page)).toHaveText(title);
 }
 
@@ -84,6 +87,57 @@ async function sortByTap(page: Page, step: number) {
     await look(page);
     if (index < answers[step]!.length - 1) await button(page, 'Next conclusion').tap();
   }
+}
+
+const argument = (page: Page) => page.locator('app-argument');
+const [stands, falls] = ['Yes, it stands', 'No, it falls'] as const;
+/** The right answer to each idea of "Take it away and see", by step. */
+const ideas: Record<number, (typeof stands | typeof falls)[]> = {
+  1: [stands, falls, stands], 3: [stands, stands, falls], 6: [falls, stands],
+};
+/** The same, for the one such step of "Must it be true?". */
+const leaning = [stands, falls];
+
+/** Judges every idea of an `argument` step by tap. With `check`, also wrongly first: it runs before and after each answer. */
+async function judgeByTap(page: Page, right: readonly string[], check?: (moment: 'false' | 'reply') => Promise<void>) {
+  for (const [index, name] of right.entries()) {
+    await expect(page.getByText(`Idea ${index + 1} of ${right.length}`)).toBeVisible();
+    await look(page);
+    await button(page, 'Make it false').tap();
+    await expect(argument(page).locator('.card')).toContainText('Made false:');
+    await check?.('false');
+    await look(page);
+    if (check) {
+      const wrong = name === stands ? falls : stands;
+      await button(page, wrong).tap();
+      await expect(argument(page).getByRole('status')).toContainText(`✗ Not “${wrong}”.`);
+      await check('reply');
+      await look(page);
+    }
+    await button(page, name).tap();
+    await expect(argument(page).getByRole('status')).toContainText(`✓ ${name}.`);
+    await expect(argument(page).locator('.outcome')).toHaveText(name === stands ? 'It stands' : 'It falls');
+    await check?.('reply');
+    await look(page);
+    if (index < right.length - 1) await button(page, 'Next idea').tap();
+  }
+}
+/** Where the parts of an `argument` step are. `all`: from the conclusion to the answers, `after`: the reply and its button. */
+const parts = (page: Page) =>
+  argument(page).evaluate((root) => {
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const [conclusion, card, answers, after] = [box('.conclusion'), box('.card'), box('.answers'), box('.after')];
+    return {
+      height: innerHeight,
+      all: Math.max(conclusion.bottom, answers.bottom) - Math.min(conclusion.top, answers.top),
+      isBeside: conclusion.right <= card.left,
+      after: { top: after.top, bottom: after.bottom },
+    };
+  });
+async function afterIsSeen(page: Page) {
+  const { after, height } = await parts(page);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.bottom).toBeLessThanOrEqual(height);
 }
 
 type Point = { x: number; y: number };
@@ -121,7 +175,7 @@ for (const [way, drag] of Object.entries(drags))
   test(`the sorter works by ${way} drag alone, and a card let go outside changes nothing`, async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 }); // the whole puzzle must be on the screen
     await stub(page);
-    await open(page, 'Step 1 of 6');
+    await open(page, 'Step 1 of 7');
     const text = await card(page).textContent();
 
     // Over a bucket, then outside of all. The CDK still names that bucket.
@@ -147,12 +201,12 @@ for (const [way, drag] of Object.entries(drags))
       await look(page);
       await button(page, index < 2 ? 'Next conclusion' : 'Continue').tap();
     }
-    await expect(heading(page)).toHaveText('Step 2 of 6');
+    await expect(heading(page)).toHaveText('Step 2 of 7');
   });
 
 test('the sorter works by keyboard alone', async ({ page }) => {
   await stub(page);
-  await open(page, 'Step 1 of 6');
+  await open(page, 'Step 1 of 7');
   await expect(heading(page)).toBeFocused();
   const tabTo = async (name: string) => {
     for (let i = 0; i < 8 && !(await button(page, name).evaluate((b) => b === document.activeElement)); i++)
@@ -174,7 +228,7 @@ test('the sorter works by keyboard alone', async ({ page }) => {
     await tabTo(index < 2 ? 'Next conclusion' : 'Continue');
     await page.keyboard.press('Enter');
   }
-  await expect(heading(page)).toHaveText('Step 2 of 6');
+  await expect(heading(page)).toHaveText('Step 2 of 7');
   await expect(heading(page)).toBeFocused();
 });
 
@@ -188,21 +242,21 @@ test('a refresh returns to every step, also right after the tap and after a fail
     await expect(heading(page)).toHaveText(title);
     await look(page);
   };
-  await open(page, 'Step 1 of 6');
-  await returnsTo('Step 1 of 6');
+  await open(page, 'Step 1 of 7');
+  await returnsTo('Step 1 of 7');
   await sortByTap(page, 1);
   await button(page, 'Continue').tap();
-  await returnsTo('Step 2 of 6');
+  await returnsTo('Step 2 of 7');
 
   // No connection: she goes on, and the refresh sends the place once there is one again.
   server.offline = true;
   await button(page, 'Continue').tap();
-  await expect(heading(page)).toHaveText('Step 3 of 6');
+  await expect(heading(page)).toHaveText('Step 3 of 7');
   await expect.poll(() => server.saves.length).toBeGreaterThan(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(server.place).toEqual({ step: 1, completed: false });
   server.offline = false;
-  await returnsTo('Step 3 of 6');
+  await returnsTo('Step 3 of 7');
   expect(server.place).toEqual({ step: 2, completed: false });
   await sortByTap(page, 3);
 
@@ -211,7 +265,7 @@ test('a refresh returns to every step, also right after the tap and after a fail
     b.click();
     location.reload();
   });
-  await returnsTo('Step 4 of 6');
+  await returnsTo('Step 4 of 7');
   await button(page, 'Continue').tap();
 
   await returnsTo('Question 1 of 3');
@@ -233,7 +287,10 @@ test('a refresh returns to every step, also right after the tap and after a fail
   await returnsTo('You got 3 of 3');
   expect(server.quiz!.id).toBe(id);
   await button(page, 'Continue').tap();
-  await returnsTo('Step 6 of 6');
+  await returnsTo('Step 6 of 7');
+  await judgeByTap(page, leaning);
+  await button(page, 'Continue').tap();
+  await returnsTo('Step 7 of 7');
 
   // The last save fails, and a refresh sends it.
   server.offline = true;
@@ -242,35 +299,161 @@ test('a refresh returns to every step, also right after the tap and after a fail
   await expect(page.getByRole('alert')).toContainText('Check your connection');
   server.offline = false;
   await page.goto('/lessons');
-  await expect(page.getByRole('listitem')).toContainText('✓ Done');
+  await expect(listed(page)).toContainText('✓ Done');
   expect(server.place).toEqual({ step: 0, completed: true });
 });
 
+async function doubleTap(page: Page, name: string, gap: number) {
+  await button(page, name).scrollIntoViewIfNeeded();
+  const { x, y } = await middle(page, button(page, name));
+  await look(page);
+  const first = page.touchscreen.tap(x, y);
+  await page.waitForTimeout(gap);
+  await Promise.all([first, page.touchscreen.tap(x, y)]);
+  await look(page);
+}
+
 test('a double tap on "Continue" moves one step, and one on "Finish lesson" finishes once', async ({ page }) => {
   const server = await stub(page);
-  const doubleTap = async (name: string, gap: number) => {
-    await button(page, name).scrollIntoViewIfNeeded();
-    const { x, y } = await middle(page, button(page, name));
-    await look(page);
-    const first = page.touchscreen.tap(x, y);
-    await page.waitForTimeout(gap);
-    await Promise.all([first, page.touchscreen.tap(x, y)]);
-    await look(page);
-  };
   for (const gap of [60, 120, 200, 300]) {
     server.place = { step: 1, completed: false };
-    await open(page, 'Step 2 of 6');
-    await doubleTap('Continue', gap);
-    await expect(heading(page), `${gap} ms`).toHaveText('Step 3 of 6');
+    await open(page, 'Step 2 of 7');
+    await doubleTap(page, 'Continue', gap);
+    await expect(heading(page), `${gap} ms`).toHaveText('Step 3 of 7');
     await expect(reply(page), `${gap} ms`).toHaveText('');
   }
-  server.place = { step: 5, completed: false };
-  await open(page, 'Step 6 of 6');
+  server.place = { step: 6, completed: false };
+  await open(page, 'Step 7 of 7');
   server.saves.length = 0;
-  await doubleTap('Finish lesson', 60);
+  await doubleTap(page, 'Finish lesson', 60);
   await expect(heading(page)).toHaveText('Lesson finished');
   await expect(heading(page)).toBeFocused();
   expect(server.saves).toEqual([{ step: 0, completed: true }]);
+});
+
+test('a double tap on "Make it false" gives no answer, and one on a right answer does not go on', async ({ page }) => {
+  await stub(page, 0, 'take-it-away');
+  for (const gap of [60, 120, 200, 300]) {
+    await open(page, 'Step 1 of 7', second);
+    await doubleTap(page, 'Make it false', gap);
+    await expect(argument(page).locator('.card'), `${gap} ms`).toContainText('Made false:');
+    await expect(argument(page).getByRole('status'), `${gap} ms`).toHaveText('');
+    await doubleTap(page, stands, gap);
+    await expect(argument(page).getByRole('status'), `${gap} ms`).toContainText('✓');
+    await expect(page.getByText('Idea 1 of 3'), `${gap} ms`).toBeVisible();
+    await expect(button(page, 'Next idea'), `${gap} ms`).toBeVisible();
+  }
+});
+
+test('"Take it away and see" can be finished by tap, and each reply is on the screen', async ({ page }) => {
+  test.setTimeout(120_000);
+  const server = await stub(page, 0, 'take-it-away');
+  server.place = null;
+  const check = async (moment: 'false' | 'reply') => {
+    const { all, height } = await parts(page);
+    expect(all).toBeLessThanOrEqual(height);
+    expect(await pageFits(page)).toBe(true);
+    if (moment === 'reply') await afterIsSeen(page);
+  };
+  await open(page, 'Step 1 of 7', second);
+  await judgeByTap(page, ideas[1]!, check);
+  await button(page, 'Continue').tap();
+  await expect(heading(page)).toHaveText('Step 2 of 7');
+  await look(page);
+  await button(page, 'Continue').tap();
+
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await look(page);
+  await button(page, 'Make it false').tap();
+  await look(page);
+  await button(page, stands).tap();
+  await look(page);
+  await button(page, 'Next idea').tap();
+  await expect(page.getByText('Idea 2 of 3')).toBeVisible();
+  await page.reload();
+  await expect(heading(page)).toHaveText('Step 3 of 7');
+  await judgeByTap(page, ideas[3]!, check);
+  await button(page, 'Continue').tap();
+  await expect(heading(page)).toHaveText('Step 4 of 7');
+  await look(page);
+  await button(page, 'Continue').tap();
+  for (const number of [1, 2, 3]) {
+    await expect(heading(page)).toHaveText(`Question ${number} of 3`);
+    await look(page);
+    await options(page).first().tap();
+    await look(page);
+    await button(page, number < 3 ? 'Next question' : 'See results').tap();
+  }
+  await expect(heading(page)).toHaveText('You got 3 of 3');
+  await look(page);
+  await button(page, 'Continue').tap();
+  await expect(heading(page)).toHaveText('Step 6 of 7');
+  await judgeByTap(page, ideas[6]!, check);
+  await button(page, 'Continue').tap();
+  await expect(heading(page)).toHaveText('Step 7 of 7');
+  await look(page);
+  await button(page, 'Finish lesson').tap();
+  await expect(heading(page)).toHaveText('Lesson finished');
+  expect(server.place).toEqual({ step: 0, completed: true });
+});
+
+test('an argument works by keyboard alone on a phone on its side, and fits with text at 200%', async ({ page }) => {
+  const server = await stub(page, 0, 'take-it-away');
+  await page.setViewportSize({ width: 844, height: 390 });
+  const tabTo = async (name: string) => {
+    for (let i = 0; i < 8 && !(await button(page, name).evaluate((b) => b === document.activeElement)); i++)
+      await page.keyboard.press('Tab');
+    await expect(button(page, name)).toBeFocused();
+  };
+  const theCard = argument(page).locator('.card');
+  /** One idea after another. A wrong answer comes first where the right one is the second button. */
+  const judge = async (check: () => Promise<void>) => {
+    for (const [index, name] of ideas[1]!.entries()) {
+      if (index > 0) await expect(theCard).toBeFocused();
+      await tabTo('Make it false');
+      await page.keyboard.press('Enter');
+      await expect(theCard).toBeFocused();
+      if (name === falls) {
+        await tabTo(stands);
+        await page.keyboard.press('Space');
+        await expect(argument(page).getByRole('status')).toContainText('✗ Not');
+        await expect(button(page, stands)).toBeFocused();
+        await check();
+      }
+      await tabTo(name);
+      await page.keyboard.press('Enter');
+      await expect(argument(page).getByRole('status')).toContainText('✓');
+      await expect(button(page, name)).toBeFocused();
+      await check();
+      await tabTo(index < 2 ? 'Next idea' : 'Continue');
+      await page.keyboard.press('Enter');
+    }
+    await expect(heading(page)).toHaveText('Step 2 of 7');
+    await expect(heading(page)).toBeFocused();
+  };
+  await open(page, 'Step 1 of 7', second);
+  await judge(async () => {
+    const { all, height, isBeside } = await parts(page);
+    expect(isBeside).toBe(true);
+    expect(all).toBeLessThanOrEqual(height);
+    expect(await pageFits(page)).toBe(true);
+    await afterIsSeen(page);
+  });
+
+  server.place = null;
+  await page.setViewportSize({ width: 375, height: 667 });
+  await open(page, 'Step 1 of 7', second);
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  await judge(async () => {
+    expect(await pageFits(page)).toBe(true);
+    const cut = await argument(page).evaluate((root) =>
+      [...root.querySelectorAll('p, h2, button, div')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+    );
+    expect(cut).toEqual([]);
+    const { after, height } = await parts(page);
+    expect(after.top).toBeGreaterThanOrEqual(0);
+    expect(after.top).toBeLessThan(height - 48); // its first line
+  });
 });
 
 test('if the lesson files cannot load, it says so, and "Try again" loads them', async ({ page }) => {
@@ -307,11 +490,11 @@ for (const colorScheme of ['light', 'dark'] as const)
     const server = await stub(page, 2);
     const shot = (name: string, atLeast?: number) => looksRight(page, `${name}-${colorScheme}`, atLeast);
     await page.goto('/lessons');
-    await expect(page.getByRole('listitem')).toContainText('Step 3 of 6');
+    await expect(listed(page)).toContainText('Step 3 of 7');
     await shot('list');
 
     await page.getByRole('link', { name: 'Must it be true?' }).tap();
-    await expect(heading(page)).toHaveText('Step 3 of 6');
+    await expect(heading(page)).toHaveText('Step 3 of 7');
     await shot('sorter');
     await look(page);
     await button(page, 'Contradicted').tap();
@@ -331,11 +514,11 @@ for (const colorScheme of ['light', 'dark'] as const)
     expect(await reply(page).evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
     await button(page, 'Continue').tap();
 
-    await expect(heading(page)).toHaveText('Step 4 of 6');
+    await expect(heading(page)).toHaveText('Step 4 of 7');
     await shot('rule');
-    server.place = { step: 5, completed: false };
+    server.place = { step: 6, completed: false };
     await page.reload();
-    await expect(heading(page)).toHaveText('Step 6 of 6');
+    await expect(heading(page)).toHaveText('Step 7 of 7');
     await shot('recap');
     server.offline = true;
     await button(page, 'Finish lesson').tap();
@@ -436,15 +619,15 @@ test.describe('with the real API', () => {
     await expect(heading(page)).toHaveText('Lessons');
     await look(page);
     await page.getByRole('link', { name: 'Must it be true?' }).tap();
-    await returnsTo('Step 1 of 6');
+    await returnsTo('Step 1 of 7');
     await sortByTap(page, 1);
     await button(page, 'Continue').tap();
-    await returnsTo('Step 2 of 6');
+    await returnsTo('Step 2 of 7');
     await button(page, 'Continue').tap();
-    await returnsTo('Step 3 of 6');
+    await returnsTo('Step 3 of 7');
     await sortByTap(page, 3);
     await button(page, 'Continue').tap();
-    await returnsTo('Step 4 of 6');
+    await returnsTo('Step 4 of 7');
     await button(page, 'Continue').tap();
     await returnsTo('Question 1 of 3');
 
@@ -469,12 +652,15 @@ test.describe('with the real API', () => {
     await returnsTo((await heading(page).textContent())!);
     expect(started.size).toBe(1);
     await button(page, 'Continue').tap();
-    await returnsTo('Step 6 of 6');
+    await returnsTo('Step 6 of 7');
+    await judgeByTap(page, leaning);
+    await button(page, 'Continue').tap();
+    await returnsTo('Step 7 of 7');
     await button(page, 'Finish lesson').tap();
     await expect(heading(page)).toHaveText('Lesson finished');
     await look(page);
     await page.getByRole('link', { name: 'All lessons' }).tap();
-    await expect(page.getByRole('listitem')).toContainText('✓ Done');
+    await expect(listed(page)).toContainText('✓ Done');
     const { rows } = await owner.query(
       `select xp from learner.xp_events where kind = 'lesson' and ref = $2
          and user_id = (select id::text from neon_auth."user" where email = $1)`,

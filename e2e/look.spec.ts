@@ -182,17 +182,25 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
 
   server.step = 2;
   await page.goto('/lessons');
-  await expect(page.getByRole('listitem')).toContainText('Step 3 of 6');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Must it be true?' })).toContainText('Step 3 of 7');
   await check('lessons');
   await showsFocus('lessons');
-  await show('/lessons/must-be-true', 'Step 3 of 6', 'lesson-sorter');
+  await show('/lessons/must-be-true', 'Step 3 of 7', 'lesson-sorter');
   server.step = 3;
-  await show('/lessons/must-be-true', 'Step 4 of 6', 'lesson-rule');
+  await show('/lessons/must-be-true', 'Step 4 of 7', 'lesson-rule');
   server.quiz = { ...server.quiz, id: crypto.randomUUID(), finishedAt: null };
   server.step = 4;
   await show('/lessons/must-be-true', 'Question 1 of 3', 'lesson-practice');
   server.step = 5;
-  await show('/lessons/must-be-true', 'Step 6 of 6', 'lesson-recap');
+  await page.goto('/lessons/must-be-true');
+  for (const name of ['Make it false', 'Yes, it stands', 'Next idea', 'Make it false', 'No, it falls']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-argument .fallen')).toHaveCSS('transform', 'none'); // with reduced motion nothing tilts
+  await check('lesson-argument');
+  server.step = 6;
+  await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();
   await expect(heading(page)).toHaveText('Lesson finished');
   await check('lesson-finished');
