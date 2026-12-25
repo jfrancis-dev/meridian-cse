@@ -268,6 +268,20 @@ describe('a chest that keeps her waiting', () => {
     await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Yesterday']));
   });
 
+  test('and a newer one do not replace what is drawn, until the next Today', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Yesterday']));
+    const before = below(page);
+    look = () => ({ ready: false, last: lastOf() }); // opened on another screen
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(page.button()).toBeNull());
+    await pause();
+    expect(below(page)).toEqual(before);
+    await page.leave();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+  });
+
   test('is there at once when she opens it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let arrive!: (response: Response) => void;

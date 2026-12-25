@@ -22,7 +22,7 @@ export class Chest implements RewardState {
     this.session.state();
     return null;
   });
-  /** What Today shows of it. A chest that comes too late waits for the next opening of Today, or it would move the rest. */
+  /** What Today shows of it. A chest that comes with a later load waits for the next opening of Today, or it would move the rest. */
   readonly last = linkedSignal<ChestState['last']>(() => {
     this.session.state();
     return null;
@@ -140,9 +140,9 @@ export class Chest implements RewardState {
     this.loadFailure.set(null);
   }
 
-  /** Lets Today draw what is known now, unless a chest would push aside what she already uses. Then it waits for a tap or the next visit. */
+  /** Lets Today draw what is known now. What is already drawn, also nothing, changes only by her tap or at the next visit, or it would move the rest. */
   private settleView(): void {
-    if (this.drawn && !this.last()) this.settledFor.set(this.plan.reply());
+    if (this.drawn) this.settledFor.set(this.plan.reply());
     else this.show();
   }
 

@@ -13,7 +13,7 @@ export interface RewardState {
   /** She has tapped another button since, so a problem with a tap is over. */
   dismiss(): void;
   /** The plan has a new reply, and the reward doesn't know yet what it shows. Today then waits with the block below, so it
-   * may not last long. Content that was empty after it stays empty until her tap or the next Today. */
+   * may not last long. What the content shows after it, also nothing, stays the same until her tap or the next Today. */
   readonly waiting: Signal<boolean>;
 }
 
