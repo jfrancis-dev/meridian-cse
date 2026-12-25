@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import pg from 'pg';
 
 process.loadEnvFile('.env.development.local');
@@ -9,12 +12,33 @@ const cookieName = '__Secure-neon-auth.session_token';
 
 async function signIn(page: Page, who: string, password = E2E_PASSWORD!) {
   await page.goto('/');
+  await page.waitForTimeout(2000); // Neon Auth refuses a sixth sign-in within 10 seconds
   await page.getByLabel('Email').fill(`${who}@example.com`);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).tap();
 }
 
 const today = (page: Page) => page.getByRole('heading', { name: 'Today' });
+
+// One sign-in, shared by the tests that are not about signing in. It is a secret, so it stays out of the repo.
+let folder: string;
+const savedSignIn = () => join(folder, 'member.json');
+
+test.beforeAll(async ({ browser }) => {
+  folder = mkdtempSync(join(tmpdir(), 'cse-e2e-'));
+  const page = await browser.newPage();
+  await signIn(page, 'member');
+  await expect(today(page)).toBeVisible();
+  await page.context().storageState({ path: savedSignIn() });
+  await page.close();
+});
+test.afterAll(() => rmSync(folder, { recursive: true, force: true }));
+
+async function openSignedIn(page: Page) {
+  await page.context().addCookies(JSON.parse(readFileSync(savedSignIn(), 'utf8')).cookies);
+  await page.goto('/');
+  await expect(today(page)).toBeVisible();
+}
 
 test('signs in by keyboard, survives a refresh, and signs out', async ({ page }) => {
   await page.goto('/');
@@ -31,7 +55,9 @@ test('signs in by keyboard, survives a refresh, and signs out', async ({ page })
   await expect(today(page)).toBeVisible();
 
   const signOut = page.getByRole('button', { name: 'Sign out' });
-  await page.keyboard.press('Tab');
+  // Practice, perhaps reviews and "Continue your practice", topics, notebook, what the modules add, sign out.
+  for (let i = 0; i < 12 && !(await signOut.evaluate((b) => b === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Email')).toBeVisible();
@@ -110,8 +136,7 @@ test('a wrong password says so in words, and the form still works', async ({ pag
 });
 
 test('a server that fails offers another try and shows the request id', async ({ page }) => {
-  await signIn(page, 'member');
-  await expect(today(page)).toBeVisible();
+  await openSignedIn(page);
   await page.route('**/api/me', (route) =>
     route.fulfill({ status: 503, json: { error: 'unavailable', requestId: 'abc-123' } }),
   );
@@ -119,6 +144,43 @@ test('a server that fails offers another try and shows the request id', async ({
   await expect(page.getByText('abc-123')).toBeVisible();
   await page.unroute('**/api/me');
   await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(today(page)).toBeVisible();
+});
+
+test('sign-in tells a server failure, with its request id, from a lost connection', async ({ page }) => {
+  const address = '**/api/auth/sign-in/email';
+  const requestId = '3f2b8c1e-5d47-4a90-9e6b-7c1d2f3a4b5c';
+  await page.route(address, (route) => route.fulfill({ status: 503, json: { error: 'unavailable', requestId } }));
+  await signIn(page, 'member');
+  await expect(page.getByText(requestId)).toBeVisible();
+  await expect(page.getByRole('alert')).not.toContainText('connection');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await page.screenshot({ path: `test-results/sign-in-failed-${colorScheme}.png` });
+  }
+
+  // A code that sign-in does not expect is the app's fault too, so it shows its id.
+  await page.unroute(address);
+  await page.route(address, (route) => route.fulfill({ status: 404, json: { error: 'not_found', requestId: 'other-id' } }));
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByText('other-id')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong in the app');
+
+  // An answer that is not from the API, such as the host's own error page, has no id.
+  await page.unroute(address);
+  await page.route(address, (route) => route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' }));
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByText('send this code')).toBeHidden();
+  await expect(page.getByRole('alert')).toContainText('Something went wrong in the app');
+
+  await page.unroute(address);
+  await page.route(address, (route) => route.abort());
+  await page.getByRole('button', { name: 'Sign in' }).tap();
+  await expect(page.getByRole('alert')).toContainText('Check your connection');
+
+  await page.unroute(address);
+  await page.getByRole('button', { name: 'Sign in' }).tap();
   await expect(today(page)).toBeVisible();
 });
 
@@ -133,8 +195,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const button = page.getByRole('button', { name: 'Sign in' });
     expect(await button.evaluate((b) => getComputedStyle(b).transitionDuration)).toBe('0s');
     await page.screenshot({ path: `test-results/sign-in-${colorScheme}.png` });
-    await signIn(page, 'member');
-    await expect(today(page)).toBeVisible();
+    await openSignedIn(page);
     expect(await fits()).toBe(true);
     await page.screenshot({ path: `test-results/today-${colorScheme}.png` });
   });

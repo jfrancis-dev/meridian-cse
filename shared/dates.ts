@@ -7,8 +7,13 @@ const manila = new Intl.DateTimeFormat('en-CA', {
 });
 
 /** The date in Manila as YYYY-MM-DD. */
-export function manilaToday(now: Date = new Date()): string {
+export function manilaToday(now: Date): string {
   return manila.format(now);
+}
+
+/** The YYYY-MM-DD date that many days after another. */
+export function addDays(date: string, days: number): string {
+  return new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** Whole days from one YYYY-MM-DD date to another. Negative if `to` is earlier. */

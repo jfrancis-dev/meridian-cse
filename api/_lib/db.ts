@@ -38,6 +38,9 @@ export function createDb(connectionString: string): Db {
     async withUser(userId, fn) {
       const tx = await pool.connect();
       let broken: Error | undefined;
+      // The pool listens only while a connection is idle. Without this, a drop ends the process.
+      const onDrop = (error: Error) => (broken = error);
+      tx.on('error', onDrop);
       try {
         await tx.query('begin');
         // `true`: this transaction only, because pooled connections are shared.
@@ -49,13 +52,17 @@ export function createDb(connectionString: string): Db {
         );
         if (!rows[0]) throw new AppError('not_member');
         const result = await fn(tx, rows[0]);
-        await tx.query('commit');
+        if (broken) throw broken;
+        // After a failed query that `fn` caught, Postgres answers COMMIT with ROLLBACK, not an error.
+        const { command } = await tx.query('commit');
+        if (command !== 'COMMIT') throw new Error('the transaction was rolled back');
         return result;
       } catch (error) {
         await tx.query('rollback').catch((e: Error) => (broken = e));
         throw error;
       } finally {
         tx.release(broken); // a connection that cannot roll back is thrown away
+        tx.off('error', onDrop); // only now: release() has put the pool's own listener back
       }
     },
 

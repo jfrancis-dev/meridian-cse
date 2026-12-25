@@ -14,6 +14,7 @@ const other = `test-${run}-other`;
 const stranger = `test-${run}-stranger`; // has an account, but is not a member
 const tables = [
   'sessions', 'attempts', 'mistakes', 'lesson_progress', 'xp_events', 'surprises', 'reports',
+  'mistake_changes',
 ];
 
 let db: Db;
@@ -38,11 +39,12 @@ beforeAll(async () => {
     await tx.query(`insert into learner.lesson_progress (user_id, lesson_slug) values ($1, 'x')`, [her]);
     await tx.query(`insert into learner.xp_events (user_id, kind, ref, xp) values ($1, 'correct', 'q', 10)`, [her]);
     await tx.query(`insert into learner.reports (id, user_id, question_id, version, reason) values ($1, $2, $3, 1, 'other')`, [randomUUID(), her, questionId]);
+    await tx.query(`insert into learner.mistake_changes (user_id, question_id, kind, changed_at) values ($1, $2, 'hidden', now())`, [her, questionId]);
   });
 });
 
 afterAll(async () => {
-  for (const table of ['reports', 'surprises', 'xp_events', 'lesson_progress', 'mistakes', 'attempts', 'sessions', 'members'])
+  for (const table of ['reports', 'surprises', 'xp_events', 'lesson_progress', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
     await owner.query(`delete from learner.${table} where user_id = any($1)`, [[her, other]]);
   await owner.end();
   await db.close();
@@ -76,6 +78,14 @@ describe('one user cannot reach another', () => {
         tx.query(`insert into learner.xp_events (user_id, kind, ref, xp) values ($1, 'mock', 'x', 100)`, [her]),
       ),
     ).rejects.toMatchObject({ code: '42501' });
+    await expect(
+      db.withUser(other, (tx) =>
+        tx.query(
+          `insert into learner.mistake_changes (user_id, question_id, kind, changed_at) values ($1, $2, 'restored', now())`,
+          [her, questionId],
+        ),
+      ),
+    ).rejects.toMatchObject({ code: '42501' });
   });
 });
 
@@ -97,19 +107,56 @@ describe('withUser', () => {
   });
 
   test('the user id does not leak to the next use of a pooled connection', async () => {
-    const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 1 });
+    // One query for everything, so it runs on one connection, with the id of that connection.
+    const look = `select pg_backend_pid() as pid,
+      ${['members', ...tables].map((t) => `(select count(*) from learner.${t})`).join(' + ')} as seen`;
+    // Straight to the database: Neon's pooler may use another connection after each commit.
+    const direct = createDb(DATABASE_URL!.replace('-pooler.', '.'));
     try {
-      const tx = await pool.connect();
-      await tx.query('begin');
-      await tx.query(`select set_config('app.user_id', $1, true)`, [her]);
-      expect((await tx.query('select 1 from learner.members')).rowCount).toBe(1);
-      await tx.query('commit');
-      tx.release();
-      for (const table of ['members', ...tables])
-        expect((await pool.query(`select 1 from learner.${table}`)).rowCount).toBe(0);
+      let pooled!: pg.PoolClient;
+      const inside = await direct.withUser(her, async (tx) => {
+        pooled = tx;
+        return (await tx.query(look)).rows[0];
+      });
+      expect(Number(inside.seen)).toBe(1 + tables.length);
+      // The same connection, back in the pool, with no user set.
+      const after = (await pooled.query(look)).rows[0];
+      expect(after).toEqual({ pid: inside.pid, seen: '0' });
     } finally {
-      await pool.end();
+      await direct.close();
     }
+  });
+
+  test('a connection that drops while in use is a normal failure, and is replaced', async () => {
+    let dropped!: pg.PoolClient;
+    await expect(
+      db.withUser(her, async (tx) => {
+        dropped = tx;
+        await tx.query(`insert into learner.lesson_progress (user_id, lesson_slug) values ($1, 'drop')`, [her]);
+        // On its own tick, like a real drop: with no listener, this ends the process.
+        await new Promise<void>((resolve) => {
+          setImmediate(() => {
+            setImmediate(resolve);
+            tx.emit('error', new Error('connection lost'));
+          });
+        });
+      }),
+    ).rejects.toThrow('connection lost');
+    const next = await db.withUser(her, async (tx) => ({
+      same: tx === dropped,
+      rows: (await tx.query('select 1 from learner.lesson_progress')).rowCount,
+    }));
+    expect(next).toEqual({ same: false, rows: 1 });
+  });
+
+  test('a commit that saved nothing is an error, even if the work hid its own failure', async () => {
+    await expect(
+      db.withUser(her, async (tx) => {
+        await tx.query(`insert into learner.lesson_progress (user_id, lesson_slug) values ($1, 'lost')`, [her]);
+        await tx.query('select 1 / 0').catch(() => {});
+      }),
+    ).rejects.toThrow('rolled back');
+    expect(await count(her, 'lesson_progress')).toBe(1);
   });
 });
 
@@ -124,6 +171,8 @@ describe('cse_app has only the rights it needs', () => {
     ['add a member', `insert into learner.members (user_id) values ('x')`],
     ['edit a saved attempt', `update learner.attempts set correct = true where false`],
     ['delete an attempt', `delete from learner.attempts where false`],
+    ['edit a bank change', `update learner.mistake_changes set kind = 'hidden' where false`],
+    ['delete a bank change', `delete from learner.mistake_changes where false`],
     ['change earned XP', `update learner.xp_events set xp = 1000 where false`],
     ['create a surprise', `insert into learner.surprises (user_id, kind, title) values ('x', 'note', 'x')`],
     ['read sign-in accounts', `select 1 from neon_auth."user"`],

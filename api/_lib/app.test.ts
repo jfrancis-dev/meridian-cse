@@ -24,6 +24,7 @@ function setup(overrides: Partial<Services> = {}, upstream = vi.fn<typeof fetch>
       return 'user-1';
     },
     signIn: signInRoutes('https://auth.test/neondb/auth', upstream),
+    clock: () => new Date('2027-01-03T16:00:00Z'),
     log: (line) => lines.push(line),
     ...overrides,
   });
@@ -40,7 +41,7 @@ test('health needs no token; everything else does', async () => {
   const { app, lines } = setup();
   expect((await app.request('/api/health')).status).toBe(200);
   expect(JSON.parse(lines[0]!)).toMatchObject({ route: 'GET /api/health', status: 200 });
-  for (const path of ['/api/me', '/api/unknown']) {
+  for (const path of ['/api/me', '/api/topics', '/api/today', '/api/mistakes', `/api/sessions/${crypto.randomUUID()}`, '/api/unknown']) {
     const response = await app.request(path);
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ error: 'signed_out', requestId: expect.any(String) });
@@ -60,6 +61,81 @@ test('a database error reaches neither the reader nor the log in words', async (
     error: 'unavailable',
     cause: 'Error 42P01',
   });
+});
+
+test('a bad session request is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const headers = { authorization: 'Bearer good' };
+  const good = { id: crypto.randomUUID(), kind: 'practice', count: 10 };
+  const bad = [
+    undefined, '{', 'null', '[]', '{}',
+    ...[
+      { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'diagnostic' }, { kind: 'boss' }, { kind: undefined },
+      { count: 0 }, { count: 51 }, { count: 1.5 }, { count: '10' }, { count: undefined },
+      { topic: 1 }, { topic: '' }, { topic: 'a\0' }, { skill: null }, { question: crypto.randomUUID() }, { kind: 'review', question: 'x' },
+    ].map((change) => JSON.stringify({ ...good, ...change })),
+  ];
+  for (const body of bad) {
+    const response = await app.request('/api/sessions', { method: 'POST', headers, body });
+    expect(response.status, body).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+  }
+  const response = await app.request('/api/sessions/not-a-uuid', { headers });
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: 'not_found', requestId: expect.any(String) });
+  expect(withUser).not.toHaveBeenCalled();
+});
+
+test('a bad answer or report is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const send = (path: string, body?: string) =>
+    app.request(`/api${path}`, { method: 'POST', headers: { authorization: 'Bearer good' }, body });
+  const id = crypto.randomUUID();
+  const answer = { id, questionId: id, chosen: 1, ms: 0 };
+  const report = { id, questionId: id, version: 1, reason: 'other' };
+  const bad: [string, object, object[]][] = [
+    [`/sessions/${id}/answers`, answer, [
+      { id: 'x' }, { id: undefined }, { questionId: 'x' }, { questionId: undefined },
+      { chosen: 0 }, { chosen: 5 }, { chosen: 1.5 }, { chosen: '1' }, { chosen: null },
+      { ms: -1 }, { ms: 3_600_001 }, { ms: 0.5 }, { ms: undefined },
+    ]],
+    ['/reports', report, [
+      { id: 'x' }, { questionId: 'x' }, { version: 0 }, { version: 1.5 }, { version: 2 ** 31 }, { version: undefined },
+      { reason: 'rude' }, { reason: undefined }, { note: 'a\0' }, { note: 'a'.repeat(1001) }, { note: 1 }, { note: null },
+    ]],
+  ];
+  for (const [path, good, changes] of bad)
+    for (const body of [undefined, '{', 'null', '[]', ...changes.map((change) => JSON.stringify({ ...good, ...change }))]) {
+      const response = await send(path, body);
+      expect(response.status, body).toBe(400);
+      expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+    }
+  for (const path of ['/sessions/not-a-uuid/answers', '/sessions/not-a-uuid/finish'])
+    expect((await send(path, JSON.stringify(answer))).status).toBe(404);
+  expect(withUser).not.toHaveBeenCalled();
+});
+
+test('a bad mistake request is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app, lines } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const send = (path: string, method = 'GET', body?: string) =>
+    app.request(`/api/mistakes${path}`, { method, headers: { authorization: 'Bearer good' }, body });
+  for (const query of ['reason=lazy', 'reason=', 'state=hidden', 'state=due', 'topic=', 'topic=a%00', 'reason=rushed&state=x'])
+    expect((await send(`?${query}`)).status, query).toBe(400);
+  const bad = [
+    undefined, '{', 'null', '[]', '{}',
+    ...[
+      { reason: 'lazy' }, { reason: null }, { reason: '' }, { note: null }, { note: 1 }, { note: 'a\0' },
+      { note: 'a'.repeat(1001) }, { reason: 'lazy', note: 'Good' }, { state: 'mastered' },
+    ].map((body) => JSON.stringify(body)),
+  ];
+  for (const body of bad) expect((await send(`/${crypto.randomUUID()}`, 'PATCH', body)).status, body).toBe(400);
+  expect((await send('/not-a-uuid')).status).toBe(404);
+  expect((await send('/not-a-uuid', 'PATCH', '{"reason":"rushed"}')).status).toBe(404);
+  expect(withUser).not.toHaveBeenCalled();
+  expect(lines.join()).not.toMatch(/lazy|Good|hidden/); // never a note or a query
 });
 
 test('sign-in sets a first-party cookie and hides the session token', async () => {

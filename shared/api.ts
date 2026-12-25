@@ -30,5 +30,7 @@ export const me = z.object({
   dailyMinutes: z.number().int(),
   daysLeft: z.number().int(),
   xp: z.number().int(),
+  /** Days with enough answers: in a row now, and the most ever. `rested` counts the rest days since the last of them. */
+  streak: z.object({ days: z.number().int(), longest: z.number().int(), rested: z.number().int() }).optional(),
 });
 export type Me = z.infer<typeof me>;

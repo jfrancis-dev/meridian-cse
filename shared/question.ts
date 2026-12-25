@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+/** What a question is about, shown above it. Charts and figures get their exact shape when they are built. */
+export const stimulus = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('passage'),
+    data: z.object({ title: z.string(), paragraphs: z.array(z.string()) }),
+  }),
+  z.object({
+    kind: z.literal('table'),
+    data: z.object({
+      caption: z.string(),
+      columns: z.array(z.string()),
+      rows: z.array(z.array(z.union([z.string(), z.number()]))),
+    }),
+  }),
+  z.object({ kind: z.literal('chart'), data: z.unknown() }),
+  z.object({ kind: z.literal('figure_series'), data: z.unknown() }),
+]);
+export type Stimulus = z.infer<typeof stimulus>;
+
+const option = z.object({
+  position: z.literal([1, 2, 3, 4]),
+  body: z.string(),
+  visual: z.unknown(),
+});
+
+/**
+ * A question before it is answered. It has no field that could reveal the answer, and parsing
+ * drops every field that is not listed here. The options are already shuffled.
+ */
+export const publicQuestion = z.object({
+  id: z.uuid(),
+  version: z.number().int(),
+  topic: z.string(),
+  skill: z.string(),
+  stem: z.string(),
+  stimulus: stimulus.nullable(),
+  options: z
+    .array(option)
+    .length(4)
+    .refine((all) => new Set(all.map((o) => o.position)).size === all.length, 'Positions must differ.'),
+});
+export type PublicQuestion = z.infer<typeof publicQuestion>;

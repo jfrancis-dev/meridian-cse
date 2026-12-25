@@ -1,7 +1,13 @@
 import { inject, Injectable } from '@angular/core';
 import type { Me } from '../../../shared/api';
+import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
+import type { LessonSlug } from '../../../shared/lessons';
+import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
+import type {
+  Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
+} from '../../../shared/quiz';
 import { Auth } from './auth';
-import { Failure, failureFrom, send } from './failure';
+import { Failure, failureFrom, read, send } from './failure';
 
 @Injectable({ providedIn: 'root' })
 export class Api {
@@ -11,30 +17,94 @@ export class Api {
     return this.get<Me>('/api/me');
   }
 
-  /** The free database sleeps when idle, so a read that fails gets one more try. */
-  private async get<T>(url: string): Promise<T> {
-    try {
-      return await this.request<T>(url);
-    } catch (error) {
-      if (!(error instanceof Failure) || error.code !== 'unavailable') throw error;
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      return this.request<T>(url);
-    }
+  topics(): Promise<TopicList> {
+    return this.get<TopicList>('/api/topics');
   }
 
-  private async request<T>(url: string): Promise<T> {
-    let response = await this.sendWithToken(url);
+  session(id: string): Promise<QuizSession> {
+    return this.get<QuizSession>(`/api/sessions/${encodeURIComponent(id)}`);
+  }
+
+  today(): Promise<Today> {
+    return this.get<Today>('/api/today');
+  }
+
+  mistakes(filter: MistakeFilter): Promise<MistakeList> {
+    // Not `size`, which iOS 16 does not have.
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value)).toString();
+    return this.get<MistakeList>(`/api/mistakes${query && `?${query}`}`);
+  }
+
+  mistake(questionId: string): Promise<MistakeDetail> {
+    return this.get<MistakeDetail>(`/api/mistakes/${encodeURIComponent(questionId)}`);
+  }
+
+  lessons(): Promise<LessonList> {
+    return this.get<LessonList>('/api/lessons');
+  }
+
+  // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
+
+  startSession(session: NewSession): Promise<QuizSession> {
+    return this.request<QuizSession>('POST', '/api/sessions', session);
+  }
+
+  answer(sessionId: string, answer: NewAnswer): Promise<Feedback> {
+    return this.retry([1000, 2000, 4000], 'POST', `/api/sessions/${encodeURIComponent(sessionId)}/answers`, answer);
+  }
+
+  finish(sessionId: string): Promise<SessionResult> {
+    return this.retry([1000], 'POST', `/api/sessions/${encodeURIComponent(sessionId)}/finish`);
+  }
+
+  changeMistake(questionId: string, change: MistakeChange): Promise<MistakeCard> {
+    return this.retry([1000], 'PATCH', `/api/mistakes/${encodeURIComponent(questionId)}`, change);
+  }
+
+  report(report: NewReport): Promise<void> {
+    return this.retry([1000], 'POST', '/api/reports', report);
+  }
+
+  saveLesson(slug: LessonSlug, place: LessonPlace): Promise<void> {
+    return this.retry([1000], 'PUT', `/api/lessons/${slug}`, place);
+  }
+
+  private get<T>(url: string): Promise<T> {
+    return this.retry([1000], 'GET', url);
+  }
+
+  /** The connection may drop, and the free database sleeps when idle. Tries again after each delay. */
+  private async retry<T>(delays: number[], method: string, url: string, body?: unknown): Promise<T> {
+    for (const delay of delays) {
+      try {
+        return await this.request<T>(method, url, body);
+      } catch (error) {
+        if (!(error instanceof Failure) || error.code !== 'unavailable') throw error;
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+    return this.request<T>(method, url, body);
+  }
+
+  private async request<T>(method: string, url: string, body?: unknown): Promise<T> {
+    let response = await this.sendWithToken(method, url, body);
     if (response.status === 401) {
       this.auth.forgetToken();
-      response = await this.sendWithToken(url);
+      response = await this.sendWithToken(method, url, body);
     }
     if (!response.ok) throw await failureFrom(response);
-    return (await response.json()) as T;
+    return response.status === 204 ? (undefined as T) : read<T>(response);
   }
 
-  private async sendWithToken(url: string): Promise<Response> {
+  private async sendWithToken(method: string, url: string, body?: unknown): Promise<Response> {
     const token = await this.auth.getToken();
     if (!token) throw new Failure('signed_out');
-    return send(url, { headers: { authorization: `Bearer ${token}` } });
+    const headers = { authorization: `Bearer ${token}` };
+    if (body === undefined) return send(url, { method, headers });
+    return send(url, {
+      method,
+      headers: { ...headers, 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
   }
 }

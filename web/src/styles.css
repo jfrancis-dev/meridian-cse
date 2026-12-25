@@ -1,27 +1,44 @@
+/* All colours of the app. What each one is for: ARCHITECTURE.md section 9. */
 :root {
-  color-scheme: light dark;
-  --page: #f5f7f4;
+  color-scheme: light;
+  --page: #f4f3ef;
   --card: #ffffff;
-  --ink: #1b2a2c;
-  --soft-ink: #526264;
-  --line: #849593;
-  --accent: #0f6b5c;
+  --muted: #eae9e4;
+  --ink: #242424;
+  --soft-ink: #66635d;
+  --line: #e2e0da;
+  --control-line: #8a8780;
+  --accent: #303030;
   --on-accent: #ffffff;
-  --problem: #a3261c;
+  --right: #2f6b45;
+  --problem: #9a3f35;
+  --gold: #7a5a12;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
+  /* What Android shows on a tap. It would be blue. */
+  -webkit-tap-highlight-color: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-@media (prefers-color-scheme: dark) {
+/* index.html sets this before the first paint, and theme.ts after that. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #191919;
+  --card: #242424;
+  --muted: #303030;
+  --ink: #f0f0ec;
+  --soft-ink: #aaa9a3;
+  --line: #393939;
+  --control-line: #7c7b76;
+  --accent: #e8e7e1;
+  --on-accent: #242424;
+  --right: #9ccba8;
+  --problem: #e3a79e;
+  --gold: #ddbb6a;
+}
+
+@media (min-width: 64rem) {
   :root {
-    --page: #11181a;
-    --card: #1a2427;
-    --ink: #e8efed;
-    --soft-ink: #a3b4b2;
-    --line: #6d807e;
-    --accent: #63d2b8;
-    --on-accent: #0b2520;
-    --problem: #ffb1a6;
+    font-size: 112.5%;
   }
 }
 
@@ -55,6 +72,12 @@ h1 {
   padding: 2rem max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left));
 }
 
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
 .soft {
   color: var(--soft-ink);
 }
@@ -64,27 +87,66 @@ h1 {
   font-weight: 600;
 }
 
-button {
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+input:not([type='radio']),
+select,
+textarea {
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--control-line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  /* At least 16px, or iPhone zooms in when the field gets focus. */
+  font: inherit;
+  font-weight: 400;
+}
+
+input[type='radio'] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* A tile is a link that looks like a quiet button.
+   The edge is a shadow, because a border would move the page when the button sinks. */
+button,
+a.tile {
+  --edge: var(--control-line);
+  position: relative;
   min-height: 3rem;
   padding: 0.6rem 1.25rem;
   border: 2px solid var(--accent);
   border-radius: 0.75rem;
   background: var(--accent);
+  box-shadow: 0 3px 0 var(--edge);
   color: var(--on-accent);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 80ms ease-out;
+  -webkit-tap-highlight-color: transparent; /* it sinks instead */
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out,
+    border-color 80ms ease-out;
 }
 
-button:active {
-  transform: scale(0.98);
-}
-
-button.quiet {
-  background: transparent;
-  color: var(--accent);
+button.quiet,
+a.tile {
+  border-color: var(--control-line);
+  background: var(--card);
+  color: var(--ink);
 }
 
 button[aria-disabled='true'] {
@@ -92,9 +154,91 @@ button[aria-disabled='true'] {
   cursor: progress;
 }
 
+button:not([aria-disabled='true']):active,
+a.tile:active {
+  box-shadow: none;
+  transform: translateY(3px);
+}
+
+/* Covers the place that the button has just left, or a tap on its top edge would be lost. */
+button:active::before,
+a.tile:active::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0 0;
+}
+
+a {
+  justify-self: start;
+  padding-block: 0.75rem;
+  color: var(--accent);
+  font-weight: 650;
+}
+
+a.tile {
+  display: grid;
+  flex: 1 1 8.5rem;
+  align-content: center;
+  justify-self: stretch;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  text-decoration: none;
+}
+
+/* Two halves of a screen: below each other on a phone, side by side on a computer. */
+.halves,
+.halves > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 1.25rem;
+}
+
+/* The drawing of a screen that is loading or empty. It waits, so that a fast load doesn't flicker. */
+.picture {
+  justify-self: center;
+  height: 6rem;
+  animation: show-picture 200ms ease-out 400ms backwards;
+}
+
+@keyframes show-picture {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (min-width: 64rem) {
+  .screen.columns {
+    width: min(100%, 60rem);
+  }
+
+  .halves {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2rem;
+  }
+
+  a.tile {
+    flex-basis: 40%; /* two in a row */
+  }
+
+  .screen.columns > ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .screen.columns > :is(button, app-start-practice) {
+    justify-self: start;
+  }
+}
+
+/* Outside the edge of a button. */
 :focus-visible {
   outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 4px;
+}
+
+/* A new screen moves the focus to its heading for screen readers. It is no control, so it shows no ring. */
+h1[tabindex='-1'] {
+  outline: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -105,7 +249,15 @@ button[aria-disabled='true'] {
     transition: none !important;
   }
 
-  button:active {
+  button:not([aria-disabled='true']):active,
+  a.tile:active {
+    border-color: var(--control-line);
+    box-shadow: 0 3px 0 var(--edge);
     transform: none;
+  }
+
+  button.quiet:not([aria-disabled='true']):active,
+  a.tile:active {
+    border-color: var(--accent);
   }
 }
