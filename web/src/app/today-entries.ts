@@ -13,7 +13,7 @@ export interface RewardState {
   /** She has tapped another button since, so a problem with a tap is over. */
   dismiss(): void;
   /** The plan has a new reply, and the reward doesn't know yet what it shows. Today then waits with the block below, so it
-   * may not last long. After it, the content may change only by her tap. */
+   * may not last long. Content that was empty after it stays empty until her tap or the next Today. */
   readonly waiting: Signal<boolean>;
 }
 
@@ -38,7 +38,7 @@ export interface TodayEntry {
   /** The module's part of the daily plan, or null if nothing is left to do. Only the daily plan (`day-plan.ts`) reads it. */
   next?: () => Promise<NextLesson | null>;
   /**
-   * Sends what the module still keeps in the browser, and gives true if some of it was saved. The daily plan calls it
+   * Sends what the module still keeps in the browser, and gives true if some of it was saved, by this call or by one before it. The daily plan calls it
    * with every load, and loads again after a true. It never rejects, and `next` is called only when it is over.
    */
   sendUnsent?: () => Promise<boolean>;

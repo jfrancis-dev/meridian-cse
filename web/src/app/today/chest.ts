@@ -35,6 +35,9 @@ export class Chest implements RewardState {
   /** Its button is on the screen. If she left Today, a chest that arrives late is only there the next time. */
   watched = false;
 
+  /** Its content is on the screen, or the empty place for it. */
+  drawn = false;
+
   private readonly loadFailure = signal<Failure | null>(null);
   private readonly tapProblem = signal<{ text: string; code?: string | null; newDay?: true } | null>(null);
   /** The plan that Today draws the chest with. */
@@ -65,7 +68,7 @@ export class Chest implements RewardState {
         if (!reply) return this.dismiss();
         void this.load();
         setTimeout(() => {
-          if (this.plan.reply() === reply && this.waiting()) this.show();
+          if (this.plan.reply() === reply && this.waiting()) this.settleView();
         }, patience);
       });
     });
@@ -129,7 +132,7 @@ export class Chest implements RewardState {
       // Today has just asked with the same token, so it already shows if she is signed out.
       this.loadFailure.set(error instanceof Failure ? error : new Failure('unavailable'));
     }
-    if (this.waiting()) this.show();
+    if (this.waiting()) this.settleView();
   }
 
   private settle(state: ChestState): void {
@@ -137,7 +140,13 @@ export class Chest implements RewardState {
     this.loadFailure.set(null);
   }
 
-  /** Lets Today draw what is known now. */
+  /** Lets Today draw what is known now, unless a chest would push aside what she already uses. Then it waits for a tap or the next visit. */
+  private settleView(): void {
+    if (this.drawn && !this.last()) this.settledFor.set(this.plan.reply());
+    else this.show();
+  }
+
+  /** Only directly after her tap. Otherwise `settleView`. */
   private show(): void {
     this.last.set(this.state()?.last ?? null);
     this.settledFor.set(this.plan.reply());

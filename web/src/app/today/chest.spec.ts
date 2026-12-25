@@ -29,6 +29,8 @@ type Reply = () => object | Promise<Response>;
 let plan: TodayReply;
 let look: Reply;
 let tap: Reply;
+/** Lets a kept answer be saved. */
+let save: () => void;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -44,6 +46,7 @@ async function open() {
     if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
     asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (url === '/api/today') return Response.json(plan);
+    if (url.endsWith('/answers')) await new Promise<void>((resolve) => (save = resolve));
     if (url !== '/api/chest') return Response.json({ id: 'any' });
     const reply = await (init?.method === 'POST' ? tap() : look());
     return reply instanceof Response ? reply : Response.json(reply);
@@ -242,6 +245,27 @@ describe('a chest that keeps her waiting', () => {
     await vi.advanceTimersByTimeAsync(3000);
     expect(page.textsOf('.title')).toEqual(['Yesterday']);
     expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+  });
+
+  test.each<[string, (page: Awaited<ReturnType<typeof open>>) => void]>([
+    ['the tab becomes visible again', () => document.dispatchEvent(new Event('visibilitychange'))],
+    ['a kept answer is saved', () => save()],
+  ])('stays out when %s, until the next Today', async (_name, loadAgain) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    localStorage.setItem('unsent:s-1', JSON.stringify({ id: 'a-1', questionId: 'q-1', chosen: 1, ms: 5 }));
+    look = () => new Promise(() => {});
+    const page = await open();
+    await vi.advanceTimersByTimeAsync(3000);
+    const before = below(page);
+    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+    look = () => ({ ready: false, last: yesterday });
+    loadAgain(page);
+    await vi.waitFor(() => expect(page.asks()).toBe(2));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(below(page)).toEqual(before);
+    await page.leave();
+    await TestBed.inject(Router).navigateByUrl('/');
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Yesterday']));
   });
 
   test('is there at once when she opens it', async () => {

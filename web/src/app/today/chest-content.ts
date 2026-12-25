@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { afterNextRender, Component, computed, effect, ElementRef, inject, Injector, untracked, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, untracked, viewChild } from '@angular/core';
 import type { SurpriseKind } from '../../../../shared/chest';
 import { Moments } from '../moments';
 import { Chest } from './chest';
@@ -108,6 +108,8 @@ export class ChestContent {
 
   constructor() {
     const injector = inject(Injector);
+    this.chest.drawn = true;
+    inject(DestroyRef).onDestroy(() => (this.chest.drawn = false));
     effect(() => {
       const arrived = this.chest.arrived();
       if (!arrived) return;
