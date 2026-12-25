@@ -90,6 +90,19 @@ const boxOf = async (page: Page, selector: string) =>
     const { top, bottom, left, right, height } = e.getBoundingClientRect();
     return { top, bottom, left, right, height };
   });
+/** Without any scrolling by the test: the right option is on the screen, above what stays at the bottom. */
+const rightShows = async (page: Page, what: string) => {
+  const inPage = await panel(page).evaluate((e) => getComputedStyle(e).display === 'contents');
+  const edge = (await boxOf(page, inPage ? 'app-result-panel .actions' : 'app-result-panel')).top;
+  const { top, bottom } = await boxOf(page, 'app-question button.right');
+  expect(top, what).toBeGreaterThanOrEqual(0);
+  expect(bottom, what).toBeLessThanOrEqual(edge);
+  // Hers too, if there is room for both with 8 px around them.
+  const hers = await boxOf(page, 'app-question button.wrong');
+  if (Math.max(bottom, hers.bottom) - Math.min(top, hers.top) > edge - 16) return;
+  expect(hers.top, `${what}, hers`).toBeGreaterThanOrEqual(0);
+  expect(hers.bottom, `${what}, hers`).toBeLessThanOrEqual(edge);
+};
 const scrollTo = async (page: Page, where: 'top' | 'end') => {
   await page.evaluate((where) => window.scrollTo({ top: where === 'top' ? 0 : document.body.scrollHeight, behavior: 'instant' }), where);
   await settle(page);
@@ -172,7 +185,9 @@ test('after an answer, the next button is on the screen, and the panel covers at
   await page.evaluate(() => (document.documentElement.style.fontSize = ''));
   await page.setViewportSize({ width: 667, height: 375 });
   await expect(button(page, 'See results')).toBeInViewport({ ratio: 1 });
-  expect((await boxOf(page, 'app-result-panel')).height).toBeLessThanOrEqual(375 * 0.6 + 1);
+  const stays = (await boxOf(page, 'app-result-panel .actions')).height; // the rest is a part of the page here
+  expect(stays).toBeGreaterThan(0);
+  expect(stays).toBeLessThanOrEqual(375 * 0.6 + 1);
 });
 
 test('the panel says how it went, all marks are above it, and "Explain more" shows the rest', async ({ page }) => {
@@ -344,9 +359,11 @@ test('from 768px, and on a phone on its side, a passage or table stands beside t
     await scrollTo(page, 'top');
     await answer(page, 3);
 
-    // Without scrolling she sees the result, and all of what she can do now.
+    await rightShows(page, what);
+    // She also sees the result, and all of what she can do now. On a phone on its side she scrolls down for it.
     const reasons = page.locator('app-miss-reason').getByRole('button');
     await expect(reasons).toHaveCount(4);
+    if (low) await scrollTo(page, 'end');
     await expect(panel(page).locator('.status'), what).toBeInViewport({ ratio: 1 });
     const cut = await panel(page).locator('button').evaluateAll((all) => {
       const [summary, actions] = ['.summary', '.actions'].map((part) => document.querySelector(`app-result-panel ${part}`)!);
@@ -389,6 +406,24 @@ test('from 768px, and on a phone on its side, a passage or table stands beside t
   await answer(page);
   const first = await boxOf(page, 'app-miss-reason button');
   expect(first.top + 10).toBeLessThan((await boxOf(page, 'app-result-panel .summary')).bottom);
+});
+
+test('after a miss the right option is on the screen at every size, wherever she tapped', async ({ page }) => {
+  test.setTimeout(90_000);
+  const long = plain.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  for (const [width, height] of [[844, 390], [911, 430], [853, 600], [375, 667]] as const)
+    for (const question of [longestPassage, long])
+      for (const [chosen, answered] of [[1, 4], [4, 1], [2, 3]] as const) {
+        await page.setViewportSize({ width, height });
+        const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+        await open(page, [question, short(2)], [reply]);
+        // The option she taps is at the top of the screen, so an earlier one is above it.
+        await options(page).nth(chosen - 1).evaluate((e) => window.scrollBy({ top: e.getBoundingClientRect().top - 8, behavior: 'instant' }));
+        await answer(page, chosen - 1);
+        const what = `${width} x ${height}, ${question.stimulus ? 'passage' : 'no passage'}, ${chosen} instead of ${answered}`;
+        await rightShows(page, what);
+        await expect(nextButton(page), what).toBeInViewport({ ratio: 1 });
+      }
 });
 
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
