@@ -6,16 +6,17 @@ import { Api } from './api';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
+import { ThemeSwitch } from './theme-switch';
 import { TODAY_ENTRY } from './today-entries';
 
 @Component({
-  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPractice],
+  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPractice, ThemeSwitch],
   selector: 'app-today',
   template: `
     @if (me(); as me) {
       <main class="screen">
         <h1>Today</h1>
-        <section class="countdown" aria-label="Time until the exam">
+        <section class="countdown panel" aria-label="Time until the exam">
           <strong>{{ me.daysLeft }}</strong>
           <p>
             {{ me.daysLeft === 1 ? 'day' : 'days' }} until the exam<br />
@@ -39,6 +40,7 @@ import { TODAY_ENTRY } from './today-entries';
           <ng-container [ngComponentOutlet]="entry" />
         }
         <app-sign-out-button />
+        <app-theme-switch />
       </main>
     }
   `,
@@ -49,8 +51,6 @@ import { TODAY_ENTRY } from './today-entries';
       align-items: center;
       gap: 0.25rem 1rem;
       padding: 1.25rem;
-      border-radius: 1rem;
-      background: var(--card);
     }
     strong {
       color: var(--accent);

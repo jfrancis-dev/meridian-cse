@@ -1,29 +1,42 @@
+/* All colours of the app. What each one is for: ARCHITECTURE.md section 9. */
 :root {
-  color-scheme: light dark;
-  --page: #f5f7f4;
+  color-scheme: light;
+  --page: #f4f3ef;
   --card: #ffffff;
-  --ink: #1b2a2c;
-  --soft-ink: #526264;
-  --line: #849593;
-  --accent: #0f6b5c;
+  --muted: #eae9e4;
+  --ink: #242424;
+  --soft-ink: #66635d;
+  --line: #e2e0da;
+  --control-line: #8a8780;
+  --accent: #303030;
   --on-accent: #ffffff;
-  --problem: #a3261c;
-  --right: #1b6e2a;
+  --right: #2f6b45;
+  --problem: #9a3f35;
+  --gold: #7a5a12;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.5;
 }
 
-@media (prefers-color-scheme: dark) {
+/* index.html sets this before the first paint, and theme.ts after that. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #191919;
+  --card: #242424;
+  --muted: #303030;
+  --ink: #f0f0ec;
+  --soft-ink: #aaa9a3;
+  --line: #393939;
+  --control-line: #7c7b76;
+  --accent: #e8e7e1;
+  --on-accent: #242424;
+  --right: #9ccba8;
+  --problem: #e3a79e;
+  --gold: #ddbb6a;
+}
+
+@media (min-width: 64rem) {
   :root {
-    --page: #11181a;
-    --card: #1a2427;
-    --ink: #e8efed;
-    --soft-ink: #a3b4b2;
-    --line: #6d807e;
-    --accent: #63d2b8;
-    --on-accent: #0b2520;
-    --problem: #ffb1a6;
-    --right: #8fdc9a;
+    font-size: 112.5%;
   }
 }
 
@@ -57,6 +70,12 @@ h1 {
   padding: 2rem max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left));
 }
 
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--card);
+}
+
 .soft {
   color: var(--soft-ink);
 }
@@ -75,22 +94,70 @@ h1 {
   white-space: nowrap;
 }
 
+input:not([type='radio']),
+select,
+textarea {
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--control-line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--ink);
+  /* At least 16px, or iPhone zooms in when the field gets focus. */
+  font: inherit;
+  font-weight: 400;
+}
+
+input[type='radio'] {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* The edge is a shadow, because a border would move the page when the button sinks. */
 button {
+  --edge: var(--control-line);
+  position: relative;
   min-height: 3rem;
   padding: 0.6rem 1.25rem;
   border: 2px solid var(--accent);
   border-radius: 0.75rem;
   background: var(--accent);
+  box-shadow: 0 3px 0 var(--edge);
   color: var(--on-accent);
   font: inherit;
   font-weight: 650;
   cursor: pointer;
   touch-action: manipulation;
-  transition: transform 80ms ease-out;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out,
+    border-color 80ms ease-out;
 }
 
-button:active {
-  transform: scale(0.98);
+button.quiet {
+  border-color: var(--control-line);
+  background: var(--card);
+  color: var(--ink);
+}
+
+button[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+button:not([aria-disabled='true']):active {
+  box-shadow: none;
+  transform: translateY(3px);
+}
+
+/* Covers the place that the button has just left, or a tap on its top edge would be lost. */
+button:active::before {
+  content: '';
+  position: absolute;
+  inset: -5px 0 0;
 }
 
 a {
@@ -100,19 +167,10 @@ a {
   font-weight: 650;
 }
 
-button.quiet {
-  background: transparent;
-  color: var(--accent);
-}
-
-button[aria-disabled='true'] {
-  opacity: 0.7;
-  cursor: progress;
-}
-
+/* Outside the edge of a button. */
 :focus-visible {
   outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 4px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -123,7 +181,13 @@ button[aria-disabled='true'] {
     transition: none !important;
   }
 
-  button:active {
+  button:not([aria-disabled='true']):active {
+    border-color: var(--control-line);
+    box-shadow: 0 3px 0 var(--edge);
     transform: none;
+  }
+
+  button.quiet:not([aria-disabled='true']):active {
+    border-color: var(--accent);
   }
 }

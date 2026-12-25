@@ -3,6 +3,7 @@ import { RouterOutlet } from '@angular/router';
 import { Session } from './session';
 import { SignIn } from './sign-in';
 import { SignOutButton } from './sign-out-button';
+import { Theme } from './theme';
 
 // Sign-in replaces the page without changing the address, so she returns to the same place.
 @Component({
@@ -49,6 +50,7 @@ export class App {
   protected readonly session = inject(Session);
 
   constructor() {
+    inject(Theme); // it works on every screen
     void this.session.load();
   }
 }
