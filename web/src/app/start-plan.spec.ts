@@ -53,6 +53,8 @@ async function open(today: Reply, providers: Provider[] = []) {
     main: () => element.querySelector<HTMLButtonElement>('app-start-plan button'),
     label: () => element.querySelector('app-start-plan button')?.textContent!.trim(),
     line: () => element.querySelector('app-start-plan [role=status]')!.textContent!.trim(),
+    /** The bold texts that have a room in the place of the line. */
+    rooms: () => [...element.querySelectorAll<HTMLElement>('app-start-plan .room > .bold[data-longest]')].map((e) => e.dataset['longest']),
     filled: () => element.querySelectorAll('button:not(.quiet)').length,
     url: () => TestBed.inject(Router).url,
     asked: () => asked,
@@ -232,6 +234,7 @@ test('a start that fails says so, and the next try sends the same id', async () 
   await vi.waitFor(() => expect(page.element.querySelector('[role=alert]')?.textContent).toContain('Something went wrong'));
   expect(page.element.querySelector('[role=alert]')!.parentElement).toBe(page.element.querySelector('app-start-plan [role=status]')!.parentElement);
   expect(page.line()).toBe(''); // the message has its place
+  expect(page.rooms()).toContain(page.element.querySelector('[role=alert]')!.textContent);
   expect(page.element.querySelector('.more .code')!.textContent).toContain('r-1');
   expect(page.label()).toBe('Practise 8 questions');
   start = () => Response.json({ id: 'any' });
@@ -250,6 +253,7 @@ test('if the last review was done meanwhile, it says so and offers the next part
   page.main()!.click();
   await vi.waitFor(() => expect(page.label()).toBe('Practise 8 questions'));
   expect(page.element.querySelector('[role=alert]')!.textContent).toBe('There is nothing to review here any more.');
+  expect(page.rooms()).toContain('There is nothing to review here any more.');
   expect(page.url()).toBe('/');
 });
 

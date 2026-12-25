@@ -5,8 +5,9 @@ import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
 import type { NewSession } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
-import { explain, Failure } from './failure';
+import { explain, explanations, Failure } from './failure';
 import { Opening } from './practice/opening';
+import { Room } from './room';
 import { injectReward } from './today-entries';
 
 /**
@@ -14,7 +15,7 @@ import { injectReward } from './today-entries';
  * part is, and a tap before the reply starts the right part once the reply comes.
  */
 @Component({
-  imports: [NgComponentOutlet],
+  imports: [NgComponentOutlet, Room],
   selector: 'app-start-plan',
   template: `
     <div #room class="room part" [attr.data-longest]="longestLabel">
@@ -28,12 +29,12 @@ import { injectReward } from './today-entries';
         </button>
       }
     </div>
-    <div class="room" [attr.data-longest]="noPlan">
+    <app-room [texts]="lines" [problems]="problems">
       <p class="soft" role="status">{{ message() ? '' : line() }}</p>
       @if (message(); as message) {
         <p class="problem" role="alert">{{ message }}</p>
       }
-    </div>
+    </app-room>
   `,
   styles: `
     :host {
@@ -77,14 +78,16 @@ export class StartPlan {
   /** Why the last tap started nothing. It takes the place of the line until the next tap. */
   protected readonly message = computed(() => {
     const failure = this.failure();
-    if (this.nothingDue()) return 'There is nothing to review here any more.';
+    if (this.nothingDue()) return nothingToReview;
     return failure ? explain(failure) : this.reward?.state.problem()?.text;
   });
   /** The code of a failure of the plan or of a button. Today shows it where it moves nothing. */
   readonly code = computed(
     () => (this.failure() ?? this.plan.failure())?.requestId ?? this.reward?.state.problem()?.code,
   );
-  protected readonly noPlan = noPlan;
+  /** The longest line, and every message that can take its place. */
+  protected readonly lines = [noPlan];
+  protected readonly problems = [nothingToReview, ...explanations, ...(this.reward?.state.problems ?? [])];
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
   protected readonly label = computed(() => labelOf(this.step()));
   protected readonly line = computed(() => {
@@ -172,7 +175,8 @@ export class StartPlan {
   }
 }
 
-/** The longest text below the button. */
+const nothingToReview = 'There is nothing to review here any more.';
+/** The longest line below the button. */
 const noPlan =
   "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
 

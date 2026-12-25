@@ -68,6 +68,8 @@ async function open() {
     line: () => element.querySelector('app-start-plan [role=status]')!.textContent!.trim(),
     problem: () => element.querySelector('app-start-plan [role=alert]')?.textContent!.trim(),
     filled: () => textsOf('button:not(.quiet)'),
+    /** The bold texts that have a room in the place of the problem. */
+    rooms: () => [...element.querySelectorAll<HTMLElement>('app-start-plan .room > .bold[data-longest]')].map((e) => e.dataset['longest']),
     leave: () => TestBed.inject(Router).navigateByUrl('/somewhere'),
   };
 }
@@ -139,6 +141,7 @@ test('a chest that fails to open says so above the same button, and the next tap
   await vi.waitFor(() => expect(page.problem()).toBe(
     'Your chest could not open. Something went wrong in the app, not on your side. Try again in a minute.',
   ));
+  expect(page.rooms()).toContain(page.problem());
   expect([page.posts(), page.label(), page.line()]).toEqual([2, 'Open your chest', '']);
   expect(page.textsOf('.more .code')[0]).toContain('r-1');
   expect(page.textsOf('.title')).toEqual(['Yesterday']);
@@ -158,6 +161,7 @@ test('after midnight it says that the surprise waits, and the plan of the new da
   await vi.waitFor(() => expect(page.asks()).toBe(2));
   await pause();
   expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
+  expect(page.rooms()).toContain(page.problem());
   expect([page.moments, page.textsOf('.title')]).toEqual([[], ['Yesterday']]);
 });
 
@@ -171,6 +175,7 @@ describe('a chest that can’t load', () => {
     await vi.advanceTimersByTimeAsync(1100);
     await vi.waitFor(() => expect(page.label()).toBe('Try again'));
     expect(page.problem()).toBe('Done for today. Your chest could not load.');
+    expect(page.rooms()).toContain(page.problem());
     expect(page.filled()).toEqual([]);
     expect(page.textsOf('app-start-practice button')).toEqual(['Mixed practice', 'Start reviews (3 due)']);
     look = () => ({ ready: true, last: null });

@@ -305,7 +305,7 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **After an answer,** the right option is on the screen, above what stays at the bottom, at every size. Her own option, and then the result, come
   into view only as far as that allows (`keepClear` in `result-panel.ts`).
 - **Nothing moves under her finger:** what a reply adds to a screen that she can already use stands below everything there, in the order of the
-  document too. A text that changes has the room of its longest one (`.room` in `styles.css`).
+  document too. A text that changes has the room of its longest one (`.room` in `styles.css`, and `<app-room>` for several texts).
 - **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.

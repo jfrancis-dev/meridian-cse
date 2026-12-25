@@ -18,6 +18,9 @@ export const explain = (failure: Failure): string =>
     ? 'Could not reach the app. Check your connection and try again.'
     : 'Something went wrong in the app, not on your side. Try again in a minute.';
 
+/** Every text of `explain`, for a room. */
+export const explanations = [explain(new Failure('unavailable')), explain(new Failure('unavailable', null, true))];
+
 const noReply = () => new Failure('unavailable', null, true);
 
 /** fetch, but a lost connection, or no reply within 20 seconds, becomes a Failure like any other. */

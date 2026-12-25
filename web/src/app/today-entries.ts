@@ -5,11 +5,10 @@ import type { NextLesson } from '../../../shared/plan';
 export interface RewardState {
   /** What its button does now, in a word, or null if it has none. Only while the plan is done. */
   readonly offers: Signal<string | null>;
-  /**
-   * Why a tap or a load didn't work, with the code of the request. Today shows the text in the room below the main button,
-   * so it may not be longer than the longest text there (`start-plan.ts`).
-   */
+  /** Why a tap or a load didn't work, with the code of the request. Today shows the text in the room below the main button. */
   readonly problem: Signal<{ text: string; code?: string | null } | null>;
+  /** Every text that `problem` can have, so that the room is high enough for each. */
+  readonly problems: readonly string[];
   /** She has tapped another button since, so a problem with a tap is over. */
   dismiss(): void;
   /** The plan has a new reply, and the reward doesn't know yet what it shows. Today then waits with the block below, so it

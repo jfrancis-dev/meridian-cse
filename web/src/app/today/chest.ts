@@ -3,12 +3,16 @@ import type { ChestState } from '../../../../shared/chest';
 import type { Today } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { DayPlan } from '../day-plan';
-import { explain, Failure } from '../failure';
+import { explain, explanations, Failure } from '../failure';
 import { Session } from '../session';
 import type { RewardState } from '../today-entries';
 
 /** How long the block below may wait for the chest. */
 const patience = 2500;
+
+const notLoaded = 'Done for today. Your chest could not load.';
+const newDay = 'A new day has started. Your surprise waits in the next chest.';
+const notOpened = (why: string) => `Your chest could not open. ${why}`;
 
 /** Her chest: whether the one of today waits, and what was in the newest one. The server decides both. */
 @Injectable({ providedIn: 'root' })
@@ -57,8 +61,10 @@ export class Chest implements RewardState {
   readonly problem = computed(() => {
     const tap = this.tapProblem();
     if (tap || this.offers() !== 'load') return tap;
-    return { text: 'Done for today. Your chest could not load.', code: this.loadFailure()?.requestId };
+    return { text: notLoaded, code: this.loadFailure()?.requestId };
   });
+
+  readonly problems = [notLoaded, newDay, ...explanations.map(notOpened)];
 
   constructor() {
     // With each new plan, because an answer or a new day can change the chest too. Without a plan, Today starts afresh.
@@ -87,12 +93,12 @@ export class Chest implements RewardState {
       this.show();
       if (state.last && state.last.day !== before) this.arrive('opened');
       else {
-        this.tapProblem.set({ text: 'A new day has started. Your surprise waits in the next chest.', newDay: true });
+        this.tapProblem.set({ text: newDay, newDay: true });
         void this.plan.load();
       }
     } catch (error) {
       const failure = this.session.checkAccess(error);
-      if (failure) this.tapProblem.set({ text: `Your chest could not open. ${explain(failure)}`, code: failure.requestId });
+      if (failure) this.tapProblem.set({ text: notOpened(explain(failure)), code: failure.requestId });
     } finally {
       this.busy.set(false);
     }
