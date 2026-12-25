@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
 import type { NewSession, QuizSession } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
+import { contents } from '../../lessons/contents';
 import { Moments, type Moment } from '../moments';
 
 const slug = 'must-be-true';
@@ -45,7 +46,11 @@ beforeEach(() => {
       if (!server.sessions.has(id)) server.sessions.set(id, quiz(id));
       return Response.json(server.sessions.get(id));
     },
-    topics: () => Response.json({ topics: [{ id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: server.live })) }] }),
+    topics: () => {
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'] };
+      const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
+      return Response.json({ topics });
+    },
     list: () => Response.json({ lessons: server.place ? [server.place] : [] }),
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -367,6 +372,77 @@ test('"Take it away and see" is finished by clicks, and a refresh returns to the
   await page.shows('Lesson finished');
   expect(saves().at(-1)).toEqual({ step: 0, completed: true });
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+});
+
+describe.each(['exact-sentence', 'which-way'] as const)('%s', (slug) => {
+  const steps = contents[slug];
+  const address = `/lessons/${slug}`;
+
+  test('is finished by clicks, and a refresh returns to the same step', async () => {
+    const page = await open(address);
+    const refresh = async () => {
+      await page.harness.navigateByUrl('/lessons');
+      await page.harness.navigateByUrl(address);
+    };
+    const practices = steps.filter(({ kind }) => kind === 'practice');
+    let refreshed = false;
+    for (const [index, step] of steps.entries()) {
+      if (step.kind === 'practice') {
+        await page.shows('Question 1 of 3');
+        const { id, skill, count } = starts().at(-1)!;
+        expect([skill, count]).toEqual([step.skill, step.count]);
+        server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+        await refresh();
+        await page.shows('You got 2 of 3');
+        expect(starts().at(-1)!.id).toBe(id);
+        await page.press('Continue');
+        continue;
+      }
+      await page.shows(`Step ${index + 1} of ${steps.length}`);
+      if (step.kind === 'relation') {
+        const exact = step.sentences.find((s) => s.exact)!;
+        await page.press(exact.text);
+        await page.press('Test the pairs');
+        if (!refreshed) {
+          await vi.waitFor(() => expect(page.element.textContent).toContain('Pair 1 of 3'));
+          await refresh();
+          await page.shows(`Step ${index + 1} of ${steps.length}`);
+          expect(page.element.textContent).not.toContain('Your sentence');
+          await page.press(exact.text);
+          await page.press('Test the pairs');
+          refreshed = true;
+        }
+        for (const [n, pair] of step.pairs.entries()) {
+          await vi.waitFor(() => expect(page.element.textContent).toContain(`Pair ${n + 1} of ${step.pairs.length}`));
+          await page.press(pair.fits ? 'It fits' : 'It does not fit');
+          await page.press(n < step.pairs.length - 1 ? 'Next pair' : 'Continue');
+        }
+      } else await page.press(index < steps.length - 1 ? 'Continue' : 'Finish lesson');
+    }
+    await page.shows('Lesson finished');
+    expect(refreshed).toBe(true);
+    expect(new Set(starts().map(({ id }) => id)).size).toBe(practices.length); // each practice has its own questions
+    expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+    expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+  });
+});
+
+test('with too few questions for its first practice, "Which way does it run?" still has its second', async () => {
+  const { topics } = replies;
+  replies.topics = async () => {
+    const body = await ((await topics()) as Response).json();
+    body.topics[1].skills.find((s: { id: string }) => s.id === 'analogy-cause').live = 1;
+    return Response.json(body);
+  };
+  server.place = { slug: 'which-way', step: 2, completed: false };
+  const page = await open('/lessons/which-way');
+  await page.shows('Step 4 of 8');
+  expect(starts()).toEqual([]);
+  await page.harness.navigateByUrl('/lessons');
+  server.place = { slug: 'which-way', step: 5, completed: false };
+  await page.harness.navigateByUrl('/lessons/which-way');
+  await page.shows('Question 1 of 3');
+  expect(starts().map(({ skill }) => skill)).toEqual(['analogy-degree']);
 });
 
 describe('the list', () => {

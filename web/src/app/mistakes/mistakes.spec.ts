@@ -281,6 +281,9 @@ describe('one mistake', () => {
   test.each([
     ['assumption-find', 'Lesson: Take it away and see', '/lessons/take-it-away'],
     ['conclusion-must', 'Lesson: Must it be true?', '/lessons/must-be-true'],
+    ['analogy-worker', 'Lesson: Make the sentence exact', '/lessons/exact-sentence'],
+    ['analogy-cause', 'Lesson: Which way does it run?', '/lessons/which-way'],
+    ['analogy-degree', 'Lesson: Which way does it run?', '/lessons/which-way'],
   ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
     const { element } = await show({ skill: { id, name: 'X' } });
     const link = element.querySelector('app-explanation + a')!;

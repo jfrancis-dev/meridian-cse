@@ -15,6 +15,8 @@ export interface LessonInfo {
 export const lessons = [
   { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 7 },
   { slug: 'take-it-away', topic: 'assumptions', skills: ['assumption-find'], title: 'Take it away and see', minutes: 7 },
+  { slug: 'exact-sentence', topic: 'word-analogy', skills: ['analogy-worker'], title: 'Make the sentence exact', minutes: 7 },
+  { slug: 'which-way', topic: 'word-analogy', skills: ['analogy-cause', 'analogy-degree'], title: 'Which way does it run?', minutes: 8 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

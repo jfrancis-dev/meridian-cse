@@ -168,5 +168,9 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved = [{ slug, ...at(3, true) }];
   expect(await next!()).toEqual({ label: 'Lesson: Take it away and see', link: '/lessons/take-it-away' });
   saved.push({ slug: 'take-it-away', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Make the sentence exact', link: '/lessons/exact-sentence' });
+  saved.push({ slug: 'exact-sentence', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Which way does it run?', link: '/lessons/which-way' });
+  saved.push({ slug: 'which-way', ...at(0, true) });
   expect(await next!()).toBeNull();
 });

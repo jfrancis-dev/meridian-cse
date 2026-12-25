@@ -2,9 +2,13 @@ import type { LessonSlug } from '../../../shared/lessons';
 import type { Step } from '../app/lessons/step-kinds';
 import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
+import { exactSentence } from './word-analogy/exact-sentence';
+import { whichWay } from './word-analogy/which-way';
 
 /** The steps of each lesson in `shared/lessons.ts`. A lesson without a line here does not compile. */
 export const contents: Record<LessonSlug, readonly Step[]> = {
   'must-be-true': mustBeTrue,
   'take-it-away': takeItAway,
+  'exact-sentence': exactSentence,
+  'which-way': whichWay,
 };

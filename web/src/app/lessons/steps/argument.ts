@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 
 export interface ArgumentStep {
@@ -63,80 +64,35 @@ export interface ArgumentStep {
       </div>
     </div>
   `,
-  styles: `
-    :host,
-    .after {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 1rem;
-    }
-    .halves,
-    .halves > div {
-      row-gap: 1rem;
-    }
-    p {
-      overflow-wrap: anywhere;
-    }
-    .prompt {
-      font-size: 1.125rem;
-      font-weight: 650;
-    }
-    h2 {
-      margin: 0;
-      font-size: 1rem;
-    }
-    .panel,
-    .card {
-      padding: 0.75rem 1rem;
-    }
-    .conclusion {
-      border-width: 2px;
-      transition: transform 200ms;
-    }
-    /* A fall is what she looked for and not a mistake, so it has no colour. */
-    .fallen {
-      border: 2px dashed var(--accent);
-      transform: rotate(1deg);
-    }
-    /* In the row of the heading, so that nothing below it moves. */
-    .title {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      column-gap: 1rem;
-    }
-    .outcome {
-      font-weight: 650;
-    }
-    .card {
-      display: grid;
-      gap: 0.5rem;
-      border: 2px solid var(--control-line);
-      border-radius: 1rem;
-      background: var(--card);
-    }
-    .answers {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.75rem;
-    }
-    .answers button {
-      flex: 1 1 8.5rem;
-    }
-    /* They only wait for "Next idea", so they stay easy to read. */
-    .answers button[aria-disabled='true'] {
-      opacity: 1;
-      cursor: default;
-    }
-    .after {
-      scroll-margin-block: 0.75rem;
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .fallen {
-        transform: none;
+  styles: [
+    puzzleStyles,
+    `
+      .conclusion {
+        border-width: 2px;
+        transition: transform 200ms;
       }
-    }
-  `,
+      /* A fall is what she looked for and not a mistake, so it has no colour. */
+      .fallen {
+        border: 2px dashed var(--accent);
+        transform: rotate(1deg);
+      }
+      /* In the row of the heading, so that nothing below it moves. */
+      .title {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        column-gap: 1rem;
+      }
+      .outcome {
+        font-weight: 650;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .fallen {
+          transform: none;
+        }
+      }
+    `,
+  ],
 })
 export class Argument {
   readonly step = input.required<ArgumentStep>();

@@ -9,6 +9,11 @@ const textsIn = (value: unknown): string[] => {
   return typeof value === 'object' && value ? Object.values(value).flatMap(textsIn) : [];
 };
 
+const isPair = (text: string) => /^[^\s:][^:]* : [^\s:][^:]*$/.test(text);
+/** 2 or 3 different texts, of which one is right. */
+const isChoice = (choices: { text: string }[], right: number) =>
+  [2, 3].includes(choices.length) && new Set(choices.map(({ text }) => text)).size === choices.length && right === 1;
+
 /** What is wrong with a lesson (PLAN section 7). */
 function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[]): string[] {
   const problems: string[] = [];
@@ -26,6 +31,15 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       check(new Set(step.ideas.map(({ falls }) => falls)).size === 2, `${name}: one falls and one stands`);
       for (const { text, opposite, feedback } of step.ideas)
         check(text !== opposite && wordsIn(`${text} ${opposite} ${feedback}`) <= 40, `${name}: idea`);
+    }
+    if (step.kind === 'relation') {
+      const { prompt, pair, sentences, pairs } = step;
+      check(isPair(pair) && wordsIn(`${prompt} ${pair}`) <= 40, `${name}: relation`);
+      check(isChoice(sentences, sentences.filter(({ exact }) => exact).length), `${name}: one exact sentence`);
+      check(isChoice(pairs, pairs.filter(({ fits }) => fits).length), `${name}: one pair fits`);
+      for (const { text, feedback } of sentences) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: sentence`);
+      for (const { text, sentence, feedback } of pairs)
+        check(isPair(text) && wordsIn(`${text} ${sentence} ${feedback}`) <= 40, `${name}: pair`);
     }
     if (step.kind !== 'sorter') continue;
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
@@ -58,9 +72,28 @@ test('the rules find a bad lesson', () => {
         { text: 'A', opposite: 'word '.repeat(20), falls: true, feedback: 'word '.repeat(20) },
       ],
     },
+    {
+      kind: 'relation', prompt: 'P', pair: 'A and B',
+      sentences: [
+        { text: 'Same', exact: true, feedback: 'F' },
+        { text: 'Same', exact: false, feedback: 'word '.repeat(40) },
+      ],
+      pairs: [
+        { text: 'a : b', sentence: 'S', fits: true, feedback: 'F' },
+        { text: 'c: d', sentence: 'S', fits: true, feedback: 'F' },
+        { text: 'e : f', sentence: 'word '.repeat(20), fits: false, feedback: 'word '.repeat(20) },
+      ],
+    },
+    {
+      kind: 'relation', prompt: 'word '.repeat(38), pair: 'A : B',
+      sentences: [{ text: 'One', exact: true, feedback: 'F' }],
+      pairs: [1, 2, 3, 4].map((n) => ({ text: `a : ${n}`, sentence: 'S', fits: n === 1, feedback: 'F' })),
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
     'step 4: argument', 'step 4: one falls and one stands', 'step 4: idea', 'step 4: idea',
+    'step 5: relation', 'step 5: one exact sentence', 'step 5: one pair fits', 'step 5: sentence', 'step 5: pair', 'step 5: pair',
+    'step 6: relation', 'step 6: one exact sentence', 'step 6: one pair fits',
   ]);
 });
