@@ -45,7 +45,7 @@ beforeEach(() => {
       if (!server.sessions.has(id)) server.sessions.set(id, quiz(id));
       return Response.json(server.sessions.get(id));
     },
-    topics: () => Response.json({ topics: [{ id: 'assumptions', skills: [{ id: 'conclusion-must', live: server.live }] }] }),
+    topics: () => Response.json({ topics: [{ id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: server.live })) }] }),
     list: () => Response.json({ lessons: server.place ? [server.place] : [] }),
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
@@ -55,7 +55,7 @@ beforeEach(() => {
     sent.push({ method: init!.method!, url, body });
     if (init!.method === 'PUT') {
       const reply = await replies.save();
-      if (reply.ok) server.place = { slug, ...body, completed: body.completed || !!server.place?.completed };
+      if (reply.ok) server.place = { slug: url.split('/').at(-1)!, ...body, completed: body.completed || !!server.place?.completed };
       return reply;
     }
     if (url === '/api/lessons') return replies.list();
@@ -102,10 +102,10 @@ describe('going on', () => {
     let reply!: () => void;
     replies.save = () => new Promise((resolve) => (reply = () => resolve(new Response(null, { status: 204 }))));
     const page = await openAt(1);
-    await page.shows('Step 2 of 6');
+    await page.shows('Step 2 of 7');
     expect(document.activeElement).toBe(page.element.querySelector('h1'));
     await page.press('Continue');
-    await page.shows('Step 3 of 6');
+    await page.shows('Step 3 of 7');
     expect(document.activeElement).toBe(page.element.querySelector('h1'));
     expect(JSON.parse(localStorage.getItem(placeKey)!)).toEqual({ step: 2, completed: false });
     await vi.waitFor(() => expect(saves()).toEqual([{ step: 2, completed: false }]));
@@ -116,11 +116,11 @@ describe('going on', () => {
 
   test('two clicks on one "Continue" move one step, also from a rule to its neighbour', async () => {
     const page = await openAt(3);
-    await page.shows('Step 4 of 6');
+    await page.shows('Step 4 of 7');
     const button = page.button('Continue')!;
     button.click();
     button.click();
-    await vi.waitFor(() => expect(page.heading()).not.toBe('Step 4 of 6'));
+    await vi.waitFor(() => expect(page.heading()).not.toBe('Step 4 of 7'));
     button.click();
     await pause();
     expect(saves()).toEqual([{ step: 4, completed: false }]);
@@ -130,7 +130,7 @@ describe('going on', () => {
     replies.save = refused('unavailable', 503);
     const page = await openAt(1);
     await page.press('Continue');
-    await page.shows('Step 3 of 6');
+    await page.shows('Step 3 of 7');
     await vi.waitFor(() => expect(saves()).toHaveLength(2), 3000); // with its automatic retry
     await pause();
     expect(page.element.querySelector('[role=alert]')).toBeNull();
@@ -139,7 +139,7 @@ describe('going on', () => {
     sent = [];
     await page.harness.navigateByUrl('/lessons');
     await page.harness.navigateByUrl(address);
-    await page.shows('Step 3 of 6');
+    await page.shows('Step 3 of 7');
     expect(sent.slice(0, 2).map((s) => s.method)).toEqual(['PUT', 'GET']);
     expect(localStorage).toHaveLength(0);
   });
@@ -152,12 +152,12 @@ describe('opening', () => {
     await vi.waitFor(() => expect(page.heading()).toBe('The lesson could not load'), 3000);
     replies.list = () => Response.json({ lessons: [] });
     await page.press('Try again');
-    await page.shows('Step 1 of 6');
+    await page.shows('Step 1 of 7');
   });
 
   test('a saved step beyond the end opens the last one', async () => {
     const page = await openAt(50);
-    await page.shows('Step 6 of 6');
+    await page.shows('Step 7 of 7');
   });
 
   test('an unknown lesson goes to the list', async () => {
@@ -171,12 +171,12 @@ describe('finishing', () => {
   test('waits for the save, then reports it once, and starts at step 1 next time', async () => {
     let reply!: () => void;
     replies.save = () => new Promise((resolve) => (reply = () => resolve(new Response(null, { status: 204 }))));
-    const page = await openAt(5);
+    const page = await openAt(6);
     await page.press('Finish lesson');
     await vi.waitFor(() => expect(page.button('Saving…')?.getAttribute('aria-disabled')).toBe('true'));
     page.button('Saving…')!.click();
     await pause();
-    expect([page.heading(), moments, saves()]).toEqual(['Step 6 of 6', [], [{ step: 0, completed: true }]]);
+    expect([page.heading(), moments, saves()]).toEqual(['Step 7 of 7', [], [{ step: 0, completed: true }]]);
     reply();
     await page.shows('Lesson finished');
     await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h1')));
@@ -184,15 +184,15 @@ describe('finishing', () => {
     expect(moments).toEqual(['lessonDone']);
 
     await page.harness.navigateByUrl('/lessons');
-    await vi.waitFor(() => expect(page.element.querySelector('li')?.textContent).toContain('✓ Done'));
+    await vi.waitFor(() => expect(page.element.querySelector(`a[href="${address}"]`)?.textContent).toContain('✓ Done'));
     await page.harness.navigateByUrl(address);
-    await page.shows('Step 1 of 6');
+    await page.shows('Step 1 of 7');
     expect(moments).toEqual(['lessonDone']);
   });
 
   test('if the save fails, it says so, and "Try again" finishes', async () => {
-    const page = await openAt(5);
-    await page.shows('Step 6 of 6');
+    const page = await openAt(6);
+    await page.shows('Step 7 of 7');
     replies.save = refused('unavailable', 503);
     await page.press('Finish lesson');
     await vi.waitFor(() => expect(page.button('Try again')).toBeDefined(), 3000);
@@ -207,7 +207,7 @@ describe('finishing', () => {
   test('if she leaves before it is saved, nothing is reported', async () => {
     let reply!: () => void;
     replies.save = () => new Promise((resolve) => (reply = () => resolve(new Response(null, { status: 204 }))));
-    const page = await openAt(5);
+    const page = await openAt(6);
     await page.press('Finish lesson');
     await vi.waitFor(() => expect(saves()).toHaveLength(1));
     await page.harness.navigateByUrl('/');
@@ -224,7 +224,7 @@ const outOf = (element: HTMLElement) =>
 test('"Today" is on every step until the lesson is finished, also when it cannot load', async () => {
   const page = await openAt(1);
   for (const step of [2, 3, 4]) {
-    await page.shows(`Step ${step} of 6`);
+    await page.shows(`Step ${step} of 7`);
     expect(outOf(page.element)).toEqual(['/']);
     if (step < 4) await page.harness.navigateByUrl('/lessons');
     server.place = { slug, step, completed: false };
@@ -234,7 +234,7 @@ test('"Today" is on every step until the lesson is finished, also when it cannot
   await page.shows('Question 1 of 3');
   expect(outOf(page.element)).toEqual(['/']);
   await page.harness.navigateByUrl('/lessons');
-  server.place = { slug, step: 5, completed: false };
+  server.place = { slug, step: 6, completed: false };
   await page.harness.navigateByUrl(address);
   await page.press('Finish lesson');
   await page.shows('Lesson finished');
@@ -268,7 +268,7 @@ describe('a practice step', () => {
     expect(page.element.textContent).not.toMatch(/Back to Today|Mistake Notebook/);
     expect(outOf(page.element)).toEqual(['/']); // the lesson is not finished yet
     await page.press('Continue');
-    await page.shows('Step 6 of 6');
+    await page.shows('Step 6 of 7');
     expect(localStorage.getItem(practiceKey)).toBeNull();
     await vi.waitFor(() => expect(page.router.url).toBe(address));
   });
@@ -277,7 +277,7 @@ describe('a practice step', () => {
     server.live = 2;
     const page = await openAt(3);
     await page.press('Continue');
-    await page.shows('Step 6 of 6');
+    await page.shows('Step 6 of 7');
     expect(starts()).toEqual([]);
     await vi.waitFor(() => expect(server.place?.step).toBe(5));
     expect(localStorage).toHaveLength(0);
@@ -286,7 +286,7 @@ describe('a practice step', () => {
   test('if the last questions have just gone, it is skipped too', async () => {
     replies.start = refused('not_found', 404);
     const page = await openAt(4);
-    await page.shows('Step 6 of 6');
+    await page.shows('Step 6 of 7');
     expect(starts()).toHaveLength(1);
     expect(localStorage.getItem(practiceKey)).toBeNull();
   });
@@ -316,13 +316,57 @@ describe('a practice step', () => {
     replies.start = refused('unavailable', 503);
     const page = await openAt(4);
     await vi.waitFor(() => expect(page.button('Try again')).toBeDefined());
-    expect(page.heading()).toBe('Step 5 of 6');
+    expect(page.heading()).toBe('Step 5 of 7');
     expect(page.element.querySelector('[role=alert]')).not.toBeNull();
     replies.start = start;
     await page.press('Try again');
     await inPractice(page);
     expect(new Set(starts().map((s) => s.id)).size).toBe(1);
   });
+});
+
+test('"Take it away and see" is finished by clicks, and a refresh returns to the first idea of its step', async () => {
+  const page = await open('/lessons/take-it-away');
+  /** Judges the ideas of one step: true for each that makes the conclusion fall. */
+  const judge = async (falls: boolean[]) => {
+    for (const [index, fall] of falls.entries()) {
+      await vi.waitFor(() => expect(page.element.textContent).toContain(`Idea ${index + 1} of ${falls.length}`));
+      await page.press('Make it false');
+      await page.press(fall ? 'No, it falls' : 'Yes, it stands');
+      await page.press(index < falls.length - 1 ? 'Next idea' : 'Continue');
+    }
+  };
+  await page.shows('Step 1 of 7');
+  await judge([false, true, false]);
+  await page.shows('Step 2 of 7');
+  await page.press('Continue');
+  await page.shows('Step 3 of 7');
+  await page.press('Make it false');
+  await page.press('Yes, it stands');
+  await page.press('Next idea');
+  await vi.waitFor(() => expect(page.element.textContent).toContain('Idea 2 of 3'));
+  await page.harness.navigateByUrl('/lessons');
+  await page.harness.navigateByUrl('/lessons/take-it-away');
+  await page.shows('Step 3 of 7');
+  await judge([false, false, true]);
+  await page.shows('Step 4 of 7');
+  await page.press('Continue');
+  await page.shows('Question 1 of 3');
+  const { id, skill } = starts()[0]!;
+  expect(skill).toBe('assumption-find');
+  server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+  await page.harness.navigateByUrl('/lessons');
+  await page.harness.navigateByUrl('/lessons/take-it-away');
+  await page.shows('You got 2 of 3');
+  expect(starts().map((s) => s.id)).toEqual([id, id]);
+  await page.press('Continue');
+  await page.shows('Step 6 of 7');
+  await judge([true, false]);
+  await page.shows('Step 7 of 7');
+  await page.press('Finish lesson');
+  await page.shows('Lesson finished');
+  expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+  expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
 describe('the list', () => {
@@ -334,16 +378,17 @@ describe('the list', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h1')));
   });
 
-  const lesson = (page: Awaited<ReturnType<typeof open>>) => [...page.element.querySelectorAll('li span')].map((e) => e.textContent.trim()).join(', ');
+  const lesson = (page: Awaited<ReturnType<typeof open>>) =>
+    [...page.element.querySelectorAll(`a[href="${address}"] span`)].map((e) => e.textContent.trim()).join(', ');
 
   test('shows the links at once, then how far she is', async () => {
     let reply!: (response: Response) => void;
     replies.list = () => new Promise((resolve) => (reply = resolve));
     const page = await open('/lessons');
-    expect(lesson(page)).toBe('Must it be true?, 6 minutes');
+    expect(lesson(page)).toBe('Must it be true?, 7 minutes');
     await vi.waitFor(() => expect(reply).toBeDefined());
     reply(Response.json({ lessons: [{ slug, step: 2, completed: false }] }));
-    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, 6 minutes, Step 3 of 6'));
+    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, 7 minutes, Step 3 of 7'));
   });
 
   test('if that fails, the links stay and "Try again" loads it', async () => {

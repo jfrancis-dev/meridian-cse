@@ -6,6 +6,7 @@ import pg from 'pg';
 import { afterAll, describe, expect, test } from 'vitest';
 import { lessonList } from '../../../shared/lesson-progress.js';
 import { lessons, type LessonInfo } from '../../../shared/lessons.js';
+import { topicList } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
 import { createDb, type Db } from '../db.js';
 
@@ -46,7 +47,14 @@ async function newLearner() {
     (await owner.query('select lesson_slug, step, completed_at from learner.lesson_progress where user_id = $1', [user])).rows;
   const xp = async () =>
     (await owner.query('select kind, ref, xp, earned_at from learner.xp_events where user_id = $1', [user])).rows;
-  return { user, at: (text: string) => (time = new Date(text)), appWith, save, list, rows, xp };
+  /** How many questions of each skill in this topic the app can show. */
+  const live = async (topic: string) => {
+    const response = await app.request('/api/topics', { headers: { authorization: user } });
+    expect(response.status).toBe(200);
+    const { topics } = topicList.parse(await response.json());
+    return new Map(topics.find(({ id }) => id === topic)?.skills.map((skill) => [skill.id, skill.live]));
+  };
+  return { user, live, at: (text: string) => (time = new Date(text)), appWith, save, list, rows, xp };
 }
 
 describe.concurrent('progress', () => {
@@ -142,6 +150,14 @@ async function missingInBank(all: readonly Pick<LessonInfo, 'slug' | 'topic' | '
 
 describe.concurrent('the topics and skills of the lessons', () => {
   test('are in the bank', async () => expect(await missingInBank(lessons)).toEqual([]));
+
+  test('have at least 3 live questions for a practice step', async () => {
+    const her = await newLearner();
+    for (const { slug, topic, skills } of lessons) {
+      const live = await her.live(topic);
+      for (const skill of skills) expect(live.get(skill) ?? 0, `${slug}: ${skill}`).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   test('would be found missing if they were not', async () => {
     const { skills } = lessons[0];

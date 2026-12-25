@@ -13,7 +13,8 @@ export interface LessonInfo {
 
 /** In the order she sees them. A new lesson adds one line here, and one in `web/src/lessons/contents.ts`. */
 export const lessons = [
-  { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 6 },
+  { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 7 },
+  { slug: 'take-it-away', topic: 'assumptions', skills: ['assumption-find'], title: 'Take it away and see', minutes: 7 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

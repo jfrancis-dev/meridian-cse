@@ -216,7 +216,8 @@ a.tile {
 }
 
 @media (min-width: 48rem) {
-  .screen.columns {
+  .screen.columns,
+  .screen:has(.halves) {
     width: min(100%, 60rem);
   }
 

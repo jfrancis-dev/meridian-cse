@@ -49,5 +49,25 @@ export const mustBeTrue: readonly Step[] = [
     text: 'Try to break it: imagine one case where the given facts are true and the conclusion is false. If you find one, reject the conclusion.',
   },
   { kind: 'practice', skill: 'conclusion-must', count: 3 },
+  {
+    kind: 'argument',
+    prompt: '“The exam was harder” is likely. Does it lean on an idea that nobody stated? Make each one false.',
+    reason: 'Last year 60% passed. This year 40% passed.',
+    conclusion: 'So the exam was harder.',
+    ideas: [
+      {
+        text: 'More people took the exam this year.',
+        opposite: 'The same number or fewer took the exam this year.',
+        falls: false,
+        feedback: 'The passing rate still fell. The argument does not need this idea.',
+      },
+      {
+        text: 'This year’s examinees were at least as well prepared as last year’s.',
+        opposite: 'This year’s examinees were less well prepared than last year’s.',
+        falls: true,
+        feedback: 'Weaker preparation could explain the drop. The facts don’t rule that out, so the conclusion is not forced.',
+      },
+    ],
+  },
   { kind: 'recap', text: 'Pick what the given facts force, not what usually happens.' },
 ];

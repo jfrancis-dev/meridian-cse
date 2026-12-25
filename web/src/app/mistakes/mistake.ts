@@ -1,7 +1,8 @@
 import {
-  afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import type { MistakeDetail } from '../../../../shared/mistakes';
 import { Api } from '../api';
 import type { Failure } from '../failure';
@@ -32,6 +33,9 @@ import { UnsavedNotes } from './unsaved-notes';
           </div>
           <div>
             <app-explanation [question]="mistake.question" [explanation]="mistake.explanation" />
+            @if (lesson(); as lesson) {
+              <a [routerLink]="['/lessons', lesson.slug]">Lesson: {{ lesson.title }}</a>
+            }
             <app-miss-reason [questionId]="mistake.questionId" [reason]="mistake.reason" />
             <form (submit)="saveNote($event, note)" novalidate>
               <label>
@@ -99,6 +103,10 @@ export class Mistake {
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   protected readonly mistake = signal<MistakeDetail | null>(null);
+  /** The first lesson that teaches the skill of this mistake. */
+  protected readonly lesson = computed(() =>
+    lessons.find(({ skills }: LessonInfo) => skills.includes(this.mistake()?.skill.id ?? '')),
+  );
   protected readonly failure = signal<Failure | null>(null);
   protected readonly noteFailure = signal<Failure | null>(null);
   protected readonly saving = signal(false);

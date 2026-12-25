@@ -158,7 +158,7 @@ test('its link on Today is a tile', async () => {
   expect(links.map((a) => [a.textContent, a.className, a.getAttribute('href')])).toEqual([['Lessons', 'tile', '/lessons']]);
 });
 
-test('the daily plan gets the first lesson that is not completed, or nothing', async () => {
+test('the daily plan gets the first lesson that is not completed, or nothing after the last', async () => {
   start();
   const { next } = TestBed.inject(TODAY_ENTRY)[0]!;
   const first = { label: 'Lesson: Must it be true?', link: '/lessons/must-be-true' };
@@ -166,5 +166,7 @@ test('the daily plan gets the first lesson that is not completed, or nothing', a
   saved = [{ slug, ...at(3) }];
   expect(await next!()).toEqual(first);
   saved = [{ slug, ...at(3, true) }];
+  expect(await next!()).toEqual({ label: 'Lesson: Take it away and see', link: '/lessons/take-it-away' });
+  saved.push({ slug: 'take-it-away', ...at(0, true) });
   expect(await next!()).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { Argument } from './steps/argument';
 import { Recap } from './steps/recap';
 import { Rule } from './steps/rule';
 import { Sorter } from './steps/sorter';
@@ -6,7 +7,7 @@ import { Sorter } from './steps/sorter';
  * How each kind of step looks. A new kind adds its file in `steps/` and one line here. Its component has
  * `step = input.required<…>()`, and draws `<app-next-step />` as soon as she may go on.
  */
-export const kinds = { rule: Rule, recap: Recap, sorter: Sorter };
+export const kinds = { rule: Rule, recap: Recap, sorter: Sorter, argument: Argument };
 
 type DataOf<C extends new (...args: never[]) => { step: () => unknown }> = ReturnType<InstanceType<C>['step']>;
 /** One step of a lesson. The lesson screen itself draws `practice`, with questions from the bank. */

@@ -2,6 +2,7 @@ import { CdkDrag, type CdkDragDrop, type CdkDragMove, CdkDropList, CdkDropListGr
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { type Reply, StepReply } from './reply';
 
 export interface SorterStep {
   prompt: string;
@@ -12,7 +13,7 @@ export interface SorterStep {
 
 /** She puts one conclusion at a time into a bucket: by a tap on the bucket, by drag, or by keyboard. */
 @Component({
-  imports: [CdkDrag, CdkDropList, CdkDropListGroup, NextStep],
+  imports: [CdkDrag, CdkDropList, CdkDropListGroup, NextStep, StepReply],
   selector: 'app-sorter',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
@@ -43,12 +44,7 @@ export interface SorterStep {
         </div>
       }
     </div>
-    <p role="status">
-      <!-- A new element each time, so that the same reply twice is also read twice. -->
-      @for (text of reply(); track text) {
-        <span>{{ text.verdict }} {{ text.why }}</span>
-      }
-    </p>
+    <app-step-reply [reply]="reply()" />
     @if (sorted()) {
       @if (index() === step().items.length - 1) {
         <app-next-step />
@@ -128,9 +124,6 @@ export interface SorterStep {
       padding-inline-start: 1.75rem;
       overflow-wrap: anywhere;
     }
-    [role='status'] {
-      min-height: 3em;
-    }
   `,
 })
 export class Sorter {
@@ -144,8 +137,7 @@ export class Sorter {
   protected readonly current = computed(() => this.step().items[this.index()]!);
   /** True once the current conclusion is in its bucket. */
   protected readonly sorted = signal(false);
-  /** Empty or one reply. */
-  protected readonly reply = signal<{ verdict: string; why: string }[]>([]);
+  protected readonly reply = signal<Reply>([]);
   /** The bucket below her finger while she drags. */
   protected readonly under = signal<number | null>(null);
 

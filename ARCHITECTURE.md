@@ -307,7 +307,8 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
 - **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
   looks like a quiet button). The rest stays in the component. No CSS library.
-- **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side.
+- **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
+  is also wider without `.columns`.
 - **State of a mistake:** `<app-card-art>` in `mistakes/card-art.ts` draws it, always with its words. With the class `picture` it is the drawing of a
   screen that is loading or empty.
 
@@ -323,7 +324,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
 | XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
-| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and one lesson |
+| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and two lessons |
 | Diagnostic, daily plan, chest | `PLAN.md` 6, 8, `SPEC.md` 10 | | Planned (9a, 9b) |
 | Progress, path, bosses | `PLAN.md` 6, 8 | | Planned (10a, 10b) |
 | Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |

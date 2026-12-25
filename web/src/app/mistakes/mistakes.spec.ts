@@ -278,6 +278,21 @@ describe('one mistake', () => {
     expect(sentBy('POST').map((s) => s.body)).toEqual([{ id: expect.any(String), kind: 'review', question: 'q-1', count: 1 }]);
   });
 
+  test.each([
+    ['assumption-find', 'Lesson: Take it away and see', '/lessons/take-it-away'],
+    ['conclusion-must', 'Lesson: Must it be true?', '/lessons/must-be-true'],
+  ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
+    const { element } = await show({ skill: { id, name: 'X' } });
+    const link = element.querySelector('app-explanation + a')!;
+    expect([text(link), link.getAttribute('href')]).toEqual([name, address]);
+  });
+
+  test('a mistake whose skill has no lesson shows no link to one', async () => {
+    const { element } = await show();
+    expect(element.querySelector('app-explanation')!.nextElementSibling!.tagName).toBe('APP-MISS-REASON');
+    expect(element.textContent).not.toContain('Lesson:');
+  });
+
   test('its state is drawn, and shows in words', async () => {
     const { element } = await show({ streak: 3 });
     expect(element.querySelectorAll('app-mistake-state app-card-art .line')).toHaveLength(3);

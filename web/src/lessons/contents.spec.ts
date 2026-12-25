@@ -21,6 +21,12 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
     const name = `step ${index + 1}`;
     for (const text of textsIn(step)) check(text.trim() !== '' && wordsIn(text) <= 40, `${name}: text`);
     if (step.kind === 'practice') check(skills.includes(step.skill) && step.count >= 1 && step.count <= 50, `${name}: practice`);
+    if (step.kind === 'argument') {
+      check(wordsIn(`${step.prompt} ${step.reason} ${step.conclusion}`) <= 40, `${name}: argument`);
+      check(new Set(step.ideas.map(({ falls }) => falls)).size === 2, `${name}: one falls and one stands`);
+      for (const { text, opposite, feedback } of step.ideas)
+        check(text !== opposite && wordsIn(`${text} ${opposite} ${feedback}`) <= 40, `${name}: idea`);
+    }
     if (step.kind !== 'sorter') continue;
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
     for (const item of step.items) {
@@ -45,8 +51,16 @@ test('the rules find a bad lesson', () => {
     { kind: 'recap', text: 'word '.repeat(41) },
     { kind: 'practice', skill: 'b', count: 3 },
     { kind: 'sorter', prompt: 'P', buckets: ['One', 'Two'], items: [{ text: 'A', bucket: 2, feedback: '' }] },
+    {
+      kind: 'argument', prompt: 'word '.repeat(20), reason: 'word '.repeat(20), conclusion: 'C',
+      ideas: [
+        { text: 'Same', opposite: 'Same', falls: true, feedback: 'F' },
+        { text: 'A', opposite: 'word '.repeat(20), falls: true, feedback: 'word '.repeat(20) },
+      ],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
+    'step 4: argument', 'step 4: one falls and one stands', 'step 4: idea', 'step 4: idea',
   ]);
 });
