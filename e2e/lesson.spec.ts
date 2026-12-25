@@ -3,8 +3,6 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import type { LessonPlace } from '../shared/lesson-progress.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
-import { sameSizePieces } from '../web/src/lessons/basic-operations/same-size-pieces.js';
-import { whatIsLeft } from '../web/src/lessons/word-problems/what-is-left.js';
 import { faintTexts, heading, measure, nextButton, options, pageFits } from './page-checks.js';
 
 const slug = 'must-be-true';
@@ -1019,11 +1017,16 @@ test('the switches work by keyboard alone on a phone on its side, and fit with t
 
 const barsStep = (page: Page) => page.locator('app-bars');
 const barsReply = (page: Page) => barsStep(page).getByRole('status');
-/** The questions of a puzzle with bars. */
-const asksOf = (lesson: typeof sameSizePieces, step: number) => {
-  const found = lesson[step - 1]!;
-  if (found.kind !== 'bars') throw new Error(`step ${step} has no bars`);
-  return found.asks;
+/** The choices of each question, by step. The right one is the last here. */
+const pieces: Record<number, string[][]> = {
+  1: [['Yes', 'No'], ['4 pieces', '5 pieces', '6 pieces'], ['5/12', '5/6']],
+  3: [['1 piece', '3 pieces', '2 pieces'], ['5/7', '2/3', '1/2']],
+  6: [['8 pieces', '15 pieces'], ['3/5, by 1/2', 'They are equal', '2/3, by 1/15']],
+};
+const percents: Record<number, string[][]> = {
+  1: [['₱775', '₱200', '₱600'], ['The ₱800 bar', 'The ₱600 bar'], ['₱440', '₱580', '₱480']],
+  3: [['20%', '120%', '80%'], ['₱480', '₱420', '₱500']],
+  6: [['₱250', '₱300'], ['₱200', '₱250', '₱150']],
 };
 /** Where the parts of a `bars` step are. `all`: the drawing with the card and its choices, `places`: of the choices on the page. */
 const barsParts = (page: Page) =>
@@ -1054,12 +1057,13 @@ async function barsFit(page: Page) {
   expect(await pageFits(page)).toBe(true);
 }
 /** Taps every wrong choice of each question, then the right one. No choice moves. */
-async function solveBars(page: Page, asks: ReturnType<typeof asksOf>, doubled = false) {
-  for (const [index, { choices }] of asks.entries()) {
+async function solveBars(page: Page, asks: string[][], doubled = false) {
+  for (const [index, choices] of asks.entries()) {
     await expect(page.getByText(`Part ${index + 1} of ${asks.length}`)).toBeVisible();
     await expect(barsReply(page)).toHaveText('');
     const { places } = await barsParts(page);
-    for (const { text, right } of [...choices].sort((a, b) => Number(a.right) - Number(b.right))) {
+    for (const text of choices) {
+      const right = text === choices.at(-1);
       await look(page);
       if (doubled && right) await doubleTap(page, text, [60, 200, 300][index]!);
       else await button(page, text).tap();
@@ -1087,7 +1091,7 @@ test('"Same-size pieces first" can be finished by tap, each reply is on the scre
     await button(page, name).tap();
   };
   await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
-  await solveBars(page, asksOf(sameSizePieces, 1), true);
+  await solveBars(page, pieces[1]!, true);
   await passOn('Step 1 of 7');
   await passOn('Step 2 of 7');
   await expect(heading(page)).toHaveText('Step 3 of 7');
@@ -1098,7 +1102,7 @@ test('"Same-size pieces first" can be finished by tap, each reply is on the scre
   await expect(page.getByText('Part 2 of 2')).toBeVisible();
   await page.reload();
   await expect(heading(page)).toHaveText('Step 3 of 7');
-  await solveBars(page, asksOf(sameSizePieces, 3));
+  await solveBars(page, pieces[3]!);
   await passOn('Step 3 of 7');
   await passOn('Step 4 of 7');
   for (const number of [1, 2, 3]) {
@@ -1110,7 +1114,7 @@ test('"Same-size pieces first" can be finished by tap, each reply is on the scre
   }
   await passOn('You got 3 of 3');
   await expect(heading(page)).toHaveText('Step 6 of 7');
-  await solveBars(page, asksOf(sameSizePieces, 6));
+  await solveBars(page, pieces[6]!);
   await passOn('Step 6 of 7');
   await passOn('Step 7 of 7', 'Finish lesson');
   await expect(heading(page)).toHaveText('Lesson finished');
@@ -1126,7 +1130,7 @@ for (const [width, height, colorScheme] of [[375, 667, 'dark'], [768, 1024, 'lig
     for (const step of [1, 3, 6]) {
       server.place = { step: step - 1, completed: false };
       await open(page, `Step ${step} of 7`, '/lessons/what-is-left');
-      await solveBars(page, asksOf(whatIsLeft, step));
+      await solveBars(page, percents[step]!);
       expect((await barsParts(page)).isBeside).toBe(width >= 768);
       const { faint, small, faintBorders } = await measure(page, 'app-bars');
       expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
@@ -1143,11 +1147,10 @@ test('the bars work by keyboard alone on a phone on its side, and fit with text 
     await page.keyboard.press(key);
   };
   const solve = async (check: () => Promise<void>) => {
-    const asks = asksOf(sameSizePieces, 1);
-    for (const [index, { choices }] of asks.entries()) {
+    const asks = pieces[1]!;
+    for (const [index, choices] of asks.entries()) {
       if (index > 0) await expect(barsStep(page).locator('.card')).toBeFocused();
-      const [wrong, right] = [choices[0]!, choices.find((choice) => choice.right)!];
-      for (const [name, key, mark] of [[wrong.text, 'Space', '✗'], [right.text, 'Enter', '✓']] as const) {
+      for (const [name, key, mark] of [[choices[0]!, 'Space', '✗'], [choices.at(-1)!, 'Enter', '✓']] as const) {
         await press(name, key);
         await expect(barsReply(page)).toContainText(mark);
         await expect(button(page, name)).toBeFocused();
