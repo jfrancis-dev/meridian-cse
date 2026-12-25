@@ -5,7 +5,7 @@ import ts from 'typescript';
 import { describe, expect, test } from 'vitest';
 
 /** A module is a folder with one of these names in `moduleHomes`. The same name in two of them is one module. */
-const modules = ['rewards', 'lessons', 'figures', 'charts', 'picking', 'today', 'progress', 'path', 'mock'];
+const modules = ['rewards', 'lessons', 'figures', 'charts', 'today', 'progress', 'path', 'mock'];
 const moduleHomes = ['api/_lib', 'shared', 'web/src/app'];
 /** Files directly in these folders are core. */
 const coreFolders = ['api', 'web/src', ...moduleHomes];

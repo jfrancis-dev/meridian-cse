@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { pickQuestions, type Candidate } from './pick.js';
+import { pickPractice, pickQuestions, type Candidate, type PracticeCandidate } from './pick.js';
 
 /** Repeatable random numbers (mulberry32). */
 function seeded(seed: number) {
@@ -107,4 +107,87 @@ test('every option order holds each position once, and each comes first about eq
     expect(count).toBeGreaterThan(800);
     expect(count).toBeLessThan(1200);
   }
+});
+
+describe('a practice', () => {
+  const of = (skill: string, id: string, day: number | null = null, stimulusId: string | null = null): PracticeCandidate => ({
+    ...q(id, day, stimulusId), skill,
+  });
+  const some = (skill: string, count: number, day: number | null = null) =>
+    Array.from({ length: count }, (_, i) => of(skill, `${skill}-${i}`, day));
+  const picked = (candidates: PracticeCandidate[], count: number, seed: number) =>
+    pickPractice(candidates, ['weak1', 'weak2'], count, seeded(seed)).map((item) => item.question_id);
+  const weakIn = (list: string[]) => list.filter((id) => id.startsWith('weak')).length;
+
+  test.each([[1, 1], [3, 2], [10, 6], [20, 12], [50, 30]])('of %i has at least %i from the weakest skills', (count, least) => {
+    const candidates = [...some('weak1', 30), ...some('weak2', 30), ...some('other', 200)];
+    let [others, moreWeak] = [0, 0];
+    for (const seed of seeds) {
+      const list = picked(candidates, count, seed);
+      expect(new Set(list).size).toBe(count);
+      expect(weakIn(list)).toBeGreaterThanOrEqual(least);
+      others += count - weakIn(list);
+      moreWeak += weakIn(list) - least;
+    }
+    // The rest comes from all skills, weak ones too.
+    if (count > 1) expect([others > 0, moreWeak > 0]).toEqual([true, true]);
+  });
+
+  test('takes never answered ones first and then the longest ago, inside each part', () => {
+    const candidates = [
+      ...some('weak1', 4), of('weak2', 'weak-day9', 9), of('weak2', 'weak-day1', 1), of('weak2', 'weak-day2', 2), ...some('other', 20),
+    ];
+    for (const seed of seeds) {
+      const list = picked(candidates, 10, seed);
+      // Four are new, so the weak part repeats two, although other skills still have new ones.
+      expect(list.filter((id) => id.startsWith('weak')).sort()).toEqual(
+        ['weak-day1', 'weak-day2', 'weak1-0', 'weak1-1', 'weak1-2', 'weak1-3'],
+      );
+    }
+  });
+
+  test('still has 10 when everything is answered, the longest ago first', () => {
+    const days = (skill: string) => Array.from({ length: 20 }, (_, i) => of(skill, `${skill}-${i}`, i + 1));
+    for (const seed of seeds) {
+      const list = picked([...days('weak1'), ...days('other')], 10, seed);
+      expect(new Set(list).size).toBe(10);
+      for (let i = 0; i < 6; i++) expect(list).toContain(`weak1-${i}`);
+      // The other four: the oldest of what is left is other-0 to other-3.
+      for (let i = 0; i < 4; i++) expect(list).toContain(`other-${i}`);
+    }
+  });
+
+  test('keeps a passage together, also if both parts took some of it, and cuts it to the exact size', () => {
+    const passage = (name: string, count: number) =>
+      Array.from({ length: count }, (_, i) => of(i % 2 ? 'other' : 'weak1', `${name}${i}`, null, name));
+    const candidates = [...passage('p', 8), ...passage('t', 8), ...some('weak2', 2), ...some('other', 3)];
+    let both = 0;
+    for (const seed of seeds) {
+      const list = picked(candidates, 10, seed);
+      expect(list).toHaveLength(10);
+      for (const name of ['p', 't']) {
+        const places = list.flatMap((id, place) => (id.startsWith(name) ? [place] : []));
+        if (places.length) expect(places.at(-1)! - places[0]!).toBe(places.length - 1);
+        const odd = list.filter((id) => id.startsWith(name) && Number(id.slice(1)) % 2).length;
+        if (odd && odd < places.length) both++;
+      }
+    }
+    expect(both).toBeGreaterThan(0);
+  });
+
+  test('a weak pool of 2 gives 2 and 8 others, and a pool of 7 gives all 7 once', () => {
+    for (const seed of seeds) {
+      const list = picked([...some('weak1', 2), ...some('other', 30)], 10, seed);
+      expect([list.length, new Set(list).size, weakIn(list)]).toEqual([10, 10, 2]);
+      const all = [...some('weak1', 5), ...some('other', 2)];
+      expect(picked(all, 10, seed).sort()).toEqual(all.map((c) => c.id).sort());
+    }
+    expect(picked([], 10, 1)).toEqual([]);
+  });
+
+  test('does not put the weakest skills first', () => {
+    const candidates = [...some('weak1', 30), ...some('other', 60)];
+    const first = seeds.filter((seed) => picked(candidates, 10, seed)[0]!.startsWith('weak')).length;
+    expect(first).toBeLessThan(180);
+  });
 });

@@ -1,10 +1,11 @@
 import type pg from 'pg';
 import { manilaToday } from '../../shared/dates.js';
+import { weakestSkills, type SkillAnswers } from '../../shared/picking.js';
 import { publicQuestion } from '../../shared/question.js';
 import type { NewSession, QuizSession } from '../../shared/quiz.js';
 import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
-import { pickQuestions, type Candidate } from './pick.js';
+import { pickPractice, pickQuestions, type Candidate, type Item, type PracticeCandidate } from './pick.js';
 import { askableMistakes, syncWithBank } from './reviews.js';
 import { practisable, publicStimulus } from './topics.js';
 
@@ -22,9 +23,8 @@ export async function startSession(
   const stored = await findSession(tx, userId, wanted.id, onSkip);
   if (stored) return stored;
 
-  const candidates = await (wanted.kind === 'review' ? reviewCandidates : practiceCandidates)(tx, userId, wanted, now);
-  if (candidates.length === 0) throw new AppError('not_found');
-  const items = pickQuestions(candidates, wanted.count, Math.random);
+  const items = await pickItems(tx, userId, wanted, now);
+  if (items.length === 0) throw new AppError('not_found');
   // The same request may be running twice. The second insert waits for the first, then does nothing.
   await tx.query(
     `insert into learner.sessions (id, user_id, kind, items, started_at)
@@ -34,10 +34,31 @@ export async function startSession(
   return loadSession(tx, userId, wanted.id, onSkip);
 }
 
-async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<Candidate[]> {
-  const { rows } = await tx.query<Candidate>(
-    `select c.id, c.version, c."stimulusId", a."lastAnsweredAt"
-     from (select q.id, q.version, q.stimulus_id as "stimulusId" from ${practisable}
+async function pickItems(tx: pg.PoolClient, userId: string, wanted: NewSession, now: Date): Promise<Item[]> {
+  if (wanted.kind === 'review') return pickQuestions(await reviewCandidates(tx, userId, wanted, now), wanted.count, Math.random);
+  const candidates = await practiceCandidates(tx, userId, wanted);
+  if (wanted.skill) return pickQuestions(candidates, wanted.count, Math.random);
+  const skills = [...new Set(candidates.map((q) => q.skill))];
+  const weakest = weakestSkills(skills, await lastAnswers(tx, userId), Math.random);
+  return pickPractice(candidates, weakest, wanted.count, Math.random);
+}
+
+/** Her last 10 answers in each skill, from every kind of session. */
+async function lastAnswers(tx: pg.PoolClient, userId: string): Promise<SkillAnswers[]> {
+  const { rows } = await tx.query<SkillAnswers>(
+    `select skill_id as skill, count(*)::int as answers, count(*) filter (where correct)::int as correct
+     from (select skill_id, correct, row_number() over (partition by skill_id order by answered_at desc, id desc) as place
+       from learner.attempts where user_id = $1) a
+     where place <= 10 group by skill_id`,
+    [userId],
+  );
+  return rows;
+}
+
+async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<PracticeCandidate[]> {
+  const { rows } = await tx.query<PracticeCandidate>(
+    `select c.id, c.version, c.skill, c."stimulusId", a."lastAnsweredAt"
+     from (select q.id, q.version, q.skill_id as skill, q.stimulus_id as "stimulusId" from ${practisable}
        and ($2::text is null or q.topic_id = $2) and ($3::text is null or q.skill_id = $3)) c
      left join (select question_id, max(answered_at) as "lastAnsweredAt" from learner.attempts
        where user_id = $1 group by question_id) a on a.question_id = c.id`,

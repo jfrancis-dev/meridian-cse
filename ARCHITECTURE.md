@@ -319,7 +319,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Rule | Decided in | Code | Status |
 |---|---|---|---|
 | Grading | `SPEC.md` 3 | `shared/grading.ts` | Built |
-| Practice, reviews: picking and order | `PLAN.md` 6 | `api/_lib/pick.ts` | Built: unseen first, then longest ago, passages together. Planned: 60% weakest skills (9a, `SPEC.md` 10) |
+| Practice, reviews: picking and order | `PLAN.md` 6, `SPEC.md` 10 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: 60% weakest skills in a practice, unseen first, then longest ago, passages together |
 | Review schedule, mastery | `SPEC.md` 4 | `shared/schedule.ts` | Built |
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
 | XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
@@ -333,7 +333,7 @@ Pure rules take the time, the random function and all data as arguments. The API
 
 ## 11. Modules
 
-A **module** is one feature: rewards, lessons, figures, charts, picking, today and chest, progress, path and bosses, mock.
+A **module** is one feature: rewards, lessons, figures, charts, today and chest, progress, path and bosses, mock.
 The **core** is sign-in, sessions, answers, reviews, the notebook, the question component, and the connection points below.
 
 **A module may use the core, never another module, and the core uses no module.** Any module can then be built, moved, parked or left out, and the
