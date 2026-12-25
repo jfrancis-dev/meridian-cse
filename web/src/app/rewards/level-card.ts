@@ -78,17 +78,6 @@ function linesOf({ days, longest, rested }: NonNullable<Me['streak']>): string[]
       flex: 0 0 5rem;
       text-align: end;
     }
-    .bar {
-      height: 0.625rem;
-      border: 1px solid var(--control-line);
-      border-radius: 1rem;
-      background: var(--muted);
-      overflow: hidden;
-    }
-    .bar div {
-      height: 100%;
-      background: var(--accent);
-    }
   `,
 })
 export class LevelCard {

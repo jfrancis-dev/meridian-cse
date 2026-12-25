@@ -121,14 +121,6 @@ const oneHour = 3_600_000;
     .bar {
       flex: 1 1 2rem;
       height: 0.5rem;
-      border: 1px solid var(--control-line);
-      border-radius: 1rem;
-      background: var(--muted);
-      overflow: hidden;
-    }
-    .bar div {
-      height: 100%;
-      background: var(--accent);
     }
     app-result-panel app-problem {
       scroll-margin-block: 0.5rem;

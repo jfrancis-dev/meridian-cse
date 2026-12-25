@@ -2,6 +2,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { lessonEntry } from './lessons/entry';
+import { progressEntry } from './progress/entry';
 import { effects } from './rewards/effects/effects';
 import { rewards } from './rewards/providers';
 import { chest } from './today/providers';
@@ -14,6 +15,7 @@ export const appConfig: ApplicationConfig = {
     // `provideAppInitializer` to listen to moments. Today shows the entries in this order.
     ...lessonEntry,
     ...rewards,
+    ...progressEntry,
     ...effects,
     ...chest,
   ],

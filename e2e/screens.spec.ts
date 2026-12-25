@@ -2,7 +2,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { MistakeCard, MistakeDetail } from '../shared/mistakes.js';
 import type { PublicQuestion } from '../shared/question.js';
-import { heading, pageFits, settle } from './page-checks.js';
+import { heading, pageFits, progress, settle } from './page-checks.js';
 
 const card = (n: number, change: Partial<MistakeCard> = {}): MistakeCard => ({
   questionId: `00000000-0000-4000-8000-00000000000${n}`, topic: { id: 'logic', name: 'Logical reasoning' },
@@ -39,6 +39,7 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
     ['/api/mistakes', { due: 5, topics: [{ ...detail.topic, skills: [detail.skill] }], mistakes }],
     ['/api/mistakes/*', detail],
     ['/api/chest', { ready: false, last: null }],
+    ['/api/progress', progress],
   ];
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/today', async (route) => {
@@ -272,16 +273,53 @@ test('nothing scrolls sideways at 375px with text at 200%, and no tile or card i
     ['/', page.getByRole('link', { name: /^Continue your practice/ })],
     ['/mistakes', page.getByRole('listitem').nth(5)],
     [`/mistakes/${detail.questionId}`, button(page, 'Retry')],
+    ['/progress', page.locator('details').nth(1)],
   ] as const) {
     await page.goto(address);
     await expect(last).toBeVisible();
+    if (address === '/progress') await page.locator('summary').first().tap();
     await page.addStyleTag({ content: ':root { font-size: 200% !important; }' });
     expect(await pageFits(page), address).toBe(true);
-    const cut = await page.locator('main a').evaluateAll((all) =>
+    const cut = await page.locator('main :is(a, summary)').evaluateAll((all) =>
       all.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent!.trim()));
     expect(cut, address).toEqual([]);
   }
 });
+
+for (const [width, height] of [[375, 667], [844, 390]] as const)
+  test(`a start that fails in a topic of Progress moves nothing, and the next tap opens the practice, at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page);
+    const sent: { id: string }[] = [];
+    await page.route(/\/api\/sessions/, async (route) => {
+      if (route.request().method() === 'POST') sent.push(route.request().postDataJSON());
+      if (sent.length === 1) return route.fulfill({ status: 503, json: { error: 'unavailable', requestId: crypto.randomUUID() } });
+      await route.fulfill({ json: { id: sent[1]!.id, kind: 'practice', finishedAt: null, questions: [detail.question!], feedback: {} } });
+    });
+    await page.goto('/progress');
+    const topic = page.locator('details').first();
+    await topic.locator('summary').tap();
+    const start = topic.getByRole('button', { name: 'Practise this topic' });
+    await expect(start).toBeVisible();
+    await start.scrollIntoViewIfNeeded();
+    await settle(page);
+    await page.waitForTimeout(450); // a faster tap at the same place counts as a double tap
+    const places = () => page.locator('main :is(a, button, summary)').evaluateAll((all) =>
+      all.map((e) => [e.textContent!.trim(), (e as HTMLElement).offsetTop, e.clientWidth, e.clientHeight, window.scrollY]));
+    const before = await places();
+    expect(before.length).toBeGreaterThan(5);
+    await start.tap();
+    const message = topic.getByRole('alert');
+    await expect(message).toContainText('Something went wrong');
+    await expect(message).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('send this code')).toBeAttached();
+    await expect(start).toHaveAttribute('aria-disabled', 'false');
+    expect(await places()).toEqual(before);
+    await start.tap();
+    await expect(heading(page)).toHaveText('Question 1 of 1');
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toEqual({ id: sent[0]!.id, kind: 'practice', topic: 'word-analogy', count: 10 });
+  });
 
 /** The second one stands beside the first, not below it. */
 async function sideBySide(left: Locator, right: Locator) {
@@ -311,9 +349,9 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await page.goto('/');
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
-  expect(await reached(page, 10)).toEqual([
-    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'My cards', 'Sounds and vibration On',
-    'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
+  expect(await reached(page, 11)).toEqual([
+    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Progress', 'My cards',
+    'Sounds and vibration On', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);
   await expect(heading(page)).toBeFocused();

@@ -113,6 +113,26 @@ h1 {
   white-space: pre-line;
 }
 
+/* How much of something is done, with one element in it that has the width. The text beside it says the same. A bar in the
+   drawing of a figure is a `rect`. */
+.bar:not(rect),
+.bar:not(rect) > * {
+  display: block;
+}
+
+.bar:not(rect) {
+  height: 0.625rem;
+  border: 1px solid var(--control-line);
+  border-radius: 1rem;
+  background: var(--muted);
+  overflow: hidden;
+}
+
+.bar:not(rect) > * {
+  height: 100%;
+  background: var(--accent);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

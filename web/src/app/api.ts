@@ -4,6 +4,7 @@ import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
+import type { Progress } from '../../../shared/progress';
 import type {
   Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
 } from '../../../shared/quiz';
@@ -46,6 +47,10 @@ export class Api {
 
   chest(): Promise<ChestState> {
     return this.get<ChestState>('/api/chest');
+  }
+
+  progress(): Promise<Progress> {
+    return this.get<Progress>('/api/progress');
   }
 
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.

@@ -13,7 +13,7 @@ import { Problem } from './problem';
   imports: [Problem],
   selector: 'app-start-practice',
   template: `
-    <button type="button" [class.quiet]="quiet() || topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
+    <button type="button" [class.quiet]="quiet() ?? !!topic()" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
       {{ busy() ? 'Opening…' : label() }}
     </button>
     @if (silent() ? null : failure(); as failure) {
@@ -36,8 +36,8 @@ export class StartPractice {
   readonly topic = input<string>();
   readonly question = input<string>();
   readonly label = input('Mixed practice');
-  /** For a screen that has another filled button. One about a topic is always quiet. */
-  readonly quiet = input(false);
+  /** For a screen that has another filled button. If nothing is said, one about a topic is quiet. */
+  readonly quiet = input<boolean>();
   /** For a screen that shows a failure itself (`failed`), because a text below this button would move the others. */
   readonly silent = input(false);
   /** Why it didn't work, or null when she tries again. */
