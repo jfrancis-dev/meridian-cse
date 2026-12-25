@@ -236,6 +236,44 @@ describe('a session', () => {
   });
 });
 
+/** `text` as it looks inside a JSON reply. */
+const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+
+/**
+ * The solutions and rationales of these questions that a reply contains. A few in the bank quote their own
+ * question word for word, so a text counts only if it is not in the public text of that same question.
+ */
+async function revealed(reply: string, ids: string[]): Promise<string[]> {
+  const { rows } = await owner.query<{ secrets: string[]; stem: string; bodies: string[]; stimulus: unknown }>(
+    `select q.solution || array_agg(o.rationale) as secrets, q.stem, array_agg(o.body) as bodies, s.data as stimulus
+     from public.questions q join public.question_options o on o.question_id = q.id
+     left join public.stimuli s on s.id = q.stimulus_id where q.id = any($1) group by q.id, s.id`,
+    [ids],
+  );
+  expect(rows.flatMap((r) => r.secrets)).toHaveLength(ids.length * 5);
+  return rows.flatMap(({ secrets, ...own }) =>
+    secrets.filter((secret) => reply.includes(inJson(secret)) && !JSON.stringify(own).includes(inJson(secret))),
+  );
+}
+
+test('a rationale that quotes its own passage is no leak, and any other rationale still is', async () => {
+  const { rows } = await owner.query<{ id: string; version: number; quote: string; others: string[] }>(
+    `select q.id, q.version, o.rationale as quote, (select array_agg(x.rationale) from public.question_options x
+         where x.question_id = q.id and x.position <> o.position) as others
+     from public.questions q join public.question_options o on o.question_id = q.id
+     join public.stimuli s on s.id = q.stimulus_id and s.kind = 'passage'
+     where q.status in ('checked', 'verified')
+       and exists (select 1 from jsonb_array_elements_text(s.data->'paragraphs') p where position(o.rationale in p) > 0)
+     order by q.slug desc limit 1`,
+  );
+  const [{ id, version, quote, others }] = rows as [(typeof rows)[number]];
+  const reply = await (await get(`/sessions/${await saved([{ question_id: id, version, order: [1, 2, 3, 4] }])}`)).text();
+  expect(reply).toContain(inJson(quote)); // or this test proves nothing
+  expect(await revealed(reply, [id])).toEqual([]);
+  expect(others).toHaveLength(3);
+  for (const other of others) expect(await revealed(reply + JSON.stringify(other), [id])).toEqual([other]);
+});
+
 test('no reply has a key or a text that reveals an answer', async () => {
   const body = practice({ count: 50 });
   const replies = [await post(body), await get(`/sessions/${body.id}`), await get('/topics')];
@@ -249,14 +287,8 @@ test('no reply has a key or a text that reveals an answer', async () => {
     expect(keysOf(JSON.parse(text)).filter((key) => !(index < 2 ? publicKeys : topicKeys).includes(key))).toEqual([]);
 
   const ids = (JSON.parse(texts[0]!) as QuizSession).questions.map((q) => q.id);
-  const { rows } = await owner.query(
-    `select q.solution as text from public.questions q where q.id = any($1)
-     union all select o.rationale from public.question_options o where o.question_id = any($1)`,
-    [ids],
-  );
-  expect(rows).toHaveLength(250);
-  const all = texts.join();
-  expect(rows.filter((r) => all.includes(JSON.stringify(r.text).slice(1, -1)))).toEqual([]);
+  expect(ids).toHaveLength(50);
+  expect(await revealed(texts.join(), ids)).toEqual([]);
 });
 
 test('the topic list equals a separate count, with her own attempts only', async () => {
