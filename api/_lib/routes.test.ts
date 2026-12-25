@@ -31,9 +31,11 @@ test.each([
   ['GET', '/api/mistakes', '/api/mistakes'],
   ['GET', `/api/mistakes/${id}`, '/api/mistakes/:questionId'],
   ['PATCH', `/api/mistakes/${id}`, '/api/mistakes/:questionId'],
+  ['GET', '/api/lessons', '/api/lessons'],
+  ['PUT', '/api/lessons/must-be-true', '/api/lessons/:slug'],
 ])('a mounted routes file needs a token and logs its pattern: %s %s', async (method, path, pattern) => {
   const { app, lines } = setup();
-  const body = method === 'PATCH' ? '{"reason":"rushed"}' : undefined;
+  const body = { PATCH: '{"reason":"rushed"}', PUT: '{"step":1,"completed":false}' }[method];
   for (const [authorization, status, error] of [['', 401, 'signed_out'], ['Bearer good', 404, 'not_found']] as const) {
     const response = await app.request(path, { method, body, headers: { authorization } });
     expect(response.status).toBe(status);
