@@ -32,7 +32,7 @@ Before you start a task, look for the file `claude/e2e-pause`. If it exists, the
 write "Paused for the end-to-end test" under "Now", start nothing, and end your turn, also on a heartbeat. Go on when the
 file is gone. If it is more than 4 hours old, that session stopped: delete it and go on.
 
-Take the next open task in order. Update "Now" in `claude/sessions.md` whenever the phase changes.
+Take the first open task whose **Needs** are ticked. Update "Now" in `claude/sessions.md` whenever the phase changes.
 
 1. **Plan.** Start a new `architect`: "Plan task N." Read its specification. Approve it if every "Done when" point is a
    measurable criterion, it stays inside the task, and it changes nothing foundational. Otherwise send back what is
@@ -91,7 +91,7 @@ task. Never build a guess at a foundational decision.
 
 - **Not accepted after 3 rounds, or `BLOCKED`:** start one new `builder` with the open problems and ask for a different
   approach, then one more round. If that fails, write `parked:` and the reason beside the box.
-- **Parked:** skip the tasks that need the parked one, and try it once more at the end. Stop only when no open task can go
+- **Parked:** skip only the tasks that name the parked one under **Needs**, and try it once more at the end. Stop only when no open task can go
   on without it.
 - **An agent type doesn't exist:** stop, and ask the owner to open a new window.
 - **Stop and tell the owner** if a credential was printed or committed, the development database can't be reached after 3

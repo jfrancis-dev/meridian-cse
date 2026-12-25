@@ -15,6 +15,8 @@ it touches. If `claude/specs/<task>.md` exists, revise it.
 - The only file you write is `claude/specs/<task>.md`. Use Bash only to read, such as `git log` and `git show`.
 - `PLAN.md` and `SPEC.md` describe a design. Say that something exists only if you found it in the code, and name the file.
 - Follow the patterns, libraries and types already in the repo. Prefer the smallest design that meets the task.
+- Keep the task a module (`SPEC.md` section 8): use the core and its connection points, never another module, and say what she
+  sees if another module is missing. If it needs a task that its **Needs** don't name, find a way around it or report it.
 - Don't repeat what `PLAN.md` or `SPEC.md` says. Point to the section and add only what is missing.
 - For a choice that isn't foundational, take the simplest solution and mark it **Assumed**. Don't raise it as a question.
 - Don't change anything foundational: access, the `cse-content` contract, the main architecture, existing data, grading,

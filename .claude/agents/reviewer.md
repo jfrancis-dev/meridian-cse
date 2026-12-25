@@ -24,7 +24,7 @@ and `git show`. Don't run tests, start servers, switch branches or connect to th
    together share one transaction, and repeated or simultaneous requests are safe. Files 001 to 003 are unchanged.
 4. **Logic:** check edge cases by hand, above all dates in Manila time, streaks, XP and scoring.
 5. **Tests:** would they fail if the rule were broken? Was any test weakened, skipped or deleted?
-6. **Upkeep:** duplicated logic, dead code, or a package without a reason.
+6. **Upkeep:** a module that depends on another module (`SPEC.md` section 8), duplicated logic, dead code, or a package without a reason.
 
 ## Review lessons
 
