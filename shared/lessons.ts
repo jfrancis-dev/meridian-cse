@@ -18,6 +18,7 @@ export const lessons = [
   { slug: 'exact-sentence', topic: 'word-analogy', skills: ['analogy-worker'], title: 'Make the sentence exact', minutes: 7 },
   { slug: 'which-way', topic: 'word-analogy', skills: ['analogy-cause', 'analogy-degree'], title: 'Which way does it run?', minutes: 8 },
   { slug: 'draw-it', topic: 'logic', skills: ['logic-syllogism'], title: 'Draw it before you trust it', minutes: 8 },
+  { slug: 'if-then', topic: 'logic', skills: ['logic-conditional'], title: 'Which way does “if” point?', minutes: 8 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

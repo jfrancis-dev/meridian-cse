@@ -3,6 +3,7 @@ import type { Step } from '../app/lessons/step-kinds';
 import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
 import { drawIt } from './logic/draw-it';
+import { ifThen } from './logic/if-then';
 import { exactSentence } from './word-analogy/exact-sentence';
 import { whichWay } from './word-analogy/which-way';
 
@@ -13,4 +14,5 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'exact-sentence': exactSentence,
   'which-way': whichWay,
   'draw-it': drawIt,
+  'if-then': ifThen,
 };

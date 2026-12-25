@@ -47,7 +47,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -467,6 +467,58 @@ test('"Draw it before you trust it" is finished by clicks, and a refresh returns
         await says(`Conclusion ${n + 1} of 3`);
         await page.press(must ? 'Must be true' : 'Could be false');
         await page.press(n < 2 ? 'Next conclusion' : 'Continue');
+      }
+    } else await page.press(index < 6 ? 'Continue' : 'Finish lesson');
+  }
+  await page.shows('Lesson finished');
+  expect(refreshed).toBe(3);
+  expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+  expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+});
+
+test('"Which way does “if” point?" is finished by clicks, and a refresh returns to the first part of its puzzle', async () => {
+  const address = '/lessons/if-then';
+  const steps = contents['if-then'];
+  const page = await open(address);
+  const refresh = async () => {
+    await page.harness.navigateByUrl('/lessons');
+    await page.harness.navigateByUrl(address);
+  };
+  const says = (text: string) => vi.waitFor(() => expect(page.element.textContent).toContain(text));
+  /** Flips one switch, then the other, twice: that makes all four cases. */
+  const tryCases = async () => {
+    await says('0 of 4 cases tried');
+    for (const part of [0, 1, 0, 1]) page.element.querySelectorAll<HTMLElement>('.switch')[part]!.click();
+    await page.press('Test the rule');
+  };
+  let refreshed = 0;
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === 'practice') {
+      await page.shows('Question 1 of 3');
+      const { id, skill, count } = starts().at(-1)!;
+      expect([skill, count]).toEqual(['logic-conditional', 3]);
+      server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+      await refresh();
+      await page.shows('You got 2 of 3');
+      expect(starts().map((s) => s.id)).toEqual([id, id]);
+      await page.press('Continue');
+      continue;
+    }
+    await page.shows(`Step ${index + 1} of 7`);
+    if (step.kind === 'switch') {
+      const { parts: [first, second], sightings } = step;
+      const last = sightings.length;
+      await tryCases();
+      await says(`Sighting 1 of ${last}`);
+      await refresh();
+      await page.shows(`Step ${index + 1} of 7`);
+      refreshed++;
+      await tryCases();
+      for (const [n, { part, named }] of sightings.entries()) {
+        await says(`Sighting ${n + 1} of ${last}`);
+        const proven = part === 0 ? `${second.name}: ${second.named}` : `${first.name}: ${first.other}`;
+        await page.press((part === 0) === named ? proven : 'Can’t tell');
+        await page.press(n < last - 1 ? 'Next sighting' : 'Continue');
       }
     } else await page.press(index < 6 ? 'Continue' : 'Finish lesson');
   }

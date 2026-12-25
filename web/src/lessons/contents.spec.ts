@@ -52,6 +52,15 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       check(new Set(conclusions.map(({ must }) => must)).size === 2, `${name}: one must be true and one could be false`);
       for (const { text, feedback } of conclusions) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: conclusion`);
     }
+    if (step.kind === 'switch') {
+      const { prompt, rule, parts, sightings } = step;
+      check(wordsIn(`${prompt} ${rule}`) <= 40, `${name}: switch`);
+      check(parts.every(({ named, other }) => named !== other), `${name}: states`);
+      // The first part named, or the second one not: only then one allowed case is left.
+      check(new Set(sightings.map(({ part, named }) => (part === 0) === named)).size === 2, `${name}: one can tell and one can't`);
+      check(new Set(sightings.map(({ part, named }) => `${part} ${named}`)).size === sightings.length, `${name}: a sighting twice`);
+      for (const { text, feedback } of sightings) check(wordsIn(`${text} ${feedback}`) <= 40, `${name}: sighting`);
+    }
     if (step.kind !== 'sorter') continue;
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
     for (const item of step.items) {
@@ -118,6 +127,14 @@ test('the rules find a bad lesson', () => {
       someone: { text: 'S', in: [0, 1] }, places: ['1', '2', '3', '4', '5'],
       conclusions: [{ text: 'A', must: true, feedback: 'F' }, { text: 'B', must: false, feedback: 'F' }],
     },
+    {
+      kind: 'switch', prompt: 'word '.repeat(20), rule: 'word '.repeat(21), cases: ['1', '2', '3', '4'],
+      parts: [{ name: 'A', named: 'on', other: 'off' }, { name: 'B', named: 'same', other: 'same' }],
+      sightings: [
+        { text: 'S', part: 0, named: true, feedback: 'word '.repeat(40) },
+        { text: 'T', part: 0, named: true, feedback: 'F' },
+      ],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
@@ -126,5 +143,6 @@ test('the rules find a bad lesson', () => {
     'step 6: relation', 'step 6: one exact sentence', 'step 6: one pair fits',
     'step 7: circles', 'step 7: someone', 'step 7: venn', 'step 7: one must be true and one could be false', 'step 7: conclusion',
     'step 8: circles', 'step 9: someone',
+    'step 10: switch', 'step 10: states', "step 10: one can tell and one can't", 'step 10: a sighting twice', 'step 10: sighting',
   ]);
 });

@@ -285,6 +285,7 @@ describe('one mistake', () => {
     ['analogy-cause', 'Lesson: Which way does it run?', '/lessons/which-way'],
     ['analogy-degree', 'Lesson: Which way does it run?', '/lessons/which-way'],
     ['logic-syllogism', 'Lesson: Draw it before you trust it', '/lessons/draw-it'],
+    ['logic-conditional', 'Lesson: Which way does “if” point?', '/lessons/if-then'],
   ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
     const { element } = await show({ skill: { id, name: 'X' } });
     const link = element.querySelector('app-explanation + a')!;
