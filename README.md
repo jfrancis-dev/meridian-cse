@@ -10,7 +10,7 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 1. `npm install`
 2. Copy `.env.example` to `.env.development.local` and fill it in from the Neon **development** branch. For the `cse_app` password, make up a long random one.
-3. `npm run db:setup` runs the four SQL files on that branch and gives `cse_app` that password. It does nothing if the first one has already run, so run a newer file in Neon by hand, as the owner.
+3. `npm run db:setup` runs the five SQL files on that branch and gives `cse_app` that password. It does nothing if the first one has already run, so run a newer file in Neon by hand, as the owner.
 4. In two terminals: `npm run dev:api` and `npm run dev:web`. Open http://localhost:4200.
 
 `.env.local` belongs to the Neon CLI and points at production. The app never reads it, and the API refuses to start with the database owner's login.
@@ -21,7 +21,7 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 |---|---|
 | `npm test` | Dates, the review schedule, the clock, tokens, sign-in routes, errors, logs, picking and grading questions |
 | `npm run test:web` | Token refresh, retries, unsent answers, which screen shows, and the practice and notebook screens |
-| `npm run test:db` | Row isolation, `cse_app` rights, and the practice, answer, review, notebook and report routes, on the development branch |
+| `npm run test:db` | Row isolation, `cse_app` rights, and the practice, answer, review, notebook, report and chest routes, on the development branch |
 | `npm run e2e` | The app in Chrome at 375px. Start it first, or set `E2E_URL`. |
 | `npm run typecheck` | API and shared types |
 
@@ -41,8 +41,23 @@ Nothing in the database records which files ran, so this table does. Add a line 
 | `002_rewards.sql` | yes | yes |
 | `003_hardening.sql` | yes | yes |
 | `004_mistake_changes.sql` | yes | yes |
+| `005_chests.sql` | yes | **no** |
 
 Run a file on production before you deploy the code that needs it.
+
+## Fill the chests
+
+Each finished daily plan opens one chest. It holds the next surprise that you added for her, or a sticker of the app when none is left. As the owner:
+
+```sql
+insert into learner.surprises (user_id, kind, title, body, milestone) values
+  ('<neon-auth-user-id>', 'note', 'For after a long day', 'Your own words. Line breaks stay.', null),
+  ('<neon-auth-user-id>', 'treat', 'Milk tea on me', 'Send me this page.', 'streak:7');
+```
+
+- `kind` is `note`, `treat`, `sticker` or `theme` (shown as "Something for you").
+- `milestone` is empty for any day, or one of three forms: `level:10`, `streak:7` (her longest streak in days) or `boss:logic` (a topic id). Any other text is never given. A reached milestone comes first, in her next chest.
+- She sees nothing of a surprise before its chest is open. Don't set `opened_at` yourself.
 
 ## Put it on Vercel
 

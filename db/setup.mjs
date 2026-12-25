@@ -1,4 +1,4 @@
-// Runs the four SQL files, in order, on the Neon development branch: npm run db:setup
+// Runs the five SQL files, in order, on the Neon development branch: npm run db:setup
 // The cse_app password comes from DATABASE_URL, so 001_learner.sql keeps its placeholder.
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -22,9 +22,9 @@ try {
   if (rows.length) {
     console.log('The learner schema already exists. Nothing was changed.');
   } else {
-    // All four or none. 002 to 004 carry their own begin and commit, so take those out.
+    // All five or none. 002 to 005 carry their own begin and commit, so take those out.
     await client.query('begin');
-    for (const file of ['001_learner.sql', '002_rewards.sql', '003_hardening.sql', '004_mistake_changes.sql']) {
+    for (const file of ['001_learner.sql', '002_rewards.sql', '003_hardening.sql', '004_mistake_changes.sql', '005_chests.sql']) {
       const sql = await readFile(new URL(file, import.meta.url), 'utf8');
       await client.query(sql.replace(/^(begin|commit);$/gm, '').replace('CHANGE_ME', () => password));
       console.log(`ran ${file}`);

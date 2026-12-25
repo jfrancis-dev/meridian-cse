@@ -173,7 +173,8 @@ routes.patch('/mistakes/:questionId', async (c) => {
 | `mistake_changes` | When the bank changed a mistake, for the rebuild | read, add |
 | `lesson_progress` | Her place in each lesson | read, add, change |
 | `xp_events` | Every reward, once. Totals and levels are worked out from it | read, add |
-| `surprises` | What chests contain (chests: **planned**, 9b) | read, mark as opened |
+| `surprises` | What the owner put into her chests | read, mark as opened |
+| `chests` | One chest a day, with its surprise or sticker. **Never changes** | read, add |
 | `reports` | Problems she reported | read, add |
 
 **Attempts are the truth.** Schedules can be rebuilt from them (`npm run reviews:rebuild`), and XP can be checked. Don't save a total,
@@ -195,7 +196,7 @@ level, accuracy or streak that can be worked out.
 
 ### Changing the schema
 
-1. A new file, `db/005_<name>.sql` and up, with `begin` and `commit`. **Never edit 001 to 004:** they have run on production.
+1. A new file, `db/006_<name>.sql` and up, with `begin` and `commit`. **Never edit a file that has run on a database.**
 2. A new table needs `user_id text not null references learner.members`, a primary key that stops duplicates, checks for fixed values, only the
    rights that the API needs, and row-level security with the policy `own_rows`, as in `004`. An index only for a query that needs one.
 3. Add the file to the list in `db/setup.mjs`, which sets up an empty database, and to the table in `README.md`, which says where each file ran. On a database that exists, run it by hand as the owner.
@@ -330,7 +331,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and six lessons |
 | Diagnostic, in the app "starting test" | `SPEC.md` 2 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: once, 40 questions |
 | Daily plan | `PLAN.md` 6, `SPEC.md` 10 | `shared/plan.ts`, `api/_lib/today.ts`, `web/src/app/day-plan.ts` | Built |
-| Chest | `PLAN.md` 8 | | Planned (9b, part B) |
+| Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress, path, bosses | `PLAN.md` 6, 8 | | Planned (10a, 10b) |
 | Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |
 
@@ -351,7 +352,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 |---|---|
 | **API routes** | Has its own `routes.ts`. `api/_lib/app.ts` gets one line. |
 | **Screens** | Has its own route list. `app.routes.ts` gets one line. |
-| **Today** | Registers an entry (`today-entries.ts`) in its list of providers. `app.config.ts` gets one line. |
+| **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward after it. `app.config.ts` gets one line. |
 | **XP** | Calls `award(tx, userId, kind, ref, now)`. All kinds and amounts are in `shared/xp.ts`. |
 | **Moments** | Reports what happened to `Moments`. Effects and sounds listen. If nothing listens, nothing happens. |
 | **Question formats** | Adds its kind to the lists in section 4. |

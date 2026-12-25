@@ -10,10 +10,12 @@ import { AppError, statusOf } from './errors.js';
 import { lessonRoutes } from './lessons/routes.js';
 import { mistakesRoutes } from './mistakes-routes.js';
 import { saveReport } from './reports.js';
+import { loadMilestones } from './rewards/milestones.js';
 import { loadStreak } from './rewards/streak.js';
 import { bodyOf, idOf, type Env } from './routes.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
 import { loadToday } from './today.js';
+import { chestRoutes } from './today/routes.js';
 import type { VerifyToken } from './token.js';
 import { listTopics } from './topics.js';
 
@@ -142,6 +144,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   // The routes files. A module adds one line here. The rules for such a file are in `routes.ts`.
   app.route('/', mistakesRoutes({ db, clock }));
   app.route('/', lessonRoutes({ db, clock }));
+  app.route('/', chestRoutes({ db, clock }, loadMilestones));
 
   return app;
 }
