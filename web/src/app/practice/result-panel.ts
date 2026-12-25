@@ -276,17 +276,15 @@ export class ResultPanel {
     );
   }
 
-  /** The panel has just come, perhaps over the options. The last one of these is the most important. */
+  /** The panel has just come, perhaps over the options. She must see which one was right, and if there is room, also hers. */
   private showMarks(): void {
     const question = this.host.nativeElement.closest('app-question');
     const focused = document.activeElement?.matches(':focus-visible') ? document.activeElement : null;
     const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.keepClear(
-      [
-        question?.querySelector('.options'), question?.querySelector('button.right'), focused,
-        this.inPage() ? this.summary().nativeElement : null,
-      ],
+      [question?.querySelector('.options'), focused, this.inPage() ? this.summary().nativeElement : null],
       calm ? 'instant' : 'smooth',
+      [question?.querySelector('button.right'), question?.querySelector('button.wrong')],
     );
   }
 
@@ -298,18 +296,29 @@ export class ResultPanel {
     });
   }
 
-  /** Scrolls down until each of these ends above what sticks at the bottom, but never so far that its top is lost. */
-  private keepClear(elements: (Element | null | undefined)[], behavior: ScrollBehavior): void {
+  /**
+   * Scrolls down until each of these ends above what sticks at the bottom, but never so far that its top is lost.
+   * The marks come first: the page stops, or goes back up, where the first one is on the screen, and the next one if both fit.
+   */
+  private keepClear(elements: (Element | null | undefined)[], behavior: ScrollBehavior, marks: (Element | null | undefined)[] = []): void {
     const cover = (this.inPage() ? this.actions() : this.host).nativeElement;
     // Its place once it stands still: it may be sliding in now.
     const edge = window.innerHeight - cover.offsetHeight - 8;
-    let by = 0;
-    for (const element of elements) {
-      if (!element || cover.contains(element)) continue;
+    /** The least and the most to scroll to have all of it on the screen, or its top if it is too tall. */
+    const range = (element: Element) => {
       const { top, bottom } = element.getBoundingClientRect();
-      by += Math.max(0, Math.min(bottom - by - edge, top - by - 8));
+      return { least: Math.min(bottom - edge, top - 8), most: top - 8 };
+    };
+    let [least, most] = [-window.scrollY, Infinity];
+    for (const mark of marks) {
+      if (!mark) continue;
+      const own = range(mark);
+      if (own.least > most || own.most < least) continue; // no room for it as well
+      [least, most] = [Math.max(least, own.least), Math.min(most, own.most)];
     }
-    if (by > 0) window.scrollBy({ top: by + this.heldBack(by, elements), behavior });
+    const wanted = elements.filter((e) => !!e && !cover.contains(e)).map((e) => range(e!).least);
+    const by = Math.min(Math.max(0, least, ...wanted), most);
+    if (by) window.scrollBy({ top: by + this.heldBack(by, [...marks, ...elements]), behavior });
   }
 
   /** The result is a part of the page, and only the buttons stick. */
@@ -317,13 +326,15 @@ export class ResultPanel {
     return getComputedStyle(this.host.nativeElement).display === 'contents';
   }
 
-  /** Beside a passage the options stay until the page has scrolled to its end. How much longer that takes. */
+  /** Beside a passage the options stay in place for a part of the scroll. How much further the page must go for that. */
   private heldBack(by: number, elements: (Element | null | undefined)[]): number {
     const side = this.host.nativeElement.closest('app-question')?.querySelector('.side');
     if (!side || !elements.some((element) => element && side.contains(element))) return 0;
     const { position, top } = getComputedStyle(side);
-    const box = side.getBoundingClientRect();
-    if (position !== 'sticky' || by <= box.top - parseFloat(top)) return 0;
-    return Math.max(0, side.parentElement!.getBoundingClientRect().bottom - box.bottom);
+    if (position !== 'sticky') return 0;
+    const [box, body] = [side.getBoundingClientRect(), side.parentElement!.getBoundingClientRect()];
+    const free = box.top - parseFloat(top); // so far it moves with the page
+    if (by > free) return Math.max(0, body.bottom - box.bottom);
+    return by < free ? Math.min(0, body.top - box.top) : 0;
   }
 }
