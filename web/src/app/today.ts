@@ -9,12 +9,14 @@ import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
 import { StartPlan } from './start-plan';
 import { ThemeSwitch } from './theme-switch';
-import { TODAY_ENTRY } from './today-entries';
+import { injectReward, TODAY_ENTRY } from './today-entries';
 
 interface Shown {
   reply: TodayReply | null;
   step: Step | null;
 }
+
+const nothing: Shown = { reply: null, step: null };
 
 @Component({
   imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
@@ -51,6 +53,9 @@ interface Shown {
         <div class="halves more">
           @let step = shown().step?.kind;
           @if (shown().reply; as today) {
+            @if (reward) {
+              <ng-container [ngComponentOutlet]="reward.content" />
+            }
             @if (step === 'done' && today.due > 0) {
               <div><app-start-practice kind="review" [quiet]="true" [label]="'Start reviews (' + today.due + ' due)'" /></div>
             }
@@ -103,7 +108,7 @@ interface Shown {
       flex-wrap: wrap;
       gap: 0.75rem;
     }
-    .more:empty {
+    .more:not(:has(> :not(:empty))) {
       display: none;
     }
     .code {
@@ -116,9 +121,13 @@ export class Today {
   protected readonly plan = inject(DayPlan);
   /** What the modules add, if there are any. */
   protected readonly entries = (inject(TODAY_ENTRY, { optional: true }) ?? []).flatMap((entry) => entry.component ?? []);
-  /** The newest reply. If a later load fails it stays, or the page would get shorter and move under her finger. */
+  protected readonly reward = injectReward();
+  /**
+   * The newest reply. If a later load fails it stays, or the page would get shorter and move under her finger. And while
+   * the reward doesn't know what it shows, because it stands above the rest.
+   */
   protected readonly shown = linkedSignal<Shown, Shown>({
-    source: () => ({ reply: this.plan.reply(), step: this.plan.step() }),
+    source: () => (this.reward?.state.waiting() ? nothing : { reply: this.plan.reply(), step: this.plan.step() }),
     computation: (now, before) => (now.reply ? now : (before?.value ?? now)),
   });
   protected readonly me = computed(() => {

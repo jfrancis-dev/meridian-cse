@@ -4,6 +4,7 @@ import { routes } from './app.routes';
 import { lessonEntry } from './lessons/entry';
 import { effects } from './rewards/effects/effects';
 import { rewards } from './rewards/providers';
+import { chest } from './today/providers';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -14,5 +15,6 @@ export const appConfig: ApplicationConfig = {
     ...lessonEntry,
     ...rewards,
     ...effects,
+    ...chest,
   ],
 };

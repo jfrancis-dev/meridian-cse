@@ -38,6 +38,7 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
     ['/api/me', me],
     ['/api/mistakes', { due: 5, topics: [{ ...detail.topic, skills: [detail.skill] }], mistakes }],
     ['/api/mistakes/*', detail],
+    ['/api/chest', { ready: false, last: null }],
   ];
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/today', async (route) => {
@@ -52,7 +53,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
  * on the page: x, y, width, height. That is its place in the layout, also while a button that was tapped is still moving back.
  */
 const placesOf = (page: Page) =>
-  page.locator('app-start-plan :is(button, .done), .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label')
+  page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label')
     .evaluateAll((all) => all.map((e) => {
       const control = e as HTMLElement;
       let [x, y] = [0, 0];
@@ -159,6 +160,62 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     expect(await goOn.boundingBox()).toEqual(place);
     await stays('a later load that failed');
     expect(await goOn.boundingBox()).toEqual(place);
+  });
+
+const chest = {
+  day: '2027-01-05', kind: 'note', title: 'For after a long day', sticker: null,
+  body: `${'You kept going today, and I saw it. '.repeat(20)}\n\n${'Uninterrupted'.repeat(5)}\n\nSee you tonight.`,
+  recap: { lessons: ['Which way does “if” point?'], reviews: 12, mastered: 1 },
+};
+for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [360, 640, 200], [1366, 768, 100]] as const)
+  test(`a double tap opens the chest once and moves no control, and a long note fits, at ${width}px with text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    (await stub(page, { plan: { size: 20, left: 0, lessonDone: true } }))();
+    const sent: string[] = [];
+    page.on('request', (request) => request.method() === 'POST' && sent.push(new URL(request.url()).pathname));
+    let reply = { status: 503, json: { error: 'invalid', requestId: crypto.randomUUID() } as object };
+    let answer!: () => void;
+    let held = Promise.resolve();
+    await page.route('**/api/chest', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: { ready: true, last: null } });
+      await held;
+      await route.fulfill(reply);
+    });
+    await page.goto('/');
+    const open = button(page, 'Open your chest');
+    await expect(open).toBeVisible();
+    if (size !== 100) await page.addStyleTag({ content: `:root { font-size: ${size}% !important; }` });
+    const before = await placesOf(page);
+    const stays = async (name: string) => {
+      expect((await placesOf(page)).map(([, place]) => place), name).toEqual(before.map(([, place]) => place));
+      expect(await pageFits(page), name).toBe(true);
+    };
+
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('alert')).toContainText('Your chest could not open.');
+    await stays('a chest that failed');
+    expect(sent).toEqual(['/api/chest']);
+
+    reply = { status: 200, json: { ready: false, last: chest } };
+    held = new Promise((resolve) => (answer = resolve));
+    await open.scrollIntoViewIfNeeded();
+    await settle(page);
+    const { x, y, width: wide, height: high } = (await open.boundingBox())!;
+    for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + wide / 2, y + high / 2);
+    await expect(button(page, 'Opening…')).toBeVisible();
+    await stays('a chest that opens');
+    answer();
+    const title = page.getByRole('heading', { name: 'A note for you' });
+    await expect(title).toBeFocused();
+    await settle(page);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText('For after a long day')).toBeInViewport();
+    await stays('an open chest');
+    expect(sent).toEqual(['/api/chest', '/api/chest']);
+    const cut = await page.locator('app-chest-content *').evaluateAll((all) =>
+      all.filter((e) => e.scrollWidth > e.clientWidth + 1 && !(e instanceof SVGElement)).map((e) => e.className));
+    expect(cut).toEqual([]);
   });
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)

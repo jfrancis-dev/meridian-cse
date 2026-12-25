@@ -1,4 +1,5 @@
-import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild } from '@angular/core';
+import { NgComponentOutlet } from '@angular/common';
+import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
@@ -6,19 +7,23 @@ import type { NewSession } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
 import { explain, type Failure } from './failure';
 import { Opening } from './practice/opening';
+import { injectReward } from './today-entries';
 
 /**
  * The main button of Today. It has one job, "do the next part of the plan", so it stays the same element whatever that
  * part is, and a tap before the reply starts the right part once the reply comes.
  */
 @Component({
+  imports: [NgComponentOutlet],
   selector: 'app-start-plan',
   template: `
-    <div class="room part" [attr.data-longest]="longestLabel">
-      @if (step()?.kind === 'done') {
-        <p #done class="done" tabindex="-1">Done for today</p>
+    <div #room class="room part" [attr.data-longest]="longestLabel">
+      @if (offer(); as offer) {
+        <ng-container [ngComponentOutlet]="offer" />
+      } @else if (step()?.kind === 'done') {
+        <p class="done" tabindex="-1">Done for today</p>
       } @else {
-        <button #main type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
+        <button type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
           {{ busy() ? 'Opening…' : label() }}
         </button>
       }
@@ -58,20 +63,27 @@ export class StartPlan {
   private readonly router = inject(Router);
   /** The same for every try. */
   private readonly id = crypto.randomUUID();
-  private readonly main = viewChild<ElementRef<HTMLElement>>('main');
-  private readonly done = viewChild<ElementRef<HTMLElement>>('done');
+  private readonly room = viewChild.required<ElementRef<HTMLElement>>('room');
+  private readonly reward = injectReward();
   protected readonly opening = inject(Opening);
   protected readonly step = this.plan.step;
   protected readonly busy = computed(() => this.opening.id() === this.id);
+  /** The button of the reward, once the plan is done and the reward waits. */
+  protected readonly offer = computed(() =>
+    this.step()?.kind === 'done' && this.reward?.state.offers() ? this.reward.button : null,
+  );
   private readonly failure = signal<Failure | null>(null);
   private readonly nothingDue = signal(false);
   /** Why the last tap started nothing. It takes the place of the line until the next tap. */
   protected readonly message = computed(() => {
     const failure = this.failure();
-    return this.nothingDue() ? 'There is nothing to review here any more.' : failure && explain(failure);
+    if (this.nothingDue()) return 'There is nothing to review here any more.';
+    return failure ? explain(failure) : this.reward?.state.problem()?.text;
   });
   /** The code of a failure of the plan or of a button. Today shows it where it moves nothing. */
-  readonly code = computed(() => (this.failure() ?? this.plan.failure())?.requestId);
+  readonly code = computed(
+    () => (this.failure() ?? this.plan.failure())?.requestId ?? this.reward?.state.problem()?.code,
+  );
   protected readonly noPlan = noPlan;
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
   protected readonly label = computed(() => labelOf(this.step()));
@@ -80,7 +92,7 @@ export class StartPlan {
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
-    if (step.kind === 'done') return 'More practice is here if you want it.';
+    if (step.kind === 'done') return `${this.offer() ? 'Done for today. ' : ''}More practice is here if you want it.`;
     const left = `About ${minutesFor(reply.plan.left)} minutes left in today's plan.`;
     if (step.kind === 'diagnostic' && !step.open)
       return `${left} The test has ${diagnosticSize} questions. You can stop at any time and continue later.`;
@@ -91,10 +103,22 @@ export class StartPlan {
   constructor() {
     const injector = inject(Injector);
     inject(DestroyRef).onDestroy(() => this.opening.release(this.id));
-    // It runs before the button goes away. After that, the focus would be lost.
+    // It runs before the button that has the focus goes away. What takes its place gets the focus, if nothing else has it.
     effect(() => {
-      if (this.step()?.kind === 'done' && this.main()?.nativeElement === document.activeElement)
-        afterNextRender(() => this.done()?.nativeElement.focus(), { injector });
+      this.step();
+      this.reward?.state.offers();
+      const room = this.room().nativeElement;
+      if (!room.contains(document.activeElement)) return;
+      afterNextRender(
+        () => {
+          if (document.activeElement === document.body) room.querySelector<HTMLElement>('button, .done')?.focus();
+        },
+        { injector },
+      );
+    });
+    // The newest message counts.
+    effect(() => {
+      if (this.reward?.state.problem()) untracked(() => this.tell(null));
     });
   }
 

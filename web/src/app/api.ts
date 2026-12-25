@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import type { Me } from '../../../shared/api';
+import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
@@ -43,7 +44,12 @@ export class Api {
     return this.get<LessonList>('/api/lessons');
   }
 
+  chest(): Promise<ChestState> {
+    return this.get<ChestState>('/api/chest');
+  }
+
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
+  // And there is one chest a day.
 
   startSession(session: NewSession): Promise<QuizSession> {
     return this.request<QuizSession>('POST', '/api/sessions', session);
@@ -67,6 +73,10 @@ export class Api {
 
   saveLesson(slug: LessonSlug, place: LessonPlace): Promise<void> {
     return this.retry([1000], 'PUT', `/api/lessons/${slug}`, place);
+  }
+
+  openChest(): Promise<ChestState> {
+    return this.retry([1000], 'POST', '/api/chest');
   }
 
   private get<T>(url: string): Promise<T> {

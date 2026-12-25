@@ -1,0 +1,220 @@
+// The chest on Today: when it shows, what a tap sends, and that it never stands in the way.
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import type { ChestState } from '../../../../shared/chest';
+import type { Today as TodayReply } from '../../../../shared/quiz';
+import { Moments } from '../moments';
+import { Session } from '../session';
+import { Today } from '../today';
+import { chest } from './providers';
+
+@Component({ template: 'Another screen' })
+class Other {}
+
+const planOf = (left: number, more: Partial<TodayReply> = {}): TodayReply => ({
+  open: null, due: 0, diagnostic: { id: 'd-1', answered: 40, total: 40, finished: true }, plan: { size: 20, left, lessonDone: true }, ...more,
+});
+type Last = NonNullable<ChestState['last']>;
+const lastOf = (more: Partial<Last> = {}): Last => ({
+  day: '2027-01-05', kind: 'note', title: 'Well done', body: 'One\nTwo <b>', sticker: null, recap: { lessons: [], reviews: 0, mastered: 0 }, ...more,
+});
+const yesterday = lastOf({ day: '2027-01-04', title: 'Yesterday' });
+const refused = (error = 'unavailable', status = 503) => Response.json({ error, requestId: 'r-1' }, { status });
+const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+type Reply = () => object | Promise<Response>;
+/** What the server says now. */
+let plan: TodayReply;
+let look: Reply;
+let tap: Reply;
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+async function open() {
+  const asked: string[] = [];
+  const moments: string[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/auth/get-session') return Response.json({ token: 't' });
+    if (url === '/api/me') return Response.json({ examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 });
+    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (url === '/api/today') return Response.json(plan);
+    if (url !== '/api/chest') return Response.json({ id: 'any' });
+    const reply = await (init?.method === 'POST' ? tap() : look());
+    return reply instanceof Response ? reply : Response.json(reply);
+  });
+  const routes = [{ path: '', component: Today }, { path: '**', component: Other }];
+  TestBed.configureTestingModule({ providers: [provideRouter(routes), ...chest] });
+  await TestBed.inject(Session).load();
+  TestBed.inject(Moments).listen(({ kind }) => void moments.push(kind));
+  const harness = await RouterTestingHarness.create('/');
+  const element = harness.fixture.nativeElement as HTMLElement;
+  document.body.append(element); // or nothing can have the focus
+  const textsOf = (selector: string) => [...element.querySelectorAll(selector)].map((e) => e.textContent!.trim());
+  return {
+    element, moments, textsOf,
+    posts: () => asked.filter((request) => request === 'POST /api/chest').length,
+    asks: () => asked.filter((request) => request === 'GET /api/chest').length,
+    button: () => element.querySelector<HTMLButtonElement>('app-chest-button button'),
+    label: () => element.querySelector('app-chest-button button')?.textContent!.trim(),
+    line: () => element.querySelector('app-start-plan [role=status]')!.textContent!.trim(),
+    problem: () => element.querySelector('app-start-plan [role=alert]')?.textContent!.trim(),
+    filled: () => textsOf('button:not(.quiet)'),
+    leave: () => TestBed.inject(Router).navigateByUrl('/somewhere'),
+  };
+}
+beforeEach(() => {
+  plan = planOf(0, { due: 3 });
+  look = () => ({ ready: true, last: yesterday });
+  tap = () => ({ ready: false, last: lastOf() });
+});
+
+test('the chest waits where the main button was; two taps open it once, and its content takes the focus', async () => {
+  let arrive!: (response: Response) => void;
+  tap = () => new Promise((resolve) => (arrive = resolve));
+  const page = await open();
+  await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+  expect(page.filled()).toEqual(['Open your chest']);
+  expect(page.line()).toBe('Done for today. More practice is here if you want it.');
+  expect(page.element.querySelector('app-start-plan .room app-chest-button')).not.toBeNull();
+  expect(page.textsOf('.title')).toEqual(['Yesterday']); // hers until she opens the next one
+
+  const button = page.button()!;
+  button.focus();
+  button.click();
+  button.click();
+  await vi.waitFor(() => expect(page.label()).toBe('Opening…'));
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(page.element.querySelector('app-start-practice button')!.getAttribute('aria-disabled')).toBe('false');
+  arrive(Response.json({ ready: false, last: lastOf() }));
+  await vi.waitFor(() => expect(page.textsOf('h2, .title, .body')).toEqual(['A note for you', 'Well done', 'One\nTwo <b>']));
+  await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h2')));
+  expect(page.textsOf('.done')).toEqual(['Done for today']);
+  expect(page.line()).toBe('More practice is here if you want it.');
+  expect(page.element.querySelector('.more > *')!.tagName).toBe('APP-CHEST-CONTENT');
+  expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+  await pause();
+  expect([page.posts(), page.moments]).toEqual([1, ['planDone']]);
+});
+
+test('later it stands there quietly, whatever the plan says', async () => {
+  look = () => ({ ready: false, last: lastOf() });
+  for (const left of [0, 20]) {
+    plan = planOf(left);
+    const page = await open();
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+    await pause();
+    expect([page.button(), page.moments, document.activeElement]).toEqual([null, [], document.body]);
+    expect(page.textsOf('.done')).toHaveLength(left ? 0 : 1);
+    page.element.remove();
+    TestBed.resetTestingModule();
+  }
+});
+
+test('without a chest nothing hints at one', async () => {
+  look = () => ({ ready: false, last: null });
+  plan = planOf(20);
+  const page = await open();
+  await vi.waitFor(() => expect(page.asks()).toBe(1));
+  await pause();
+  expect(page.element.querySelector('app-chest-content')!.childElementCount).toBe(0);
+  expect(page.element.textContent).not.toMatch(/chest|surprise/i);
+});
+
+test('a chest that fails to open says so above the same button, and the next tap opens it', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  tap = () => refused();
+  const page = await open();
+  await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+  page.button()!.click();
+  await vi.advanceTimersByTimeAsync(1100);
+  await vi.waitFor(() => expect(page.problem()).toBe(
+    'Your chest could not open. Something went wrong in the app, not on your side. Try again in a minute.',
+  ));
+  expect([page.posts(), page.label(), page.line()]).toEqual([2, 'Open your chest', '']);
+  expect(page.textsOf('.more .code')[0]).toContain('r-1');
+  expect(page.textsOf('.title')).toEqual(['Yesterday']);
+  tap = () => ({ ready: false, last: lastOf() });
+  page.button()!.click();
+  await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+  expect([page.problem(), page.moments]).toEqual([undefined, ['planDone']]);
+});
+
+test('after midnight it says that the surprise waits, and the plan of the new day stands there', async () => {
+  const page = await open();
+  await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+  plan = planOf(20);
+  look = tap = () => ({ ready: false, last: yesterday });
+  page.button()!.click();
+  await vi.waitFor(() => expect(page.textsOf('app-start-plan button')).toEqual(['Practise 20 questions']));
+  await vi.waitFor(() => expect(page.asks()).toBe(2));
+  await pause();
+  expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
+  expect([page.moments, page.textsOf('.title')]).toEqual([[], ['Yesterday']]);
+});
+
+describe('a chest that can’t load', () => {
+  test('is offered again after the plan, and everything else works meanwhile', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    look = () => refused();
+    const page = await open();
+    await vi.waitFor(() => expect(page.textsOf('.done')).toEqual(['Done for today']));
+    expect(page.textsOf('app-start-practice button')).toEqual(['Mixed practice']); // the reviews below wait for the chest
+    await vi.advanceTimersByTimeAsync(1100);
+    await vi.waitFor(() => expect(page.label()).toBe('Try again'));
+    expect(page.problem()).toBe('Done for today. Your chest could not load.');
+    expect(page.filled()).toEqual([]);
+    expect(page.textsOf('app-start-practice button')).toEqual(['Mixed practice', 'Start reviews (3 due)']);
+    look = () => ({ ready: true, last: null });
+    page.button()!.focus();
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+    expect(page.problem()).toBeUndefined();
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.button()));
+  });
+
+  test('is no matter before the plan is done', async () => {
+    look = () => refused('invalid', 400);
+    plan = planOf(5, { open: { id: 'p-1', answered: 10, total: 10 } });
+    const page = await open();
+    await vi.waitFor(() => expect(page.textsOf('.more a')).toHaveLength(1));
+    expect([page.problem(), page.button()]).toEqual([undefined, null]);
+    expect(page.element.querySelector('.code')).toBeNull();
+  });
+});
+
+test('if she leaves Today while it opens, nothing is celebrated on the next screen or later', async () => {
+  let arrive!: (response: Response) => void;
+  tap = () => new Promise((resolve) => (arrive = resolve));
+  const page = await open();
+  await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+  page.button()!.click();
+  await page.leave();
+  arrive(Response.json({ ready: false, last: lastOf() }));
+  await pause();
+  look = () => ({ ready: false, last: lastOf() });
+  await TestBed.inject(Router).navigateByUrl('/');
+  await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+  await pause();
+  expect([page.moments, page.button()]).toEqual([[], null]);
+});
+
+test.each<[string, Partial<Last>, string[]]>([
+  ['a treat after a full day', { kind: 'treat', body: null }, ['A treat for you', 'Well done', 'Tuesday, January 5', "That was a full day's work."]],
+  ['a sticker', { kind: 'sticker', title: 'A cat on grid paper', body: null, sticker: 'cat-grid', recap: { lessons: ['Must it be true?'], reviews: 1, mastered: 1 } }, [
+    'A sticker for you', 'A cat on grid paper', 'Tuesday, January 5', 'Lesson finished: Must it be true?', '1 old mistake answered right', '1 mistake mastered',
+  ]],
+  ['something else', { kind: 'theme', body: null, recap: { lessons: [], reviews: 5, mastered: 2 } }, [
+    'Something for you', 'Well done', 'Tuesday, January 5', '5 old mistakes answered right', '2 mistakes mastered',
+  ]],
+])('it shows %s', async (_name, more, lines) => {
+  look = () => ({ ready: false, last: lastOf(more) });
+  const page = await open();
+  await vi.waitFor(() => expect(page.textsOf('app-chest-content :is(h2, p)')).toEqual(lines));
+  expect(page.element.querySelector('app-sticker-art .body') !== null).toBe(more.sticker !== undefined);
+});
