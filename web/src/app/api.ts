@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import type { Me } from '../../../shared/api';
+import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
 import type {
   Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
 } from '../../../shared/quiz';
@@ -26,7 +27,16 @@ export class Api {
     return this.get<Today>('/api/today');
   }
 
-  // Everything below is safe to send again: the same id never saves a second row.
+  mistakes(filter: MistakeFilter): Promise<MistakeList> {
+    const query = new URLSearchParams(Object.entries(filter).filter(([, value]) => value));
+    return this.get<MistakeList>(`/api/mistakes${query.size ? `?${query}` : ''}`);
+  }
+
+  mistake(questionId: string): Promise<MistakeDetail> {
+    return this.get<MistakeDetail>(`/api/mistakes/${encodeURIComponent(questionId)}`);
+  }
+
+  // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
 
   startSession(session: NewSession): Promise<QuizSession> {
     return this.request<QuizSession>('POST', '/api/sessions', session);
@@ -38,6 +48,10 @@ export class Api {
 
   finish(sessionId: string): Promise<SessionResult> {
     return this.retry([1000], 'POST', `/api/sessions/${encodeURIComponent(sessionId)}/finish`);
+  }
+
+  changeMistake(questionId: string, change: MistakeChange): Promise<MistakeCard> {
+    return this.retry([1000], 'PATCH', `/api/mistakes/${encodeURIComponent(questionId)}`, change);
   }
 
   report(report: NewReport): Promise<void> {

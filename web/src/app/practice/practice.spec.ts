@@ -14,7 +14,7 @@ const question = (n: number): PublicQuestion => ({
 const quiz: QuizSession = { id: 's-1', kind: 'practice', finishedAt: null, questions: [1, 2, 3].map(question), feedback: {} };
 /** Position 3 is right in every question. */
 const feedbackTo = (chosen: number): Feedback => ({
-  correct: chosen === 3, chosen, answer: 3, solution: 'Because of **this**.', trap: 'likely-not-proven', xp: 0, review: null,
+  correct: chosen === 3, chosen, answer: 3, solution: 'Because of **this**.', trap: 'likely-not-proven', xp: 0, review: null, reason: null,
   rationales: { 1: 'Reason 1', 2: 'Reason 2', 3: 'Reason 3', 4: 'Reason 4' },
   source: { title: 'The source', url: 'https://example.com/a', locator: 'Section 2' },
 });

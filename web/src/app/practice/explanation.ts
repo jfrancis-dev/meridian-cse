@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 import type { PublicQuestion } from '../../../../shared/question';
-import type { Feedback } from '../../../../shared/quiz';
+import type { Explanation as Solved } from '../../../../shared/quiz';
 import { RichText } from '../question/rich-text';
 
 /** Why the answer is right, and why each other option is wrong. */
@@ -8,7 +8,7 @@ import { RichText } from '../question/rich-text';
   imports: [RichText],
   selector: 'app-explanation',
   template: `
-    @let result = feedback();
+    @let result = explanation();
     @if (!result.correct) {
       <section>
         <h2>Why your answer is wrong</h2>
@@ -79,15 +79,15 @@ import { RichText } from '../question/rich-text';
 })
 export class Explanation {
   readonly question = input.required<PublicQuestion>();
-  readonly feedback = input.required<Feedback>();
+  readonly explanation = input.required<Solved>();
 
   /** Why this option is right. The solution may only say how to work it out. */
-  protected readonly reason = computed(() => this.feedback().rationales[this.feedback().answer] ?? '');
+  protected readonly reason = computed(() => this.explanation().rationales[this.explanation().answer] ?? '');
   /** The bank writes a trap as `likely-not-proven`. */
-  protected readonly trap = computed(() => this.feedback().trap?.replaceAll('-', ' '));
+  protected readonly trap = computed(() => this.explanation().trap?.replaceAll('-', ' '));
   /** The wrong options that she did not choose. */
   protected readonly others = computed(() => {
-    const { answer, chosen } = this.feedback();
+    const { answer, chosen } = this.explanation();
     return this.question().options.filter((o) => o.position !== answer && o.position !== chosen);
   });
 }

@@ -1,4 +1,6 @@
 import { Routes } from '@angular/router';
+import { Mistake } from './mistakes/mistake';
+import { Notebook } from './mistakes/notebook';
 import { Player } from './practice/player';
 import { Topics } from './practice/topics';
 import { Today } from './today';
@@ -17,6 +19,8 @@ export const routes: Routes = [
   { path: '', component: Today },
   { path: 'practice', component: Topics },
   { path: 'practice/:id', component: Player },
+  { path: 'mistakes', component: Notebook },
+  { path: 'mistakes/:questionId', component: Mistake },
   ...development,
   { path: '**', redirectTo: '' },
 ];

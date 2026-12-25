@@ -1,0 +1,105 @@
+import { Component, DestroyRef, inject, input, model, signal } from '@angular/core';
+import type { MissReason as Reason } from '../../../../shared/quiz';
+import { Api } from '../api';
+import type { Failure } from '../failure';
+import { Problem } from '../practice/problem';
+import { Session } from '../session';
+
+export const reasons: { value: Reason; label: string }[] = [
+  { value: 'concept', label: "Didn't know how" },
+  { value: 'careless', label: 'Misread it' },
+  { value: 'rushed', label: 'Rushed' },
+  { value: 'guessed', label: 'Guessed' },
+];
+
+/** Asks why she missed a question. One tap saves it. Give each question its own, so that nothing carries over. */
+@Component({
+  imports: [Problem],
+  selector: 'app-miss-reason',
+  template: `
+    <h2 id="miss-reason">Why did you miss it?</h2>
+    <div role="group" aria-labelledby="miss-reason">
+      @for (item of reasons; track item.value) {
+        @let chosen = reason() === item.value;
+        <button
+          type="button" class="quiet" [class.chosen]="chosen" [attr.aria-pressed]="chosen"
+          [attr.aria-disabled]="saving()" (click)="choose(item.value)"
+        >
+          <span class="tick" aria-hidden="true">{{ chosen ? '✓' : '' }}</span>
+          {{ item.label }}
+        </button>
+      }
+    </div>
+    @if (failure(); as failure) {
+      <app-problem [failure]="failure" />
+    }
+  `,
+  styles: `
+    :host {
+      display: grid;
+      gap: 0.75rem;
+    }
+    h2 {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.3;
+    }
+    [role='group'] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+    button {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding-inline: 0.375rem;
+      border-color: var(--line);
+      background: var(--card);
+      color: var(--ink);
+      text-align: start;
+    }
+    /* Always takes its place, so that a tap moves nothing below. */
+    .tick {
+      flex: none;
+      width: 0.9em;
+    }
+    .chosen {
+      border-color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--card));
+    }
+    /* The choice already shows, so the text stays easy to read while it is saved. */
+    button[aria-disabled='true'] {
+      opacity: 1;
+    }
+  `,
+})
+export class MissReason {
+  readonly questionId = input.required<string>();
+  /** A tap changes it at once, before it is saved. */
+  readonly reason = model.required<Reason | null>();
+
+  private readonly api = inject(Api);
+  private readonly session = inject(Session);
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly reasons = reasons;
+  protected readonly saving = signal(false);
+  protected readonly failure = signal<Failure | null>(null);
+
+  protected async choose(reason: Reason): Promise<void> {
+    const before = this.reason();
+    if (this.saving() || reason === before) return;
+    this.saving.set(true);
+    this.failure.set(null);
+    this.reason.set(reason);
+    try {
+      await this.api.changeMistake(this.questionId(), { reason });
+    } catch (error) {
+      if (this.destroyRef.destroyed) return;
+      this.reason.set(before);
+      this.failure.set(this.session.checkAccess(error));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+}

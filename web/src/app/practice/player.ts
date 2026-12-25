@@ -7,6 +7,7 @@ import type { ErrorCode } from '../../../../shared/api';
 import type { NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
+import { MissReason } from '../mistakes/miss-reason';
 import { Question } from '../question/question';
 import { RichText } from '../question/rich-text';
 import { Session } from '../session';
@@ -24,7 +25,7 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [Explanation, Problem, Question, ReportProblem, RichText, RouterLink],
+  imports: [Explanation, MissReason, Problem, Question, ReportProblem, RichText, RouterLink],
   selector: 'app-player',
   template: `
     <main class="screen">
@@ -36,6 +37,7 @@ const oneHour = 3_600_000;
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
         <a routerLink="/">Back to Today</a>
+        <a routerLink="/mistakes">Mistake Notebook</a>
       } @else if (question(); as current) {
         <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
           >Question {{ index() + 1 }} of {{ questions().length }}</h1>
@@ -59,7 +61,12 @@ const oneHour = 3_600_000;
           }
         </p>
         @if (feedback(); as feedback) {
-          <app-explanation [question]="current" [feedback]="feedback" />
+          <app-explanation [question]="current" [explanation]="feedback" />
+          @if (!feedback.correct) {
+            @for (item of [current]; track item.id) {
+              <app-miss-reason [questionId]="item.id" [reason]="feedback.reason" />
+            }
+          }
         }
         @if (failure(); as failure) {
           <app-problem [failure]="failure" />
@@ -234,8 +241,10 @@ export class Player {
       else this.saving.set({ answer, trying: false, again: true });
 
       if (code === 'question_withdrawn') await this.skip(answer.questionId);
-      else if (code === 'session_finished') await this.leaveQuestion();
-      else {
+      else if (code === 'session_finished') {
+        this.skipped.set(false); // that note was about an earlier question
+        await this.leaveQuestion();
+      } else {
         if (code === 'invalid') this.chosen.set(null);
         await this.fail(error);
       }

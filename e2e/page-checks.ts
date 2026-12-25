@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 // What the player shows.
 export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-export const options = (page: Page) => page.getByRole('group').getByRole('button');
+export const options = (page: Page) => page.locator('app-question').getByRole('group').getByRole('button');
 export const nextButton = (page: Page) => page.getByRole('button', { name: 'Next question' });
 
 /** False if the page scrolls sideways. */

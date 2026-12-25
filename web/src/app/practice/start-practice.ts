@@ -1,5 +1,6 @@
 import { Component, computed, DestroyRef, inject, Injectable, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import type { NewSession } from '../../../../shared/quiz';
 import { Api } from '../api';
 import type { Failure } from '../failure';
 import { Session } from '../session';
@@ -11,7 +12,7 @@ class Opening {
   readonly id = signal<string | null>(null);
 }
 
-/** Starts a practice of 10 questions, mixed or about one topic, and opens it. */
+/** Starts a practice of 10 questions, mixed or about one topic, or reviews: 10 that are due, or one `question`. */
 @Component({
   imports: [Problem],
   selector: 'app-start-practice',
@@ -20,7 +21,11 @@ class Opening {
       {{ busy() ? 'Opening…' : label() }}
     </button>
     @if (failure(); as failure) {
-      <app-problem [failure]="failure" />
+      @if (kind() === 'review' && failure.code === 'not_found') {
+        <p class="problem" role="alert">There is nothing to review here any more.</p>
+      } @else {
+        <app-problem [failure]="failure" />
+      }
     }
   `,
   styles: `
@@ -31,7 +36,9 @@ class Opening {
   `,
 })
 export class StartPractice {
+  readonly kind = input<NewSession['kind']>('practice');
   readonly topic = input<string>();
+  readonly question = input<string>();
   readonly label = input('Mixed practice');
 
   private readonly api = inject(Api);
@@ -53,7 +60,9 @@ export class StartPractice {
     this.opening.id.set(this.id);
     this.failure.set(null);
     try {
-      await this.api.startSession({ id: this.id, kind: 'practice', topic: this.topic(), count: 10 });
+      const question = this.question();
+      const count = question ? 1 : 10;
+      await this.api.startSession({ id: this.id, kind: this.kind(), topic: this.topic(), question, count });
       // She may have opened something else in the meantime.
       if (!this.destroyRef.destroyed) await this.router.navigate(['/practice', this.id]);
     } catch (error) {

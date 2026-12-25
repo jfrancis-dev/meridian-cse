@@ -223,6 +223,66 @@ test('a refresh brings back the verdict, even if an earlier question was hidden'
   expect({ ...(await shown(page)), verdict: await status(page).textContent() }).toEqual(before);
 });
 
+test('a miss, its reason and note, a retry without the answer, and its review when it is due', async ({ page }) => {
+  await page.goto('/');
+  const session = await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());
+  const { id } = session.questions[0]!;
+  const [right] = await rightPlaces(session);
+  await options(page).nth((right! + 1) % 4).tap();
+  const rushed = page.getByRole('button', { name: 'Rushed' });
+  const saved = page.waitForResponse((r) => r.request().method() === 'PATCH');
+  await rushed.tap();
+  await expect(rushed).toHaveAttribute('aria-pressed', 'true');
+  expect((await saved).status()).toBe(200);
+  await page.reload();
+  await expect(rushed).toHaveAttribute('aria-pressed', 'true');
+
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Mistake Notebook' }).tap();
+  await page.getByRole('combobox', { name: /^Reason/ }).selectOption('Rushed');
+  await expect(page).toHaveURL(/\?reason=rushed$/);
+  const card = page.locator(`li a[href*="${id}"]`);
+  await expect(card).toContainText('Next review');
+  await look(page);
+  await card.tap();
+  await expect(heading(page)).toBeFocused();
+  await expect(page.locator('.verdict')).toHaveCount(2);
+  await page.getByLabel('Your note').fill('Read the last line first.');
+  await page.getByRole('button', { name: 'Save note' }).tap();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Your note')).toHaveValue('Read the last line first.');
+
+  /** Opens a review, and checks that its first question is this one, with nothing revealed. */
+  const opensReview = async (name: string | RegExp) => {
+    const replies = [
+      page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/sessions')),
+      page.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes('/api/sessions/')),
+    ];
+    await page.getByRole('button', { name }).tap();
+    for (const reply of replies) {
+      const text = await (await reply).text();
+      const review = JSON.parse(text) as QuizSession;
+      expect(review).toMatchObject({ kind: 'review', feedback: {} });
+      expect(review.questions[0]!.id).toBe(id);
+      expect(text).not.toMatch(/"(correct|rationales?|solution|answer|trap)"/);
+    }
+    await expect(heading(page)).toHaveText(/^Question 1 of/);
+    await expect(options(page)).toHaveCount(4);
+    await expect(page.locator('[aria-pressed=true], .verdict, app-explanation')).toHaveCount(0);
+  };
+  await opensReview('Retry');
+
+  // Its day has come. The date is so old that this one is first.
+  await owner.query(
+    `update learner.mistakes m set due_on = '2000-01-01' from learner.sessions x
+     where x.id = $1 and m.user_id = x.user_id and m.question_id = $2`,
+    [session.id, id],
+  );
+  await page.goto('/');
+  await opensReview(/^Start reviews \(\d+ due\)$/);
+});
+
 test('a report is saved once, by tap', async ({ page }) => {
   await page.goto('/');
   const session = await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());

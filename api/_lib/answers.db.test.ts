@@ -143,6 +143,7 @@ describe('an answer', () => {
           rationales: { 1: options[0]!.rationale, 2: options[1]!.rationale, 3: options[2]!.rationale, 4: options[3]!.rationale },
           solution, trap, source, xp: 0,
           review: choose === rightOf ? null : { dueOn: '2027-01-06', streak: 0, mastered: false },
+          reason: null,
         });
         expect(feedback.parse(reply)).toEqual(reply);
         replies[q.id] = reply;
