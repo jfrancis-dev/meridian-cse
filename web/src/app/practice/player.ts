@@ -103,6 +103,7 @@ const oneHour = 3_600_000;
     }
     .asking:has(app-result-panel.open) {
       padding-bottom: 0;
+      overflow: clip; /* or the page would be longer while the result slides in */
     }
     app-question {
       flex: 1;
@@ -135,12 +136,13 @@ const oneHour = 3_600_000;
       flex: 1 1 auto;
     }
     .main {
+      --edge: var(--control-line);
       justify-self: stretch;
       padding: 0.75rem 1.25rem;
       border: 2px solid var(--accent);
       border-radius: 0.75rem;
       background: var(--accent);
-      box-shadow: 0 3px 0 var(--control-line);
+      box-shadow: 0 3px 0 var(--edge);
       color: var(--on-accent);
       text-align: center;
       text-decoration: none;

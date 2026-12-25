@@ -71,8 +71,9 @@ import { Explanation } from './explanation';
       z-index: 1;
       display: flex;
       flex-direction: column;
-      max-height: 60vh;
-      max-height: 60svh;
+      /* At most 60% (specs/F4.md), and with 58% four short options with their marks fit above it at 375 x 667. */
+      max-height: 58vh;
+      max-height: 58svh;
       margin: auto -1.25rem 0;
       border: 1px solid var(--line);
       border-bottom: 0;
@@ -84,9 +85,10 @@ import { Explanation } from './explanation';
     :host(.checking) {
       animation: appear 1ms 400ms backwards;
     }
+    /* So short that a quick tap already hits the buttons while they move. */
     @keyframes slide {
       from {
-        transform: translateY(100%);
+        transform: translateY(1rem);
       }
     }
     @keyframes appear {
@@ -169,10 +171,16 @@ import { Explanation } from './explanation';
       scroll-margin-top: 0.5rem;
       outline: none;
     }
+    /* Here it is as wide as the question, and ends below it if there is room. */
     @media (min-width: 64rem) {
-      :host(.open),
+      :host(.open) {
+        margin-inline: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 1rem;
+      }
       :host(.explained) .actions {
         margin-inline: 0;
+        padding-inline: 0;
       }
     }
   `,
