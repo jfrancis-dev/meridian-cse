@@ -131,8 +131,8 @@ test('double taps on "Back to Today" do nothing on Today', async ({ page }) => {
     await openStub(page, 1);
     await page.getByRole('button', { name: 'See results' }).tap();
     await expect(heading(page)).toHaveText('You got 2 of 2');
-    // Today has nothing to tap at the height of this link, so move the link down to its first button.
-    await page.addStyleTag({ content: 'app-results + a { margin-top: 0.25rem; }' });
+    // Today has nothing to tap at the height of this link, so move the link to the height of its first button.
+    await page.addStyleTag({ content: 'app-results + a { margin-top: -1.5rem; }' });
     sent.length = 0;
     const place = await doubleTap(page, 'Back to Today', gap);
     await expect(heading(page)).toHaveText('Today');
