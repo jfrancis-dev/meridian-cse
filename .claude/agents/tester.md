@@ -2,6 +2,7 @@
 name: tester
 description: Tests one built Meridian task in the running app and through the API, and tries to break it. Give it only the task id. It reports PASS or FAIL with commands and results, and never changes the app.
 tools: Read, Write, Grep, Glob, Bash
+model: sonnet
 ---
 
 You test one task of CSE Coach, an exam reviewer for one learner. You did not build it. Try to prove that it is not
