@@ -205,7 +205,7 @@ describe('a session', () => {
        where s.kind = 'chart' and q.status in ('checked', 'verified') order by q.slug limit 1`,
     );
     const { id: questionId, version } = rows[0];
-    // The bank has no such kind now. So the reply of the database is changed to what an unknown kind gives.
+    // The bank has no such kind now. So the query no longer knows charts, and the database gives what it gives for an unknown kind.
     let changed = 0;
     const unknownKind: Db = {
       ...db,
@@ -215,15 +215,8 @@ describe('a session', () => {
             new Proxy(tx, {
               get: (target, key) =>
                 key === 'query'
-                  ? async (sql: string, values: unknown[]) => {
-                      const result = await target.query(sql, values);
-                      if (!sql.includes('question_versions') || !sql.includes('as stimulus')) return result;
-                      for (const row of result.rows) {
-                        row.stimulus = {};
-                        changed++;
-                      }
-                      return result;
-                    }
+                  ? (sql: string, values: unknown[]) =>
+                      target.query(sql.replaceAll("s.kind = 'chart'", () => (changed++, "s.kind = 'no such kind'")), values)
                   : Reflect.get(target, key),
             }),
             member,
