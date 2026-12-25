@@ -2,6 +2,7 @@
 // stub, so this needs no sign-in. The questions are real, read from the development branch.
 import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
+import type { MistakeDetail } from '../shared/mistakes.js';
 import { publicQuestion, type PublicQuestion } from '../shared/question.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
 import { heading, measure, nextButton, options, pageFits, settle } from './page-checks.js';
@@ -15,6 +16,7 @@ let longestReason: string;
 let usualReason: string;
 let longestPassage: PublicQuestion;
 let widestTable: PublicQuestion;
+let figures: PublicQuestion[];
 
 test.beforeAll(async () => {
   const db = new pg.Client({ connectionString: DATABASE_URL });
@@ -32,6 +34,7 @@ test.beforeAll(async () => {
   plain = await read('q.stimulus_id is null and length(q.stem) <= 247');
   longestPassage = (await read(`s.kind = 'passage' order by length(s.data::text) desc, q.slug limit 1`))[0]!;
   widestTable = (await read(`s.kind = 'table' order by jsonb_array_length(s.data->'columns') desc, length(s.data::text) desc, q.slug limit 1`))[0]!;
+  figures = await read(`s.kind = 'figure_series' order by q.slug`);
   const { rows } = await db.query('select rationale from question_options order by length(rationale) desc, rationale');
   longestReason = rows[0].rationale;
   usualReason = rows[Math.floor(rows.length / 2)].rationale;
@@ -424,6 +427,109 @@ test('after a miss the right option is on the screen at every size, wherever she
         await rightShows(page, what);
         await expect(nextButton(page), what).toBeInViewport({ ratio: 1 });
       }
+});
+
+/** Each figure and each option in turn can be brought whole onto the screen. */
+const allReachable = async (page: Page, what: string) => {
+  for (const part of await page.locator('app-figure-series app-figure, app-question .options button').all()) {
+    await part.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })); // at the edge, a part of a pixel is cut off
+    await expect(part, what).toBeInViewport({ ratio: 1 });
+  }
+};
+/** The narrowest figure in the rows, and how many rows have a figure on a second line. */
+const rowsOf = (page: Page) =>
+  page.locator('app-figure-series').evaluateAll((rows) => {
+    const boxes = rows.map((row) => [...row.querySelectorAll('app-figure')].map((e) => e.getBoundingClientRect()));
+    return {
+      narrowest: Math.min(...boxes.flat().map((box) => box.width)),
+      broken: boxes.filter((row) => row.some((box) => Math.abs(box.top - row[0]!.top) > 1)).length,
+    };
+  });
+
+test('all 13 figure questions fit: the row and four options at 375 x 667, and beside each other when it is wider', async ({ page }) => {
+  expect(figures).toHaveLength(13);
+  await open(page, [figures[0]!], []);
+  const start = (await boxOf(page, '.stimulus')).top;
+  await page.route('**/dev/questions.json', (route) => route.fulfill({ json: figures.map((question) => ({ question, result: null })) }));
+  await page.goto('/dev/questions');
+  await expect(page.locator('app-question')).toHaveCount(13);
+  await expect(page.locator('.options.pictures button app-figure')).toHaveCount(52);
+  const heights = await page.locator('app-question').evaluateAll((all) =>
+    all.map((q) => {
+      const bottoms = [...q.querySelectorAll('.options button')].map((b) => b.getBoundingClientRect().bottom);
+      return Math.max(...bottoms) - q.querySelector('.stimulus')!.getBoundingClientRect().top;
+    }),
+  );
+  console.log('The longest figure question ends at:', Math.round(start + Math.max(...heights)));
+  expect(start + Math.max(...heights)).toBeLessThanOrEqual(667);
+  const usual = await rowsOf(page);
+  expect(usual.broken).toBe(0);
+  expect(usual.narrowest).toBeGreaterThanOrEqual(50);
+  expect(await pageFits(page)).toBe(true);
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const large = await rowsOf(page);
+  expect(large.broken).toBe(0);
+  expect(large.narrowest).toBeGreaterThanOrEqual(44);
+  expect(await pageFits(page)).toBe(true);
+
+  const countOf = (q: PublicQuestion) => (q.stimulus?.kind === 'figure_series' ? q.stimulus.data.figures.length : 0);
+  const longest = figures.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  const five = figures.find((q) => countOf(q) === 5 && q.id !== longest.id)!;
+  for (const [width, height] of [[768, 1024], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const question of [longest, five]) {
+      const what = `${width} x ${height}, ${question.stem.length} characters`;
+      await open(page, [question], []);
+      expect((await boxOf(page, '.stimulus')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+      expect((await rowsOf(page)).broken, what).toBe(0);
+      expect(await pageFits(page), what).toBe(true);
+      await allReachable(page, what);
+    }
+  }
+
+  // The same question in the notebook.
+  const { xp, card, review, ...explanation } = missed();
+  const mistake: MistakeDetail = {
+    questionId: five.id, topic: { id: 'logic', name: 'Logical reasoning' }, skill: { id: 'logic-figure', name: 'Figure series' },
+    stem: five.stem, state: 'learning', streak: 0, dueOn: '2027-01-09', due: false, timesMissed: 1, reason: null, note: null,
+    notice: null, question: five, explanation, canRetry: false,
+  };
+  await page.route('**/api/mistakes/*', (route) => route.fulfill({ json: mistake }));
+  for (const [width, height] of [[375, 667], [768, 1024], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/mistakes/${five.id}`);
+    await expect(heading(page)).toHaveText('Your mistake');
+    await page.getByText('Why the other options are wrong').tap();
+    await expect(page.locator('app-explanation li app-figure').first()).toBeVisible();
+    const what = `notebook, ${width} x ${height}`;
+    expect((await rowsOf(page)).broken, what).toBe(0);
+    expect(await pageFits(page), what).toBe(true);
+    await allReachable(page, what);
+  }
+});
+
+test('after a miss in a figure question the right option is on the screen, and on a phone all four are', async ({ page }) => {
+  const longest = figures.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  for (const [width, height] of [[375, 667], [844, 390]] as const)
+    for (const [chosen, answered] of [[4, 1], [1, 4]] as const) {
+      await page.setViewportSize({ width, height });
+      const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+      await open(page, [longest, short(2)], [reply]);
+      // The option she taps is at the top of the screen, if the page is long enough.
+      await options(page).nth(chosen - 1).evaluate((e) => window.scrollBy({ top: e.getBoundingClientRect().top - 8, behavior: 'instant' }));
+      await answer(page, chosen - 1);
+      const what = `${width} x ${height}, ${chosen} instead of ${answered}`;
+      await rightShows(page, what);
+      if (width > 375) continue;
+      const edge = (await boxOf(page, 'app-result-panel')).top;
+      const places = await options(page).evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+      expect(places).toHaveLength(4);
+      for (const { top, bottom } of places) {
+        expect(top, what).toBeGreaterThanOrEqual(0);
+        expect(bottom, what).toBeLessThanOrEqual(edge);
+      }
+    }
 });
 
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
