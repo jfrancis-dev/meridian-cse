@@ -17,7 +17,7 @@ database rows you created.
 ## How much to test
 
 This is a quick check, so that building goes on. The deep test of the whole app has a session of its own (`claude/e2e.md`),
-which the owner starts. **Aim for 8 minutes, and 5 for a recheck** (round 2 or 3).
+which the owner starts. **Aim for 8 minutes besides the browser suite, and 5 for a recheck** (round 2 or 3).
 
 Never leave these to the end-to-end session, if the task touches them: saving answers, grading, review dates, XP, mock
 results, answers that leak, and access by another user or a non-member. A mistake there would spread into later tasks.
@@ -29,7 +29,9 @@ results, answers that leak, and access by another user or a non-member. A mistak
 ```bash
 bash claude/test-copy.sh prepare <commit>
 bash claude/test-copy.sh checks            # all checks except the browser, about 1 minute
-bash claude/test-copy.sh run npm run e2e   # starts both servers, runs the command, stops them. Set the timeout to 600000
+# The browser suite, in two halves because it is long. Starts both servers, runs the command, stops them. Set the timeout to 600000
+bash claude/test-copy.sh run npx playwright test --shard=1/2
+bash claude/test-copy.sh run npx playwright test --shard=2/2
 ```
 
 - For your own scripts: `bash claude/test-copy.sh run node <file>`, with the address in `E2E_URL`. Never use ports 3000 and 4200.
@@ -39,14 +41,16 @@ bash claude/test-copy.sh run npm run e2e   # starts both servers, runs the comma
 
 ## Test
 
-1. Run all the checks and the browser tests once, in the copy.
+1. Run all the checks and the whole browser suite once, in the copy. The builder ran only the browser tests of the screens it
+   changed, so you are the first to see a break on another screen.
 2. Go through the acceptance criteria. For each, find the automated test that proves it, and read it: would it fail if the
    rule were broken? If so, that is enough. If there is no such test, try the criterion yourself.
 3. Test the areas named above yourself, through the API: one normal case and the worst bad case for each. Before an answer is
    saved, search the responses for the correct answer, rationales and solution.
 4. Open each new or changed screen once at 375px, and use it as she would. Look at the screenshot.
 
-**Recheck:** do step 1, repeat each reported problem, and test what the fix commits could have broken. Skip the rest, except
+**Recheck:** run all the checks, but only the browser test files that the fix commits touch or could have broken, and those that
+failed before. Run the whole suite only if your prompt asks for it. Repeat each reported problem. Skip the rest, except
 criteria that round 1 left untested.
 
 **Leave for the end-to-end session,** unless the task is about exactly that: WebKit, keyboard-only and tap-only runs, dark and

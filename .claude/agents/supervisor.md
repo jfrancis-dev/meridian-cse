@@ -48,6 +48,8 @@ name two tasks: one in test and one in build.
    command and its result, or a file and line. An automated test that the tester read and ran is evidence. "It works" is not.
    Points that the tester left as `E2E:` don't block: copy them to Notes for the end-to-end session. Check with `git log` and `git status` that the
    commits exist on `build`. Uncommitted files may belong only to the task that is being built.
+   The whole browser suite runs once per task, by the tester, not by the builder or in a recheck. The exception is a commit that
+   the owner will merge or deploy: it needs a whole run of its own, so ask the tester for "the whole browser suite" if it had none.
    - Met: tick the task and add a line under Notes only if a later task needs it. Tell the owner one line: task, result,
      commit. Then start the next task without asking.
    - Not met: let the running build finish, and fix N before any new build starts. Send all the numbered problems to the same builder with SendMessage, or to a new `builder` if it can't be

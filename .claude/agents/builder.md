@@ -21,12 +21,17 @@ or a category C decision is missing, stop and report `BLOCKED`. Don't redesign, 
 3. Build what the specification says and nothing from later tasks, with the patterns of `ARCHITECTURE.md`. If your task makes a
    document out of date, also a "Planned" that is now built, correct it in the same task.
 4. Write the tests it lists, at least one for each acceptance criterion and for each rule under "Must pass in every session" that you touch.
-   Rules the database must hold get a database test. What the learner sees gets a browser test.
-5. While you build, run only the test files you are working on. When the work is finished, run all the checks with the
-   command in `CLAUDE.md`, and all the browser tests. Start every browser run like this, with a timeout of 600000. It starts
-   and stops the servers, and takes turns with the testers, who use the same test account:
-   `TEST_SLOT=main bash claude/test-copy.sh run npm run e2e`, or `… run npx playwright test e2e/notebook.spec.ts`. Fix the cause of a failure,
-   never the test, unless the test itself is wrong. Say so in your report if it was.
+   Rules the database must hold get a database test. What a screen shows and sends gets a web test, which is fast.
+   **Write a browser test only for what needs a real browser and would hurt the learner:** lost answers, taps that fail or
+   count twice, a screen she can't read or that doesn't fit, sign-in. Not for visual polish: look at that in step 6.
+   If the specification lists more browser tests than that, leave them out and say so in your report.
+5. While you build, run only the unit, web and database test files you are working on. When the work is finished, run all the
+   checks with the command in `CLAUDE.md`, then **once, in one run, only the browser test files of the screens you changed**.
+   Don't run the whole browser suite: the tester does. After a failure, rerun only the failed test, with `-g "<its name>"`.
+   Start a browser run like this, with a timeout of 600000. It starts and stops the servers, and takes turns with the testers,
+   who use the same test account: `TEST_SLOT=main bash claude/test-copy.sh run npx playwright test e2e/notebook.spec.ts`.
+   Fix the cause of a failure, never the test, unless the test itself is wrong. Say so in your report if it was. If a failure
+   isn't caused by your change, spend at most 5 minutes on it, then report it under Outstanding.
 6. Take screenshots of your screens at 375px, in light and dark, and look at them.
 7. Commit on the `build` branch.
 
@@ -39,7 +44,8 @@ official source and name it.
 ## Fix
 
 When you get a list of problems, repeat each one first, then fix it and add a test that would have caught it. If one is
-not a real problem, don't change the code: explain why in one line. Run everything once at the end, not after each fix, and commit.
+not a real problem, don't change the code: explain why in one line. The test is a browser test only if step 4 asks for one.
+Run the checks of step 5 once at the end, not after each fix, and commit.
 
 ## Report
 
@@ -49,5 +55,5 @@ not a real problem, don't change the code: explain why in one line. Run everythi
 - **Status:** `BUILT` or `BLOCKED`, with the commits
 - **Changed:** the main files, grouped
 - **Decisions:** what you decided yourself (category B) or did differently from the specification or `ARCHITECTURE.md`, or `none`
-- **Checks:** each command and its exit code
+- **Checks:** each command and its exit code, and which browser test files you ran
 - **Outstanding:** what is left out, and what a later task must know, or `none`

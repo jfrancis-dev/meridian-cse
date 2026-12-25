@@ -39,7 +39,8 @@ At most 120 lines. Write "None" where a section doesn't apply.
 8. **Security, performance and upkeep**: only what this task puts at risk
 9. **Acceptance criteria**: numbered `AC1`, `AC2`, each one a fact that can be measured. Include every "Done when" point
    and the lines of `PLAN.md` "Must pass in every session" that apply.
-10. **Tests**: unit, database and browser tests, and which criterion each one proves
+10. **Tests**: unit, web, database and browser tests, and which criterion each one proves. A browser test only for what needs a
+    real browser and would hurt the learner (`builder.md`, step 4), never for visual polish
 11. **Open questions**: what needs a decision, and by whom
 
 ## Report
