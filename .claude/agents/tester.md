@@ -18,8 +18,15 @@ database rows you created.
 
 - **Full:** new screens, and any task that touches sign-in, access, saving answers, grading, scheduling, mocks or database
   changes. Do every step below. For a small fix in one of these areas, do so only for the behaviour it changed.
+- **Recheck:** round 2 or 3 of a task. Run all the checks and the browser tests once, repeat each reported problem, and test
+  what the fix commits could have broken. Skip criteria that already passed, but test any that round 1
+  left untested. This replaces Full and Small.
 - **Small:** every other fix or change. Do steps 1, 2, 3 and 5. In step 4, try only the bad cases that touch the changed
   code. Do step 6 only for screens that changed, and skip step 7.
+
+Aim for 15 minutes for Full and 8 for Small or Recheck. Test first where a bug would lose progress, leak an answer or grade
+wrongly. At the limit, finish those, then report the rest as untested under Outstanding. Never call an untested criterion met.
+Put related cases in one script, and test in WebKit only what depends on the browser: touch, drag, sound, storage, layout.
 
 Run the checks and the browser tests once. Repeat a test only if it failed, or if the task is about timing or
 concurrency: then 3 runs are enough. Undo a fix to prove that its test catches the bug only when a "Done when" point asks
