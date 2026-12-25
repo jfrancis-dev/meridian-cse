@@ -326,10 +326,11 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     await expect(options(page)).toHaveCount(4);
     await expect(page.locator('app-passage')).toHaveCSS('border-top-left-radius', '16px');
     const targets = [
-      [options(page).nth(1), 'control-line', 'accent'],
-      [button(page, 'Report a problem'), 'control-line', 'accent'],
+      [options(page).nth(1), 'control-line', 'accent', () => expect(options(page).nth(1)).toHaveAttribute('aria-pressed', 'true')],
+      [button(page, 'Report a problem'), 'control-line', 'accent', () => expect(button(page, 'Cancel')).toBeVisible()],
+      [nextButton(page), 'accent', 'control-line', () => expect(heading(page)).toHaveText('Question 2 of 3')], // a filled one
     ] as const;
-    for (const [target, before, pressed] of targets) {
+    for (const [target, before, pressed, worked] of targets) {
       await expect(target).toHaveCSS('border-top-left-radius', '12px');
       await expect(target).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)'); // Android's is blue
       await target.scrollIntoViewIfNeeded();
@@ -360,8 +361,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       expect(down.around.length).toBeGreaterThan(5);
       expect(down.around).toEqual(all.around);
       await page.mouse.up();
-      if (target === targets[0][0]) await expect(target).toHaveAttribute('aria-pressed', 'true');
-      else await expect(button(page, 'Cancel')).toBeVisible();
+      await worked();
     }
   });
 
