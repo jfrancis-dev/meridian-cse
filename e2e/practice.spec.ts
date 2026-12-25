@@ -253,8 +253,9 @@ test('a miss, its reason and note, a retry without the answer, and its review wh
   await page.reload();
   await expect(page.getByLabel('Your note')).toHaveValue('Read the last line first.');
 
-  /** Opens a review, and checks that its first question is this one, with nothing revealed. */
+  /** Opens a review, and returns the ids of its questions. Nothing is revealed. */
   const opensReview = async (name: string | RegExp) => {
+    const ids: string[][] = [];
     const replies = [
       page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith('/api/sessions')),
       page.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes('/api/sessions/')),
@@ -264,23 +265,25 @@ test('a miss, its reason and note, a retry without the answer, and its review wh
       const text = await (await reply).text();
       const review = JSON.parse(text) as QuizSession;
       expect(review).toMatchObject({ kind: 'review', feedback: {} });
-      expect(review.questions[0]!.id).toBe(id);
+      ids.push(review.questions.map((q) => q.id));
       expect(text).not.toMatch(/"(correct|rationales?|solution|answer|trap)"/);
     }
     await expect(heading(page)).toHaveText(/^Question 1 of/);
     await expect(options(page)).toHaveCount(4);
     await expect(page.locator('[aria-pressed=true], .verdict, app-explanation')).toHaveCount(0);
+    expect(ids[1]).toEqual(ids[0]);
+    return ids[0];
   };
-  await opensReview('Retry');
+  expect(await opensReview('Retry')).toEqual([id]);
 
-  // Its day has come. The date is so old that this one is first.
+  // Its day has come. Another run of these tests, at the same time, may have made one more review due.
   await owner.query(
     `update learner.mistakes m set due_on = '2000-01-01' from learner.sessions x
      where x.id = $1 and m.user_id = x.user_id and m.question_id = $2`,
     [session.id, id],
   );
   await page.goto('/');
-  await opensReview(/^Start reviews \(\d+ due\)$/);
+  expect(await opensReview(/^Start reviews \(\d+ due\)$/)).toContain(id);
 });
 
 test('a report is saved once, by tap', async ({ page }) => {
