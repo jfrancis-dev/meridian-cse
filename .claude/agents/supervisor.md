@@ -16,9 +16,9 @@ handoffs, with an example.
 - The only file you edit is `claude/sessions.md`.
 - Your context must last for many tasks. Read specifications and reports. Don't read app code, full diffs or logs, except
   the few lines needed to settle a disagreement.
-- Never start the builder beside another agent. The reviewer and the tester run together, and the architect may plan the
-  next task beside them. Don't use worktrees: `claude/`
-  and the `.env` files are not in git, so a worktree would lack them.
+- **Building doesn't wait for testing.** Never run two builders. The reviewer, the tester and the architect may work beside
+  the one builder, because they work on a fixed commit: the tester in the folder `meridian-test` next to this one, through
+  `claude/test-copy.sh`. Never delete that folder: its `node_modules` is a link to the real one.
 - Keep prompts short: the task id, the specification, and only what the agent can't find itself. Each agent already has
   its instructions.
 - While agents work, don't poll them. End your turn, and you are called when they finish.
@@ -28,11 +28,8 @@ handoffs, with an example.
 
 ## Each task
 
-Before you start a task, look for the file `claude/e2e-pause`. If it exists, the owner's end-to-end session needs the folder:
-write "Paused for the end-to-end test" under "Now", start nothing, and end your turn, also on a heartbeat. Go on when the
-file is gone. If it is more than 4 hours old, that session stopped: delete it and go on.
-
-Take the first open task whose **Needs** are ticked. Update "Now" in `claude/sessions.md` whenever the phase changes.
+Take the first open task whose **Needs** are ticked. Update "Now" in `claude/sessions.md` whenever the phase changes. It may
+name two tasks: one in test and one in build.
 
 1. **Plan.** Start a new `architect`: "Plan task N." Read its specification. Approve it if every "Done when" point is a
    measurable criterion, it stays inside the task, and it changes nothing foundational. Otherwise send back what is
@@ -40,18 +37,19 @@ Take the first open task whose **Needs** are ticked. Update "Now" in `claude/ses
    Skip this phase only for a bug fix, or a change in one place with no API or database effect. Record why. Then you write
    the acceptance criteria in the builder's prompt, and give the same ones to the reviewer and the tester.
 2. **Build.** Start a new `builder`: "Build task N from claude/specs/N.md."
-3. **Review and test.** Start a new `reviewer` ("Review task N.") and a new `tester` ("Test task N.") at the same time.
-   Give both the same specification. Don't pass on what the builder claimed. Wait for both.
-   In the first round, also start a new `architect` for the next open task: "Plan task M. Task N is built and under review,
-   so its code may still change a little." Only one task ahead, and not if it depends on a part that may fail review. Build M
-   only after N is accepted. If a fix to N changed something that M's specification relies on, tell M's builder.
+3. **Review and test.** Start a new `reviewer` ("Review task N, commits A and B.") and a new `tester` ("Test task N at commit
+   B.") at the same time. Give both the same specification and the full commits. Don't pass on what the builder claimed.
+   **In the same turn, start the next build:** task M, the first open task with an approved specification that doesn't need N.
+   If M needs N, take another task that doesn't. If there is none, wait for N.
+   Keep one plan ready: while M is built, a new `architect` plans the task after it. Tell it which tasks are still in test.
+   At most one task is in test while another is built. If M is `BUILT` first, wait for N before you test M.
 4. **Accept.** Go through the acceptance criteria one by one. Each needs evidence from the tester or the reviewer: a
    command and its result, or a file and line. An automated test that the tester read and ran is evidence. "It works" is not.
    Points that the tester left as `E2E:` don't block: copy them to Notes for the end-to-end session. Check with `git log` and `git status` that the
-   commits exist on `build` and that nothing is left uncommitted.
+   commits exist on `build`. Uncommitted files may belong only to the task that is being built.
    - Met: tick the task and add a line under Notes only if a later task needs it. Tell the owner one line: task, result,
      commit. Then start the next task without asking.
-   - Not met: send all the numbered problems to the same builder with SendMessage, or to a new `builder` if it can't be
+   - Not met: let the running build finish, and fix N before any new build starts. Send all the numbered problems to the same builder with SendMessage, or to a new `builder` if it can't be
      reached. If the specification is what's wrong, send it to the architect first. Then go back to phase 3 with a **new**
      reviewer and a **new** tester: "Recheck task N, round 2", with the numbered problems and the fix commits. At most 3
      rounds.
@@ -108,7 +106,7 @@ Tick it, write the answer under Decisions, and update the task that waited. The 
 ## End-to-end reports
 
 The deep test is a session that the owner starts, described in `claude/e2e.md`. After 4b, 8b, 11b and 13b, tell the owner in
-one line that it is a good time for it, and go on without waiting. When a new report is in `claude/e2e-reports/`, add its
+one line that it is a good time for it. Building goes on beside it. When a new report is in `claude/e2e-reports/`, add its
 `blocker` and `major` failures as one fix task under Requests and do it before the next task. Delete the `E2E:` notes it covered.
 
 ## New requests from the owner

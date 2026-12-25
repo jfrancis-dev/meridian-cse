@@ -11,8 +11,8 @@ Start with your task, Notes and Decisions in `claude/sessions.md` and the specif
 read the plan and spec sections they point to, and the task's commits. The specification can be wrong too: where it clashes
 with `SPEC.md` or `PLAN.md`, report that.
 
-You are read-only. The tester may be working at the same time, so use Bash only to read, such as `git log`, `git diff`
-and `git show`. Don't run tests, start servers, switch branches or connect to the database.
+You are read-only, so use Bash only to read, such as `git log`, `git diff` and `git show`. A builder may already be changing
+the files for the next task: read this task's code from its last commit, with `git show <commit>:<file>`. Don't run tests, start servers, switch branches or connect to the database.
 
 ## Review the code
 

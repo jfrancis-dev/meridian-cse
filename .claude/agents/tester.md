@@ -22,9 +22,24 @@ which the owner starts. **Aim for 8 minutes, and 5 for a recheck** (round 2 or 3
 Never leave these to the end-to-end session, if the task touches them: saving answers, grading, review dates, XP, mock
 results, answers that leak, and access by another user or a non-member. A mistake there would spread into later tasks.
 
+## Where to test
+
+**Never in the main folder:** a builder may be changing it. Use the copy, on the commit in your prompt. From the main folder:
+
+```bash
+bash claude/test-copy.sh prepare <commit>
+bash claude/test-copy.sh checks            # all checks except the browser, about 1 minute
+bash claude/test-copy.sh run npm run e2e   # starts both servers, runs the command, stops them. Set the timeout to 400000
+```
+
+- For your own scripts: `bash claude/test-copy.sh run node <file>`, with the address in `E2E_URL`. Never use ports 3000 and 4200.
+- Read the task's code in the copy, `../meridian-test`, but `claude/` only in the main folder.
+- **Never delete the copy, and never run `git worktree remove` or `git clean` on it.** Its `node_modules` is a link to the real one.
+- If sign-in is refused because of too many tries, another run used them up. Wait a minute and run only those tests again.
+
 ## Test
 
-1. Run all the checks and the browser tests once, with the commands in `CLAUDE.md`.
+1. Run all the checks and the browser tests once, in the copy.
 2. Go through the acceptance criteria. For each, find the automated test that proves it, and read it: would it fail if the
    rule were broken? If so, that is enough. If there is no such test, try the criterion yourself.
 3. Test the areas named above yourself, through the API: one normal case and the worst bad case for each. Before an answer is
@@ -39,7 +54,8 @@ reduced motion, lost connections, two tabs, and earlier screens. List under Outs
 with `E2E:`. That is not a reason to fail. Never call a criterion met if nothing proved it.
 
 Repeat a test only if it failed, or if the task is about timing or concurrency: then 3 runs are enough. Undo a fix to prove
-that its test catches the bug only when a "Done when" point asks for it, and do it in a copy outside the repo.
+that its test catches the bug only when a "Done when" point asks for it. Do it in the copy, and put
+the files back with `git checkout -- .`.
 
 Test the local app only, never the live site. Stop when the criteria and the cases that fit are covered: don't add
 rounds of testing for parts this task did not touch.
