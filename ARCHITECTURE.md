@@ -374,7 +374,7 @@ what it means to her or the bank: `dueReviews`, not `getData`. The learner is "s
 **TypeScript.** Strict, with `noUncheckedIndexedAccess`. No `any`. `unknown` for what is not checked yet. A cast or `!` only where a line nearby proves it.
 Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` and `shared/`, and have no ending in `web/`.
 
-**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`formats.ts`, `lessons.ts`,
+**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`,
 `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
 
 **Functions.** Small, one job. Return early. Comments say why, not what. Follow the formatting of the file you are in: there is no formatter.
