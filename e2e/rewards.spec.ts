@@ -83,7 +83,7 @@ for (const colorScheme of ['light', 'dark'] as const)
     await page.goto(`/practice/${id}`);
     await expect(heading(page)).toHaveText('Question 1 of 1');
     await options(page).first().tap();
-    await expect(page.locator('main > [role=status]')).toHaveText('Correct');
+    await expect(page.locator('app-result-panel .status')).toHaveText('Correct');
     await expect(page.getByText('+30 XP', { exact: true })).toBeVisible();
     await looksRight(page, `player-${colorScheme}`);
     await page.waitForTimeout(450); // faster taps at one spot count as a double tap

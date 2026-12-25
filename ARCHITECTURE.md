@@ -270,8 +270,8 @@ with much code loads when it is first opened, as `lessons/routes.ts` does. The f
 
 ## 9. Design: Soft Monochrome
 
-A premium paper notebook that is fun to use. The palette, the theme switch and the test for colours (`api/_lib/design.test.ts`) are built. The layouts of the
-question page and Today are planned (F4, F5): `claude/specs/design.md`.
+A premium paper notebook that is fun to use. The palette, the theme switch and the test for colours (`api/_lib/design.test.ts`) are built. So is the
+question page with its results. The layout of Today is planned (F5): `claude/specs/design.md`.
 
 - **Colours only from the tokens in `web/src/styles.css`.** No other file has a colour or asks for `prefers-color-scheme`. Two exceptions: `web/src/index.html`,
   and `theme.ts`, which follows the phone for "Automatic".

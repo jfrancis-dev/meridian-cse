@@ -185,7 +185,7 @@ test('a browser that refuses sound, vibration and storage changes nothing in the
   await openPractice(page, right);
   await options(page).first().tap();
   await expect(effect(page)).toHaveText('+10 XP');
-  await expect(page.locator('main > [role=status]')).toHaveText('Correct');
+  await expect(page.locator('app-result-panel .status')).toHaveText('Correct');
   await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

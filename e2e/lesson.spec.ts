@@ -219,7 +219,7 @@ test('a refresh returns to every step, also right after the tap and after a fail
   await options(page).first().tap();
   await expect(nextButton(page)).toBeVisible();
   await page.reload();
-  await expect(page.locator('app-explanation')).toBeVisible();
+  await expect(page.locator('app-result-panel .status')).toHaveText(/orrect/);
   await expect(heading(page)).toHaveText('Question 1 of 3');
   for (const last of [false, true]) {
     await nextButton(page).tap();
@@ -456,10 +456,10 @@ test.describe('with the real API', () => {
       await expect(heading(page)).toHaveText(`Question ${number} of 3`);
       await look(page);
       await options(page).first().tap();
-      await expect(page.locator('app-explanation')).toBeVisible();
+      await expect(page.locator('app-result-panel .status')).toHaveText(/orrect/);
       if (number === 1) {
         await page.reload();
-        await expect(page.locator('app-explanation')).toBeVisible();
+        await expect(page.locator('app-result-panel .status')).toHaveText(/orrect/);
         expect(await page.locator('.stem').textContent()).toBe(stem);
         await look(page);
       }

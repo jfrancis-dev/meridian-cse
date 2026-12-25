@@ -70,7 +70,7 @@ test.afterAll(async () => {
   await owner.end();
 });
 
-const status = (page: Page) => page.locator('main > [role=status]');
+const status = (page: Page) => page.locator('app-result-panel .status');
 const shown = async (page: Page) => ({
   heading: await heading(page).textContent(),
   stem: await page.locator('.stem').textContent(),
@@ -118,6 +118,13 @@ test('a practice from Today to its score: verdicts, refreshes, and "Continue" fo
   const right = await rightPlaces(session);
   const isMiss = (number: number) => number === 2 || number === 5 || number === 9;
 
+  const explains = async (miss: boolean) => {
+    await page.getByRole('button', { name: 'Explain more' }).tap();
+    await expect(page.getByRole('heading', { name: 'Why the correct answer is right' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Why your answer is wrong' })).toHaveCount(miss ? 1 : 0);
+    await look(page); // "Next question" may be where that button was
+  };
+
   for (let number = 1; number <= 10; number++) {
     await expectNewQuestion(page, number);
     await expect(heading(page)).toBeInViewport();
@@ -134,13 +141,14 @@ test('a practice from Today to its score: verdicts, refreshes, and "Continue" fo
     await options(page).nth(isMiss(number) ? (place + 1) % 4 : place).tap();
     await expect(status(page)).toHaveText(isMiss(number) ? /^\s*Not correct\. The correct answer is: / : 'Correct');
     await expect(options(page).nth(place)).toContainText(isMiss(number) ? '✓ Correct answer' : '✓ Correct');
-    await expect(page.getByRole('heading', { name: 'Why your answer is wrong' })).toHaveCount(isMiss(number) ? 1 : 0);
+    if (number === 1) await explains(false);
 
     if (number === 2) {
       const before = await page.getByRole('main').innerText();
       await page.reload();
       await expect(status(page)).toContainText('Not correct');
       expect(await page.getByRole('main').innerText()).toBe(before);
+      await explains(true);
     }
     if (number === 3) {
       await page.goto('/');
@@ -219,7 +227,7 @@ test('a refresh brings back the verdict, even if an earlier question was hidden'
   await expectNewQuestion(page, 2);
   await look(page);
   await options(page).nth(2).tap();
-  await expect(page.locator('app-explanation')).toBeVisible();
+  await expect(status(page)).toHaveText(/orrect/);
   const before = { ...(await shown(page)), heading: 'Question 1 of 9', verdict: await status(page).textContent() };
   await page.route(`**/api/sessions/${session.id}`, async (route) => {
     const response = await route.fetch();
@@ -227,7 +235,7 @@ test('a refresh brings back the verdict, even if an earlier question was hidden'
     await route.fulfill({ response, json: { ...body, questions: body.questions.slice(1) } });
   });
   await page.reload();
-  await expect(page.locator('app-explanation')).toBeVisible();
+  await expect(status(page)).toHaveText(/orrect/);
   expect({ ...(await shown(page)), verdict: await status(page).textContent() }).toEqual(before);
 });
 
@@ -446,6 +454,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.unroute(address);
     await page.getByRole('button', { name: 'Try again' }).tap();
     await expect(status(page)).toContainText('Not correct');
+    await page.getByRole('button', { name: 'Explain more' }).tap();
     await page.getByText('Why the other options are wrong').tap();
     await check('wrong');
 

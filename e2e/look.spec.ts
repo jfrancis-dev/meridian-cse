@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { MistakeCard, MistakeDetail, MistakeList } from '../shared/mistakes.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
-import { heading, measure, nextButton, options, pageFits } from './page-checks.js';
+import { heading, measure, nextButton, options, pageFits, settle } from './page-checks.js';
 
 const right: Feedback = {
   correct: true, chosen: 1, answer: 1, solution: 'Read each line once more.', trap: 'likely-not-proven', xp: 10, card: null, review: null,
@@ -136,15 +136,18 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px', 
   await expect.poll(() => typeof reply).toBe('function');
   await check('player-pressed');
   reply();
-  await expect(page.locator('app-explanation')).toBeVisible();
+  await button(page, 'Explain more').tap();
   await page.getByText('Why the other options are wrong').tap();
   await check('player-right');
   await nextButton(page).tap();
   await look(page);
   server.answer = async () => ({ json: wrong });
   await options(page).first().tap();
-  await expect(page.locator('app-explanation')).toBeVisible();
+  await expect(button(page, 'Rushed')).toBeVisible();
   await check('player-wrong');
+  await button(page, 'Explain more').tap();
+  await expect(page.locator('app-explanation')).toBeVisible();
+  await check('player-explained');
   await nextButton(page).tap();
   await look(page);
   server.answer = async () => ({ status: 503, json: { error: 'unavailable', requestId: 'abc-123' } });
@@ -321,19 +324,20 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
   test(`a pressed button sinks and moves nothing around it, motion: ${reducedMotion}`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     const server = await stub(page);
-    server.answer = async () => ({ json: wrong }); // after a right one, the option moves
+    server.answer = async () => ({ json: { ...wrong, chosen: 2, answer: 1 } }); // after a right one, the option moves
     await page.goto(`/practice/${server.quiz.id}`);
     await expect(options(page)).toHaveCount(4);
     await expect(page.locator('app-passage')).toHaveCSS('border-top-left-radius', '16px');
     const targets = [
       [options(page).nth(1), 'control-line', 'accent', () => expect(options(page).nth(1)).toHaveAttribute('aria-pressed', 'true')],
-      [button(page, 'Report a problem'), 'control-line', 'accent', () => expect(button(page, 'Cancel')).toBeVisible()],
+      [button(page, 'Explain more'), 'control-line', 'accent', () => expect(page.locator('app-explanation')).toBeVisible()],
       [nextButton(page), 'accent', 'control-line', () => expect(heading(page)).toHaveText('Question 2 of 3')], // a filled one
     ] as const;
     for (const [target, before, pressed, worked] of targets) {
       await expect(target).toHaveCSS('border-top-left-radius', '12px');
       await expect(target).toHaveCSS('-webkit-tap-highlight-color', 'rgba(0, 0, 0, 0)'); // Android's is blue
       await target.scrollIntoViewIfNeeded();
+      await settle(page);
       const look = async () => ({
         top: (await target.boundingBox())!.y,
         page: await page.evaluate(() => document.documentElement.scrollHeight),

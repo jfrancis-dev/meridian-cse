@@ -2,8 +2,19 @@ import type { Page } from '@playwright/test';
 
 // What the player shows.
 export const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-export const options = (page: Page) => page.locator('app-question').getByRole('group').getByRole('button');
+export const options = (page: Page) => page.locator('app-question .options').getByRole('button');
 export const nextButton = (page: Page) => page.getByRole('button', { name: 'Next question' });
+
+/** Waits until nothing moves: the result slides in, and the page scrolls smoothly to the options. */
+export const settle = (page: Page) =>
+  page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {})));
+    for (let last = -1, same = 0; same < 5; ) {
+      await new Promise(requestAnimationFrame);
+      same = window.scrollY === last ? same + 1 : 0;
+      last = window.scrollY;
+    }
+  });
 
 /** False if the page scrolls sideways. */
 export const pageFits = (page: Page) =>
