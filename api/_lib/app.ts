@@ -9,6 +9,7 @@ import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { lessonRoutes } from './lessons/routes.js';
 import { mistakesRoutes } from './mistakes-routes.js';
+import { progressRoutes } from './progress/routes.js';
 import { saveReport } from './reports.js';
 import { loadMilestones } from './rewards/milestones.js';
 import { loadStreak } from './rewards/streak.js';
@@ -145,6 +146,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   app.route('/', mistakesRoutes({ db, clock }));
   app.route('/', lessonRoutes({ db, clock }));
   app.route('/', chestRoutes({ db, clock }, loadMilestones));
+  app.route('/', progressRoutes({ db }));
 
   return app;
 }
