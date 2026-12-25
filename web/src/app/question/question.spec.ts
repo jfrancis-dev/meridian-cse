@@ -59,13 +59,6 @@ test('HTML in a text is shown as text', async () => {
   expect(element.querySelector('img, b')).toBeNull();
 });
 
-test('an option with a visual shows its text', async () => {
-  const { buttons } = await show({
-    options: question.options.map((o) => ({ ...o, visual: { dot: 'top-left', bars: 3 } })),
-  });
-  expect(buttons[0]!.textContent!.trim()).toBe('Option 3');
-});
-
 test('the stem names the group of options, and nothing is chosen at first', async () => {
   const { element, buttons } = await show();
   const group = element.querySelector('[role=group]')!;

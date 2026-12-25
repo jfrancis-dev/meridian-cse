@@ -208,7 +208,7 @@ describe('a session', () => {
   test('leaves out a question the app cannot show, and logs which one without its text', async () => {
     const { rows } = await owner.query(
       `select q.id, q.version from public.questions q join public.stimuli s on s.id = q.stimulus_id
-       where s.kind in ('chart', 'figure_series') and q.status in ('checked', 'verified') order by s.kind, q.slug limit 1`,
+       where s.kind = 'chart' and q.status in ('checked', 'verified') order by q.slug limit 1`,
     );
     const { id: questionId, version } = rows[0];
     logs = [];

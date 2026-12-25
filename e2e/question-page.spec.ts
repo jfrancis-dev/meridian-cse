@@ -445,6 +445,10 @@ const rowsOf = (page: Page) =>
       broken: boxes.filter((row) => row.some((box) => Math.abs(box.top - row[0]!.top) > 1)).length,
     };
   });
+/** In how many columns the options of each question stand. */
+const columnsOf = (page: Page) =>
+  page.locator('app-question .options').evaluateAll((all) =>
+    all.map((options) => new Set([...options.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().left))).size));
 
 test('all 13 figure questions fit: the row and four options at 375 x 667, and beside each other when it is wider', async ({ page }) => {
   expect(figures).toHaveLength(13);
@@ -465,12 +469,14 @@ test('all 13 figure questions fit: the row and four options at 375 x 667, and be
   const usual = await rowsOf(page);
   expect(usual.broken).toBe(0);
   expect(usual.narrowest).toBeGreaterThanOrEqual(50);
+  expect(await columnsOf(page)).toEqual(Array(13).fill(2));
   expect(await pageFits(page)).toBe(true);
 
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
   const large = await rowsOf(page);
   expect(large.broken).toBe(0);
   expect(large.narrowest).toBeGreaterThanOrEqual(44);
+  expect(await columnsOf(page)).toEqual(Array(13).fill(1));
   expect(await pageFits(page)).toBe(true);
 
   const countOf = (q: PublicQuestion) => (q.stimulus?.kind === 'figure_series' ? q.stimulus.data.figures.length : 0);
@@ -496,14 +502,16 @@ test('all 13 figure questions fit: the row and four options at 375 x 667, and be
     notice: null, question: five, explanation, canRetry: false,
   };
   await page.route('**/api/mistakes/*', (route) => route.fulfill({ json: mistake }));
-  for (const [width, height] of [[375, 667], [768, 1024], [844, 390]] as const) {
+  for (const [width, height, text] of [[375, 667, ''], [375, 667, '200%'], [768, 1024, ''], [844, 390, '']] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/mistakes/${five.id}`);
     await expect(heading(page)).toHaveText('Your mistake');
     await page.getByText('Why the other options are wrong').tap();
     await expect(page.locator('app-explanation li app-figure').first()).toBeVisible();
-    const what = `notebook, ${width} x ${height}`;
+    await page.evaluate((text) => (document.documentElement.style.fontSize = text), text);
+    const what = `notebook, ${width} x ${height}, text ${text || 'as usual'}`;
     expect((await rowsOf(page)).broken, what).toBe(0);
+    expect(await columnsOf(page), what).toEqual([text ? 1 : 2]);
     expect(await pageFits(page), what).toBe(true);
     await allReachable(page, what);
   }
