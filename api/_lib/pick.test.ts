@@ -260,6 +260,12 @@ describe('the starting test', () => {
       expect(pick(old, seed).map((c) => c.id).sort()).toEqual(old.slice(20).map((c) => c.id).sort());
   });
 
+  test('asks about different skills, where nothing else decides', () => {
+    // 10 places, 10 skills with 3 questions each, and every one new, of the same level and without a passage.
+    const level = topic('general', 'g1', 30).map((c, i) => ({ ...c, skill: `skill${i % 10}`, difficulty: 3 }));
+    for (const seed of seeds) expect(new Set(pick(level, seed).map((c) => c.skill)).size).toBe(10);
+  });
+
   test('a dry topic leaves its places to the others, and a dry subtest gives fewer', () => {
     const dryTopic = [...bank.filter((c) => c.topic !== 'g1'), ...topic('general', 'g1', 1)];
     const drySubtest = [...bank.filter((c) => c.subtest !== 'numerical'), ...topic('numerical', 'n1', 4), ...topic('numerical', 'n2', 2)];
