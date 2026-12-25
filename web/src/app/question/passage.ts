@@ -1,15 +1,18 @@
-import { Component, input } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import type { Stimulus } from '../../../../shared/question';
 
-/** Never collapsed: some questions name a paragraph by its place. */
+/** Starts open with each question, because some questions name a paragraph by its place. On a phone she can hide it. */
 @Component({
   selector: 'app-passage',
-  host: { class: 'panel' },
+  host: { class: 'panel', '[class.closed]': 'closed()' },
   template: `
-    <h2>{{ data().title }}</h2>
+    <h2 #title>{{ data().title }}</h2>
     @for (paragraph of data().paragraphs; track $index) {
       <p>{{ paragraph }}</p>
     }
+    <button type="button" class="quiet" [attr.aria-expanded]="!closed()" (click)="toggle()">
+      {{ closed() ? 'Show passage' : 'Hide passage' }}
+    </button>
   `,
   styles: `
     :host {
@@ -23,9 +26,32 @@ import type { Stimulus } from '../../../../shared/question';
       margin: 0;
       font-size: 1.125rem;
       line-height: 1.3;
+      scroll-margin-top: 1rem;
+    }
+    :host(.closed) p {
+      display: none;
+    }
+    /* Here it stands beside the question, so it always shows. */
+    @media (min-width: 64rem) {
+      :host(.closed) p {
+        display: block;
+      }
+      button {
+        display: none;
+      }
     }
   `,
 })
 export class Passage {
   readonly data = input.required<Extract<Stimulus, { kind: 'passage' }>['data']>();
+
+  private readonly injector = inject(Injector);
+  private readonly title = viewChild.required<ElementRef<HTMLElement>>('title');
+  protected readonly closed = signal(false);
+
+  /** The title may be far above the button. */
+  protected toggle(): void {
+    this.closed.update((closed) => !closed);
+    afterNextRender(() => this.title().nativeElement.scrollIntoView?.({ block: 'nearest' }), { injector: this.injector });
+  }
 }

@@ -125,6 +125,20 @@ test('a passage shows its title and every paragraph in order', async () => {
   expect([...passage.querySelectorAll('p')].map((p) => p.textContent)).toEqual(['One.', 'Two.', 'Three.']);
 });
 
+test('a passage starts open, and its button hides and shows the text', async () => {
+  const data = { title: 'The market', paragraphs: ['One.', 'Two.'] };
+  const { fixture, element } = await show({ stimulus: { kind: 'passage', data } });
+  const passage = element.querySelector('app-passage')!;
+  const button = passage.querySelector('button')!;
+  for (const [open, name] of [[true, 'Hide passage'], [false, 'Show passage'], [true, 'Hide passage']] as const) {
+    expect(button.textContent!.trim()).toBe(name);
+    expect(button.getAttribute('aria-expanded')).toBe(String(open));
+    expect(passage.classList.contains('closed')).toBe(!open);
+    button.click();
+    await fixture.whenStable();
+  }
+});
+
 test('a table has a caption, headers for columns and rows, and numbers as the bank has them', async () => {
   const { element } = await show({
     stimulus: {

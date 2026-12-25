@@ -1,4 +1,6 @@
-import { Component, DestroyRef, inject, input, model, signal } from '@angular/core';
+import {
+  afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, input, model, signal, viewChild,
+} from '@angular/core';
 import type { MissReason as Reason } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
@@ -31,16 +33,23 @@ export const reasons: { value: Reason; label: string }[] = [
       }
     </div>
     @if (failure(); as failure) {
-      <app-problem [failure]="failure" />
-      @if (unknown()) {
-        <p>Your choice may not be saved. Tap it again.</p>
-      }
+      <div #problem class="failed">
+        <app-problem [failure]="failure" />
+        @if (unknown()) {
+          <p>Your choice may not be saved. Tap it again.</p>
+        }
+      </div>
     }
   `,
   styles: `
-    :host {
+    :host,
+    .failed {
       display: grid;
-      gap: 0.75rem;
+      gap: 0.5rem;
+    }
+    /* The buttons at the bottom of the player may cover the last part of the screen. */
+    .failed {
+      scroll-margin-bottom: 5rem;
     }
     h2 {
       margin: 0;
@@ -50,7 +59,7 @@ export const reasons: { value: Reason; label: string }[] = [
     [role='group'] {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
+      gap: 0.5rem;
     }
     button {
       display: flex;
@@ -82,11 +91,21 @@ export class MissReason {
   private readonly api = inject(Api);
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  private readonly problem = viewChild<ElementRef<HTMLElement>>('problem');
   protected readonly reasons = reasons;
   protected readonly saving = signal(false);
   protected readonly failure = signal<Failure | null>(null);
   /** True if the reply was lost and the server could not be asked. Then nothing shows as chosen. */
   protected readonly unknown = signal(false);
+
+  constructor() {
+    // In the player it may come below the edge of the short result.
+    effect(() => {
+      if (!this.failure()) return;
+      afterNextRender(() => this.problem()?.nativeElement.scrollIntoView?.({ block: 'nearest' }), { injector: this.injector });
+    });
+  }
 
   protected async choose(reason: Reason): Promise<void> {
     const before = this.reason();

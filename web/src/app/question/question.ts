@@ -10,6 +10,7 @@ let count = 0;
 /**
  * Shows one question and lets her choose once. The parent hears `chosenChange`, and passes `result`
  * when the answer is saved. For the next question, the parent sets `chosen` back to null.
+ * With the class `split`, a passage or table stands beside the question on a computer.
  */
 @Component({
   imports: [NgComponentOutlet, RichText],
@@ -17,59 +18,90 @@ let count = 0;
   template: `
     @let stimulus = question().stimulus;
     @if (stimulus) {
-      @if (format(); as format) {
-        <ng-container [ngComponentOutlet]="format" [ngComponentOutletInputs]="{ data: stimulus.data }" />
-      } @else {
-        <p>This question can't be shown yet.</p>
-      }
-    }
-    <p class="stem" [id]="stemId"><app-rich-text [text]="question().stem" /></p>
-    @if (canAnswer()) {
-      <div class="options" role="group" [attr.aria-labelledby]="stemId">
-        @for (option of question().options; track option.position) {
-          @let verdict = verdictFor(option.position);
-          <button
-            type="button"
-            class="quiet"
-            [class.right]="verdict === 'right'"
-            [class.wrong]="verdict === 'wrong'"
-            [class.pressed]="!result() && picked() === option.position"
-            [attr.aria-pressed]="picked() === option.position"
-            [attr.aria-disabled]="picked() !== null"
-            (click)="choose(option.position)"
-          >
-            <app-rich-text [text]="option.body" />
-            @if (verdict === 'right') {
-              <span class="verdict">✓ {{ picked() === option.position ? 'Correct' : 'Correct answer' }}</span>
-            } @else if (verdict === 'wrong') {
-              <span class="verdict">✗ Your answer</span>
-            }
-          </button>
+      <div class="stimulus">
+        @if (format(); as format) {
+          <ng-container [ngComponentOutlet]="format" [ngComponentOutletInputs]="{ data: stimulus.data }" />
+        } @else {
+          <p>This question can't be shown yet.</p>
         }
       </div>
     }
+    <div class="side">
+      <p class="stem" [id]="stemId"><app-rich-text [text]="question().stem" /></p>
+      @if (canAnswer()) {
+        <div class="options" role="group" [attr.aria-labelledby]="stemId">
+          @for (option of question().options; track option.position) {
+            @let verdict = verdictFor(option.position);
+            <button
+              type="button"
+              class="quiet"
+              [class.right]="verdict === 'right'"
+              [class.wrong]="verdict === 'wrong'"
+              [class.pressed]="!result() && picked() === option.position"
+              [attr.aria-pressed]="picked() === option.position"
+              [attr.aria-disabled]="picked() !== null"
+              (click)="choose(option.position)"
+            >
+              <app-rich-text [text]="option.body" />
+              @if (verdict === 'right') {
+                <span class="verdict">✓ {{ picked() === option.position ? 'Correct' : 'Correct answer' }}</span>
+              } @else if (verdict === 'wrong') {
+                <span class="verdict">✗ Your answer</span>
+              }
+            </button>
+          }
+        </div>
+      }
+      <!-- What the parent shows below the options. -->
+      <ng-content />
+    </div>
   `,
   styles: `
     :host {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
       min-width: 0;
+    }
+    /* One column, in which what the parent adds can stick at the bottom of the screen. */
+    .side {
+      display: contents;
+    }
+    /* The parent asks for two columns with the class "split". The shorter one stays while the page scrolls. */
+    @media (min-width: 64rem) {
+      :host(.split) {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        gap: 2rem;
+      }
+      :host(.split) :is(.stimulus, .side) {
+        position: sticky;
+        top: 1rem;
+        align-self: start;
+        min-width: 0;
+      }
+      :host(.split) .side {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1rem;
+      }
     }
     .stem {
       font-size: 1.25rem;
+      line-height: 1.35;
     }
     .options {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
-      gap: 0.75rem;
+      gap: 0.625rem;
     }
     button {
       display: grid;
       align-content: center;
       gap: 0.25rem;
-      padding: 0.75rem 1rem;
+      padding: 0.5rem 0.75rem;
       font-weight: 400;
+      line-height: 1.4;
       text-align: start;
     }
     /* The global style fades a disabled button. Here the text must stay easy to read. */
