@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
-import type { Feedback, NewAnswer, SessionResult } from '../../shared/quiz.js';
+import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult } from '../../shared/quiz.js';
 import { AppError } from './errors.js';
 import { recordAnswer } from './reviews.js';
 
@@ -99,19 +99,36 @@ async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promi
   return rows[0];
 }
 
-interface Row {
-  questionId: string;
-  chosen: number;
-  correct: boolean;
-  options: { correct: boolean; rationale: string }[] | null;
+/** What the bank says about a question once it is answered. */
+export interface Solved {
+  options: { body: string; correct: boolean; rationale: string }[];
   solution: string;
   trap: string | null;
-  source: { title: string; url: string; locator: string } | null;
+  source: Explanation['source'];
+}
+
+/** The only place that turns the secret part of a question into something she may see. */
+export function explain({ options, solution, trap, source }: Solved, chosen: number): Explanation {
+  return {
+    ...grade(options, chosen),
+    chosen,
+    rationales: Object.fromEntries(options.map((option, index) => [index + 1, option.rationale])),
+    solution,
+    trap,
+    source: source && { title: source.title, url: source.url, locator: source.locator },
+  };
+}
+
+interface Row extends Omit<Solved, 'options'> {
+  questionId: string;
+  chosen: number;
+  options: Solved['options'] | null;
   review: Feedback['review'];
+  reason: MissReason | null;
 }
 
 /**
- * The only place that builds feedback. It starts from saved answers, so nothing about an unanswered
+ * Builds feedback. It starts from saved answers, so nothing about an unanswered
  * question leaves the database. `feedback` is null if the question is no longer live.
  */
 async function findFeedback(
@@ -121,28 +138,18 @@ async function findFeedback(
   values: string[],
 ): Promise<{ questionId: string; feedback: Feedback | null }[]> {
   const { rows } = await tx.query<Row>(
-    `select a.question_id as "questionId", a.chosen, a.correct, v.snapshot->'options' as options,
+    `select a.question_id as "questionId", a.chosen, v.snapshot->'options' as options,
        v.snapshot->>'solution' as solution, v.snapshot->>'trap' as trap, nullif(v.snapshot->'source', 'null') as source,
        case when m.user_id is not null then jsonb_build_object(
-         'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review
+         'dueOn', m.due_on, 'streak', m.streak, 'mastered', m.state = 'mastered') end as review, m.reason
      from learner.attempts a
      left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
      left join learner.mistakes m on m.user_id = a.user_id and m.question_id = a.question_id
      where a.user_id = $1 and (${which})`,
     [userId, ...values],
   );
-  return rows.map(({ questionId, chosen, correct, options, solution, trap, source, review }) => ({
+  return rows.map(({ questionId, chosen, options, review, reason, ...rest }) => ({
     questionId,
-    feedback: options && {
-      correct,
-      chosen,
-      answer: grade(options, chosen).answer,
-      rationales: Object.fromEntries(options.map((option, index) => [index + 1, option.rationale])),
-      solution,
-      trap,
-      source: source && { title: source.title, url: source.url, locator: source.locator },
-      xp: 0, // task 5a
-      review,
-    },
+    feedback: options && { ...explain({ ...rest, options }, chosen), xp: 0 /* task 5a */, review, reason },
   }));
 }

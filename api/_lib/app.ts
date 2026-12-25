@@ -3,11 +3,13 @@ import { matchedRoutes } from 'hono/route';
 import { z } from 'zod';
 import type { Me } from '../../shared/api.js';
 import { daysBetween, manilaToday } from '../../shared/dates.js';
+import { mistakeChange, mistakeFilter } from '../../shared/mistakes.js';
 import { newAnswer, newReport, newSession } from '../../shared/quiz.js';
 import { finishSession, saveAnswer } from './answers.js';
 import type { Clock } from './clock.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
+import { changeMistake, listMistakes, loadMistake } from './mistakes.js';
 import { saveReport } from './reports.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
 import { loadToday } from './today.js';
@@ -104,13 +106,13 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
 
   app.get('/sessions/:id', async (c) => {
     const userId = c.get('userId');
-    const id = sessionIdOf(c);
+    const id = idOf(c, 'id');
     return c.json(await db.withUser(userId, (tx) => loadSession(tx, userId, id, skipLog(c))));
   });
 
   app.post('/sessions/:id/answers', async (c) => {
     const userId = c.get('userId');
-    const id = sessionIdOf(c);
+    const id = idOf(c, 'id');
     const answer = await bodyOf(c, newAnswer);
     const now = clock();
     return c.json(await db.withUser(userId, (tx) => saveAnswer(tx, userId, id, answer, now)));
@@ -118,7 +120,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
 
   app.post('/sessions/:id/finish', async (c) => {
     const userId = c.get('userId');
-    const id = sessionIdOf(c);
+    const id = idOf(c, 'id');
     const now = clock();
     return c.json(await db.withUser(userId, (tx) => finishSession(tx, userId, id, now)));
   });
@@ -127,6 +129,28 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     const userId = c.get('userId');
     const now = clock();
     return c.json(await db.withUser(userId, (tx) => loadToday(tx, userId, now)));
+  });
+
+  app.get('/mistakes', async (c) => {
+    const userId = c.get('userId');
+    const filter = parsed(mistakeFilter, c.req.query());
+    const now = clock();
+    return c.json(await db.withUser(userId, (tx) => listMistakes(tx, userId, filter, now)));
+  });
+
+  app.get('/mistakes/:questionId', async (c) => {
+    const userId = c.get('userId');
+    const id = idOf(c, 'questionId');
+    const now = clock();
+    return c.json(await db.withUser(userId, (tx) => loadMistake(tx, userId, id, now)));
+  });
+
+  app.patch('/mistakes/:questionId', async (c) => {
+    const userId = c.get('userId');
+    const id = idOf(c, 'questionId');
+    const change = await bodyOf(c, mistakeChange);
+    const now = clock();
+    return c.json(await db.withUser(userId, (tx) => changeMistake(tx, userId, id, change, now)));
   });
 
   app.post('/reports', async (c) => {
@@ -141,14 +165,18 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
 }
 
 async function bodyOf<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
-  const body = schema.safeParse(await c.req.json().catch(() => null));
-  if (!body.success) throw new AppError('invalid');
-  return body.data;
+  return parsed(schema, await c.req.json().catch(() => null));
+}
+
+function parsed<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success) throw new AppError('invalid');
+  return result.data;
 }
 
 /** An id that cannot exist looks the same as one that does not. */
-function sessionIdOf(c: Context): string {
-  const id = z.uuid().safeParse(c.req.param('id'));
+function idOf(c: Context, name: 'id' | 'questionId'): string {
+  const id = z.uuid().safeParse(c.req.param(name));
   if (!id.success) throw new AppError('not_found');
   return id.data;
 }

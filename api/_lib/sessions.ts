@@ -5,7 +5,7 @@ import type { NewSession, QuizSession } from '../../shared/quiz.js';
 import { sessionFeedback } from './answers.js';
 import { AppError } from './errors.js';
 import { pickQuestions, type Candidate } from './pick.js';
-import { dueReviews, syncWithBank } from './reviews.js';
+import { askableMistakes, syncWithBank } from './reviews.js';
 import { practisable } from './topics.js';
 
 /** Called for a question that is left out because the app cannot show its format. */
@@ -46,13 +46,17 @@ async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: New
   return rows;
 }
 
-/** Her due reviews, at their live version. The due date takes the place of the last answer, so the longest due comes first. */
+/**
+ * Her due reviews, or the one mistake she wants to retry, at their live version. The due date takes the
+ * place of the last answer, so the longest due comes first.
+ */
 async function reviewCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession, now: Date): Promise<Candidate[]> {
   await syncWithBank(tx, userId, now);
   const { rows } = await tx.query<Candidate>(
     `select q.id, q.version, q.stimulus_id as "stimulusId", m.due_on::timestamptz as "lastAnsweredAt"
-     from ${dueReviews} and ($3::text is null or q.topic_id = $3) and ($4::text is null or q.skill_id = $4)`,
-    [userId, manilaToday(now), wanted.topic ?? null, wanted.skill ?? null],
+     from ${askableMistakes} and case when $5::uuid is null then m.due_on <= $2 else q.id = $5 end
+       and ($3::text is null or q.topic_id = $3) and ($4::text is null or q.skill_id = $4)`,
+    [userId, manilaToday(now), wanted.topic ?? null, wanted.skill ?? null, wanted.question ?? null],
   );
   return rows;
 }

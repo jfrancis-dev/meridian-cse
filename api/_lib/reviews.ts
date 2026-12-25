@@ -6,9 +6,11 @@ import { practisable } from './topics.js';
 /** The columns of `learner.mistakes m` that make up a schedule. */
 export const scheduleOf = `m.state, m.streak, m.due_on as "dueOn", m.mastered_version as "masteredVersion"`;
 
+/** Her mistakes that the app can ask again, due or not, to use after `from`: $1 is her id. */
+export const askableMistakes = `learner.mistakes m, ${practisable} and m.user_id = $1 and q.id = m.question_id`;
+
 /** The reviews she can do now, to use after `from`: $1 is her id and $2 today's date. */
-export const dueReviews = `learner.mistakes m, ${practisable}
-  and m.user_id = $1 and m.due_on <= $2 and q.id = m.question_id`;
+export const dueReviews = `${askableMistakes} and m.due_on <= $2`;
 
 /** The full copy that a mistake keeps. A version has everything but the kind of its passage or table. */
 const fullCopy = `v.snapshot || jsonb_build_object('stimulus_kind', s.kind)`;

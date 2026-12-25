@@ -3,17 +3,24 @@ import { publicQuestion } from './question.js';
 
 // Postgres cannot store the character NUL.
 const storable = (text: string) => !text.includes('\0');
-const bankId = z.string().min(1).max(100).refine(storable);
+export const bankId = z.string().min(1).max(100).refine(storable);
 const position = z.number().int().min(1).max(4);
 
+/** What she types, at most 1000 characters. */
+export const noteText = z.string().trim().max(1000).refine(storable);
+
 /** Starts a session. The browser makes the id, so sending it again never makes a second session. */
-export const newSession = z.object({
-  id: z.uuid(),
-  kind: z.enum(['practice', 'review']), // the other kinds come with their own tasks
-  topic: bankId.optional(),
-  skill: bankId.optional(),
-  count: z.number().int().min(1).max(50),
-});
+export const newSession = z
+  .object({
+    id: z.uuid(),
+    kind: z.enum(['practice', 'review']), // the other kinds come with their own tasks
+    topic: bankId.optional(),
+    skill: bankId.optional(),
+    /** Retries this one of her mistakes, due or not. */
+    question: z.uuid().optional(),
+    count: z.number().int().min(1).max(50),
+  })
+  .refine((wanted) => !wanted.question || wanted.kind === 'review');
 export type NewSession = z.infer<typeof newSession>;
 
 /** One answer. The browser makes the id, so sending it again never saves a second one. */
@@ -26,8 +33,12 @@ export const newAnswer = z.object({
 });
 export type NewAnswer = z.infer<typeof newAnswer>;
 
-/** Sent only after the answer is saved. */
-export const feedback = z.object({
+/** Why she missed a question, in her own view. */
+export const missReason = z.enum(['concept', 'careless', 'rushed', 'guessed']);
+export type MissReason = z.infer<typeof missReason>;
+
+/** Everything about an answer that the question itself does not show. */
+export const explanation = z.object({
   correct: z.boolean(),
   chosen: position,
   answer: position,
@@ -36,10 +47,17 @@ export const feedback = z.object({
   solution: z.string(),
   trap: z.string().nullable(),
   source: z.object({ title: z.string(), url: z.string(), locator: z.string() }).nullable(),
+});
+export type Explanation = z.infer<typeof explanation>;
+
+/** Sent only after the answer is saved. */
+export const feedback = explanation.extend({
   /** 0 until task 5a. */
   xp: z.number().int(),
   /** Where the question stands now in her mistakes, or null if she never missed it. */
   review: z.object({ dueOn: z.iso.date().nullable(), streak: z.number().int(), mastered: z.boolean() }).nullable(),
+  /** The reason saved with that mistake, if there is one. */
+  reason: missReason.nullable(),
 });
 export type Feedback = z.infer<typeof feedback>;
 
@@ -70,7 +88,7 @@ export const newReport = z.object({
   questionId: z.uuid(),
   version: z.number().int().min(1).max(2_147_483_647),
   reason: z.enum(['wrong_answer', 'unclear', 'display', 'other']),
-  note: z.string().trim().max(1000).refine(storable).optional(),
+  note: noteText.optional(),
 });
 export type NewReport = z.infer<typeof newReport>;
 
