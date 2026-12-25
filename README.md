@@ -29,7 +29,7 @@ Needs Node 24 (24.15 or later) and Google Chrome.
 
 ## Check the review schedule
 
-`npm run reviews:rebuild -- <user id>` works out every review date again from the saved answers, on the development branch, and lists what differs. Nothing changes until you add `--write`, which corrects the state, streak, due date and mastered version, and nothing else. The exit code is 1 while differences remain.
+`npm run reviews:rebuild -- <user id>` works out every review date again from the saved answers, on the development branch, and lists what differs. Nothing changes until you add `--write`, which corrects the state, streak, due date and mastered version, and nothing else. It also lists where the XP for answers differs from the answers, and never changes XP. The exit code is 1 while differences remain.
 
 ## Put it on Vercel
 
