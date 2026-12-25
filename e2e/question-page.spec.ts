@@ -17,6 +17,9 @@ let usualReason: string;
 let longestPassage: PublicQuestion;
 let widestTable: PublicQuestion;
 let figures: PublicQuestion[];
+/** One question about each chart, and those with the least room. */
+let charts: PublicQuestion[];
+let tightCharts: PublicQuestion[];
 
 test.beforeAll(async () => {
   const db = new pg.Client({ connectionString: DATABASE_URL });
@@ -35,6 +38,10 @@ test.beforeAll(async () => {
   longestPassage = (await read(`s.kind = 'passage' order by length(s.data::text) desc, q.slug limit 1`))[0]!;
   widestTable = (await read(`s.kind = 'table' order by jsonb_array_length(s.data->'columns') desc, length(s.data::text) desc, q.slug limit 1`))[0]!;
   figures = await read(`s.kind = 'figure_series' order by q.slug`);
+  const chartsWhere = (more: string) =>
+    read(`s.kind = 'chart' and q.id = (select o.id from questions o where o.stimulus_id = s.id order by o.slug limit 1) ${more} order by s.id`);
+  charts = await chartsWhere('');
+  tightCharts = await chartsWhere(`and s.id in ('market-fees-target-bars', 'egg-collection-bars', 'print-shop-profit-bars', 'cooking-fuel-pie')`);
   const { rows } = await db.query('select rationale from question_options order by length(rationale) desc, rationale');
   longestReason = rows[0].rationale;
   usualReason = rows[Math.floor(rows.length / 2)].rationale;
@@ -561,6 +568,87 @@ test('after a miss in a figure question the right option is on the screen, and o
         expect(bottom, what).toBeLessThanOrEqual(edge);
       }
     }
+});
+
+/** What is wrong with the texts of the charts on the page: cut, too small, or on each other, a bar, a point or a slice. */
+const chartProblems = (page: Page) =>
+  page.locator('app-chart').evaluateAll((all) => {
+    const problems: string[] = [];
+    let numbers = 0;
+    for (const chart of all) {
+      const caption = chart.querySelector('p')!.textContent!.slice(0, 30);
+      const note = (problem: string) => problems.push(`${caption}: ${problem}`);
+      const scroll = chart.querySelector('.scroll')!;
+      const boxOf = (e: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(e); // the text itself, not the whole line
+        return (e instanceof SVGElement ? e : range).getBoundingClientRect();
+      };
+      const drawing = scroll.querySelector('[aria-hidden]')!;
+      const texts = [...drawing.querySelectorAll('p, li span, text, .labels span, .label')].map((e) => ({ e, name: e.textContent!.trim(), box: boxOf(e) }));
+      numbers += drawing.querySelectorAll('text, .label').length;
+      const meet = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      const outer = scroll.getBoundingClientRect();
+      // Where it stands in what can be scrolled.
+      const right = outer.left + scroll.scrollWidth - scroll.scrollLeft;
+      texts.forEach(({ e, name, box }, i) => {
+        if (box.width === 0) note(`${name} is not drawn`);
+        if (parseFloat(getComputedStyle(e).fontSize) < 16) note(`${name} is small`);
+        if (box.left < outer.left - scroll.scrollLeft || box.right > right || box.top < outer.top || box.bottom > outer.bottom) note(`${name} is cut`);
+        for (const other of texts.slice(i + 1)) if (meet(box, other.box)) note(`${name} touches ${other.name}`);
+        for (const mark of drawing.querySelectorAll('.mark')) if (meet(box, mark.getBoundingClientRect())) note(`${name} is on a bar or point`);
+        const pie = drawing.querySelector('.box svg')?.getBoundingClientRect();
+        if (!pie) return;
+        const [x, y] = [pie.left + pie.width / 2, pie.top + pie.height / 2];
+        const away = Math.hypot(x - Math.min(Math.max(x, box.left), box.right), y - Math.min(Math.max(y, box.top), box.bottom));
+        if (away < (pie.width * 4) / 18 + 1) note(`${name} is on a slice`);
+      });
+    }
+    return { numbers, problems, scrolling: all.filter((c) => [...c.querySelectorAll('.scroll')].some((s) => s.scrollWidth > s.clientWidth)).length };
+  });
+
+test('all 12 charts can be read: every number and label is whole and stands alone, on a phone, beside the question and with large text', async ({ page }) => {
+  const valuesOf = (questions: PublicQuestion[]) =>
+    questions.flatMap((q) => (q.stimulus?.kind === 'chart' ? q.stimulus.data.series.flatMap((one) => one.values) : [])).length;
+  expect([charts.length, tightCharts.length]).toEqual([12, 4]);
+  await open(page, [charts[0]!], []);
+  await page.route('**/dev/questions.json', (route) => route.fulfill({ json: charts.map((question) => ({ question, result: null })) }));
+  await page.goto('/dev/questions');
+  await expect(page.locator('app-chart')).toHaveCount(12);
+  for (const [width, height] of [[375, 667], [360, 640]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await chartProblems(page), `${width}`).toEqual({ numbers: valuesOf(charts), problems: [], scrolling: 0 });
+    expect(await pageFits(page), `${width}`).toBe(true);
+  }
+
+  // With large text the drawing scrolls inside its panel, and each number can be brought into view.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  expect(await chartProblems(page), 'large text').toEqual({ numbers: valuesOf(charts), problems: [], scrolling: 12 });
+  expect(await pageFits(page)).toBe(true);
+  const hidden = await page.locator('app-chart :is(text, .label, .labels span)').evaluateAll((all) =>
+    all.filter((e) => {
+      e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const [box, panel] = [e.getBoundingClientRect(), e.closest('.scroll')!.getBoundingClientRect()];
+      return box.left < panel.left || box.right > panel.right || box.top < 0 || box.bottom > innerHeight;
+    }).map((e) => e.textContent));
+  expect(hidden).toEqual([]);
+
+  for (const [width, height] of [[375, 667], [768, 1024], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const question of tightCharts) {
+      const what = `${width} x ${height}, ${question.stem}`;
+      await open(page, [question], []);
+      expect(await chartProblems(page), what).toEqual({ numbers: valuesOf([question]), problems: [], scrolling: 0 });
+      expect(await pageFits(page), what).toBe(true);
+      if (width > 375) expect((await boxOf(page, '.stimulus')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+      // Tab goes from the heading to the first option, without a stop at the table that nobody sees.
+      await expect(heading(page)).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(options(page).first(), what).toBeFocused();
+    }
+  }
 });
 
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
