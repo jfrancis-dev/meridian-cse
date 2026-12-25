@@ -37,6 +37,15 @@ test('only index.html and theme.ts ask which theme the phone uses', () => {
   expect(files.filter((file) => read(file).includes('prefers-color-scheme')).sort()).toEqual(['web/src/app/theme.ts', 'web/src/index.html']);
 });
 
+test('one width divides the layout for a phone from the one for a computer, and it stands in every place', () => {
+  const widths = files.flatMap((file) => {
+    const conditions = [...(read(file).match(/@(?:media|container)[^{]*/g) ?? []), ...(read(file).match(/matchMedia\([^)]*\)?/g) ?? [])];
+    return conditions.filter((condition) => /width|inline-size/.test(condition)).map((condition) => ({ file, condition: condition.trim() }));
+  });
+  expect(widths.length).toBeGreaterThan(6);
+  expect(widths.filter(({ condition }) => !/^@media \(min-width: 48rem\)(?: and \((?:min|max)-height: [\d.]+rem\))?$/.test(condition))).toEqual([]);
+});
+
 test('nothing has a gradient or a blurred shadow', () => {
   const found = files.flatMap((file) => {
     const code = read(file);

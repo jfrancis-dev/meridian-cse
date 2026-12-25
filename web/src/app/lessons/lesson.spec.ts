@@ -217,6 +217,36 @@ describe('finishing', () => {
   });
 });
 
+/** Where the links "Today" of the lesson lead. */
+const outOf = (element: HTMLElement) =>
+  [...element.querySelectorAll('a')].filter((a) => a.textContent === '← Today').map((a) => a.getAttribute('href'));
+
+test('"Today" is on every step until the lesson is finished, also when it cannot load', async () => {
+  const page = await openAt(1);
+  for (const step of [2, 3, 4]) {
+    await page.shows(`Step ${step} of 6`);
+    expect(outOf(page.element)).toEqual(['/']);
+    if (step < 4) await page.harness.navigateByUrl('/lessons');
+    server.place = { slug, step, completed: false };
+    if (step < 4) await page.harness.navigateByUrl(address);
+  }
+  await page.press('Continue');
+  await page.shows('Question 1 of 3');
+  expect(outOf(page.element)).toEqual(['/']);
+  await page.harness.navigateByUrl('/lessons');
+  server.place = { slug, step: 5, completed: false };
+  await page.harness.navigateByUrl(address);
+  await page.press('Finish lesson');
+  await page.shows('Lesson finished');
+  expect(outOf(page.element)).toEqual([]);
+
+  await page.harness.navigateByUrl('/lessons');
+  replies.list = refused('invalid', 400);
+  await page.harness.navigateByUrl(address);
+  await page.shows('The lesson could not load');
+  expect(outOf(page.element)).toEqual(['/']);
+});
+
 describe('a practice step', () => {
   const inPractice = (page: Awaited<ReturnType<typeof open>>) => page.shows('Question 1 of 3');
 
@@ -236,6 +266,7 @@ describe('a practice step', () => {
     await page.shows('You got 2 of 3');
     expect(starts().map((s) => s.id)).toEqual([id, id]);
     expect(page.element.textContent).not.toMatch(/Back to Today|Mistake Notebook/);
+    expect(outOf(page.element)).toEqual(['/']); // the lesson is not finished yet
     await page.press('Continue');
     await page.shows('Step 6 of 6');
     expect(localStorage.getItem(practiceKey)).toBeNull();

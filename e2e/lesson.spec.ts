@@ -353,7 +353,7 @@ for (const colorScheme of ['light', 'dark'] as const)
     server.quiz!.finishedAt = '2027-01-05T00:00:00.000Z';
     await page.reload();
     await expect(heading(page)).toHaveText('You got 3 of 3');
-    await expect(page.getByRole('link')).toHaveCount(0);
+    await expect(page.getByRole('link')).toHaveText(['← Today']); // the lesson is not finished
     await shot('score', 2);
   });
 

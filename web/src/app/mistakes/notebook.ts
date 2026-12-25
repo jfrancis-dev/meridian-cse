@@ -114,7 +114,7 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
     }
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       .filters {
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }

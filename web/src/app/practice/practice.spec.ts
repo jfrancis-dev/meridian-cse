@@ -175,7 +175,7 @@ describe('the player', () => {
     button('Option 3')!.click();
     await vi.waitFor(() => expect(button('See results')).toBeDefined());
     expect(button('Next question')).toBeUndefined();
-    expect(element.querySelector('a[href="/"]')).toBeNull();
+    expect(element.querySelector('a.main')).toBeNull();
     button('See results')!.click();
     button('See results')!.click();
     await vi.waitFor(() => expect(heading()).toBe('You got 2 of 3'));

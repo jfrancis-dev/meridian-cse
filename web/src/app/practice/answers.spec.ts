@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import type { PublicQuestion } from '../../../../shared/question';
 import type { Feedback, NewAnswer, NewReport, QuizSession } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
+import { Moments, type Moment } from '../moments';
 import { Session } from '../session';
 
 const question = (n: number): PublicQuestion => ({
@@ -310,6 +311,97 @@ describe('a refused answer', () => {
     expect(TestBed.inject(Session).state().status).not.toBe('signed-out');
     expect(localStorage).toHaveLength(left);
     expect(sent.some((s) => s.url.endsWith('/finish'))).toBe(false);
+  });
+});
+
+describe('the link "Today"', () => {
+  const link = (element: HTMLElement) => element.querySelector<HTMLAnchorElement>('.top a')!;
+  /** Follows it, to a Today that offers this practice. */
+  async function leave(page: Awaited<ReturnType<typeof open>>, answered = 0) {
+    const reply = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      url === '/api/today' ? Response.json({ open: { id: 's-1', answered, total: 3 }, due: 7 }) : reply(url, init));
+    await TestBed.inject(Session).load();
+    link(page.element).click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Today'));
+    await vi.waitFor(() => expect(offer(page.element)).toBeDefined());
+  }
+  const offer = (element: HTMLElement) =>
+    [...element.querySelectorAll<HTMLAnchorElement>('a')].find((a) => a.textContent!.includes('Continue your practice'));
+
+  test.each(['practice', 'review'] as const)('is in the first row of a %s before and after an answer, and not in the score', async (kind) => {
+    replies.session = () => Response.json(quizWith(1, { kind }));
+    const page = await open();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 1 of 1'));
+    const first = link(page.element);
+    expect(first.getAttribute('href')).toBe('/');
+    expect(first.querySelector('[aria-hidden=true]')!.textContent).toBe('← ');
+    expect(first.textContent).toBe('← Today');
+    // The focus is on the heading, and the link comes before it, so Tab still goes to the question.
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h1')));
+    expect(first.compareDocumentPosition(document.activeElement!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    page.button('Option 3')!.click();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(link(page.element)).toBe(first);
+    page.button('See results')!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('You got 1 of 2'));
+    expect(link(page.element)).toBeNull();
+  });
+
+  test('is there too when the practice cannot load', async () => {
+    replies.session = refused('invalid', 400);
+    const page = await open();
+    await vi.waitFor(() => expect(page.heading()).toBe('The practice could not load'));
+    await leave(page);
+  });
+
+  test('before any answer: Today offers the practice, and it opens again', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 1 of 3'));
+    await leave(page);
+    expect(offer(page.element)!.textContent!.trim()).toBe('Continue your practice (0 of 3 answered)');
+    offer(page.element)!.click();
+    await vi.waitFor(() => expect(page.heading()).toBe('Question 1 of 3'));
+    expect(sent.filter((s) => s.url.endsWith('/finish'))).toEqual([]);
+  });
+
+  test.each([
+    ['saved', () => Response.json(right)], ['question_withdrawn', refused('question_withdrawn', 409)],
+    ['session_finished', refused('session_finished', 409)], ['invalid', refused('invalid', 400)],
+  ] as const)('while an answer is on its way: its late reply (%s) changes nothing on Today', async (_name, reply) => {
+    let answer!: (response: Response) => void;
+    replies.answer = () => new Promise((resolve) => (answer = resolve));
+    const page = await answered();
+    await vi.waitFor(() => expect(answersSent()).toHaveLength(1));
+    await leave(page);
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(answersSent()[0]);
+    const heard: Moment[] = [];
+    TestBed.inject(Moments).listen((moment) => heard.push(moment));
+    const before = page.element.textContent;
+    answer(reply());
+    await vi.waitFor(() => expect(localStorage).toHaveLength(0));
+    await pause();
+    expect(page.element.textContent).toBe(before);
+    expect(page.router.url).toBe('/');
+    expect(heard).toEqual([]);
+  });
+
+  test('after a failed save: the answer waits, and "Continue your practice" sends it again', async () => {
+    replies.answer = offline;
+    const page = await open();
+    await vi.waitFor(() => expect(page.button('Option 3')).toBeDefined());
+    vi.useFakeTimers();
+    page.button('Option 3')!.click();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(page.button('Try again')).toBeDefined();
+    vi.useRealTimers();
+    await leave(page);
+    replies.answer = () => Response.json(right);
+    offer(page.element)!.click();
+    await vi.waitFor(() => expect(page.status()).toBe('Correct'));
+    expect(page.heading()).toBe('Question 1 of 3');
+    expect(new Set(answersSent().map((a) => a.id)).size).toBe(1);
+    expect(localStorage).toHaveLength(0);
   });
 });
 

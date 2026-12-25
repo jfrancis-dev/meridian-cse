@@ -94,6 +94,11 @@ const scrollTo = async (page: Page, where: 'top' | 'end') => {
 test('every question without a passage, with up to 247 characters, shows its four options at 375 x 667', async ({ page }) => {
   await open(page, [plain[0]!], []);
   const start = (await boxOf(page, '.stem')).top;
+  // The way out is easy to hit, and ends above the question.
+  const out = await boxOf(page, 'app-today-link a');
+  expect(out.height).toBeGreaterThanOrEqual(44);
+  expect(out.top).toBeGreaterThanOrEqual(0);
+  expect(out.bottom).toBeLessThanOrEqual(start);
   const width = await page.locator('app-question').evaluate((e) => e.clientWidth);
 
   await page.route('**/dev/questions.json', (route) => route.fulfill({ json: plain.map((question) => ({ question, result: null })) }));
@@ -313,6 +318,42 @@ for (const kind of ['passage', 'table'] as const)
       await expect(button(page, 'Hide passage')).toHaveCount(0);
     }
   });
+
+test('from 768px, and on a phone on its side, a passage stands beside the question, and everything can be reached', async ({ page }) => {
+  for (const [width, height] of [[768, 1024], [768, 600], [844, 390], [932, 430]] as const) {
+    await page.setViewportSize({ width, height });
+    await open(page, [longestPassage, short(2)], [missed()]);
+    const what = `${width} x ${height}`;
+    expect((await boxOf(page, 'app-passage')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+    expect(await pageFits(page), what).toBe(true);
+    for (let i = 0; i < 4; i++) {
+      await options(page).nth(i).scrollIntoViewIfNeeded();
+      await expect(options(page).nth(i), what).toBeInViewport({ ratio: 1 });
+    }
+    await answer(page, 3);
+    for (const where of ['top', 'end'] as const) {
+      await scrollTo(page, where);
+      await expect(nextButton(page), `${what}, ${where}`).toBeInViewport({ ratio: 1 });
+    }
+    // Some place of the page shows each option above the result.
+    for (let i = 0; i < 4; i++) {
+      const seen = await options(page).nth(i).evaluate((e) => {
+        const panel = document.querySelector('app-result-panel')!;
+        for (let y = 0; y <= document.body.scrollHeight; y += 20) {
+          window.scrollTo({ top: y, behavior: 'instant' });
+          const { top, bottom } = e.getBoundingClientRect();
+          if (top >= 0 && bottom <= panel.getBoundingClientRect().top) return true;
+        }
+        return false;
+      });
+      expect(seen, `${what}, option ${i + 1}`).toBe(true);
+    }
+    expect(await pageFits(page), what).toBe(true);
+    await page.waitForTimeout(450);
+    await nextButton(page).tap();
+    await expect(heading(page)).toHaveText('Question 2 of 2');
+  }
+});
 
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
   await open(page, [longestPassage, { ...longestPassage, id: crypto.randomUUID() }], [right]);

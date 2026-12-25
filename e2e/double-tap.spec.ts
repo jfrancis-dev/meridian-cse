@@ -94,6 +94,30 @@ test('double taps on "Try again" start no practice in the topic list', async ({ 
   }
 });
 
+test('double taps on a topic where the link "Today" comes do not leave the practice', async ({ page }) => {
+  const topics = [...'abcdefghijklmnop'].map((id) => ({
+    id, name: `Topic ${id}`, subtest: { id: 's', name: 'Subtest' }, live: 100, attempts: 0, accuracy: null, skills: [],
+  }));
+  const quiz = { id: crypto.randomUUID(), kind: 'practice', finishedAt: null, questions, feedback: {} };
+  await page.route('**/api/topics', (route) => route.fulfill({ json: { topics } }));
+  await page.route(/\/api\/sessions/, (route) => route.fulfill({ json: quiz }));
+  for (const gap of gaps) {
+    await page.goto('/practice');
+    const topic = page.getByRole('button', { name: 'Topic d' });
+    await topic.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 2));
+    const place = [60, 24] as const;
+    expect(await controlAt(page, place)).toMatch(/^Topic d/);
+    await page.waitForTimeout(500);
+    const first = page.touchscreen.tap(...place);
+    await page.waitForTimeout(gap);
+    await Promise.all([first, page.touchscreen.tap(...place)]);
+    await expect(heading(page)).toHaveText('Question 1 of 2');
+    await page.waitForTimeout(500);
+    expect(await controlAt(page, place), 'or this test proves nothing').toBe('← Today');
+    await expect(heading(page), `${gap} ms`).toHaveText('Question 1 of 2');
+  }
+});
+
 test('double taps on "Try again" choose nothing in the player', async ({ page }) => {
   const id = crypto.randomUUID();
   const question = { ...questions[0]!, stem: 'Which one is right? '.repeat(5).trim() };

@@ -68,11 +68,11 @@ let count = 0;
       display: contents;
     }
     /* The parent asks for two columns with the class "split". The shorter one stays while the page scrolls. */
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       :host(.split) {
         display: grid;
-        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-        gap: 2rem;
+        grid-template-columns: minmax(0, 3fr) minmax(18rem, 2fr);
+        gap: clamp(1rem, 3vw, 2rem);
       }
       :host(.split) :is(.stimulus, .side) {
         position: sticky;
@@ -84,6 +84,18 @@ let count = 0;
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         gap: 1rem;
+      }
+    }
+    /* On a phone on its side the options are taller than the screen, so nothing stays: both columns scroll with the page.
+       The right one is as tall as the left one, so that what sticks at its bottom is always in reach. */
+    @media (min-width: 48rem) and (max-height: 30rem) {
+      :host(.split) :is(.stimulus, .side) {
+        position: static;
+      }
+      :host(.split) .side {
+        display: flex;
+        flex-direction: column;
+        align-self: stretch;
       }
     }
     .stem {

@@ -510,6 +510,10 @@ describe.concurrent('due reviews', () => {
     expect((await only({ topic })).sort()).toEqual(order.filter((q) => q.topic === topic).map((q) => q.id).sort());
     expect((await her.review({ skill: 'nothing' })).status).toBe(404);
     expect((await her.row(chart)).state).toBe('learning');
+    // She answers one and leaves: the others are still due.
+    const first = order.find((q) => q.id === session.questions[0]!.id)!;
+    await her.answer(session.id, first, rightOf(first as Question));
+    expect(await her.due()).toBe(4);
     // A review is not a practice to continue.
     expect(today.parse(await json(await her.get('/today'))).open).toBeNull();
   });

@@ -5,7 +5,7 @@ import {
 import { Moments, type Moment } from '../../moments';
 import { TODAY_ENTRY } from '../../today-entries';
 import { CardsEntry } from './cards-entry';
-import { chooseEffect, type Effect } from './choose-effect';
+import { chooseEffect, type Effect, type Result } from './choose-effect';
 import { EffectView, mayMove, type Shown } from './effect-view';
 import { Sounds } from './sounds';
 
@@ -25,7 +25,7 @@ export class Effects {
   /** Big effects that wait for the current one to end. */
   private readonly waiting: Effect[] = [];
   /** What was reported in this tick. */
-  private batch: Exclude<Moment, { kind: 'picked' }>[] = [];
+  private batch: Result[] = [];
   private timer: ReturnType<typeof setTimeout> | undefined;
   private run = 0;
   private best = 0;
@@ -71,6 +71,7 @@ export class Effects {
       this.sounds.play('tick'); // at once, inside her tap
       return;
     }
+    if (moment.kind === 'left') return this.leave();
     // "cracked" follows its "correct" at once, and both together give one effect.
     if (this.batch.push(moment) === 1) queueMicrotask(() => this.choose());
   }
@@ -97,6 +98,14 @@ export class Effects {
         { transform: ['scale(0.98)', 'scale(1.03)', 'scale(0.99)', 'none'] },
         { duration: 450, easing: 'ease-out' },
       );
+  }
+
+  /** Ends what is about an answer. A new level is hers on every screen. */
+  private leave(): void {
+    const levels = this.waiting.filter(({ kind }) => kind === 'levelUp');
+    this.waiting.splice(0, this.waiting.length, ...levels);
+    const kind = this.shown()?.effect.kind;
+    if (kind && kind !== 'levelUp') this.end();
   }
 
   private end(): void {

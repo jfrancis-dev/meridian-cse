@@ -219,6 +219,37 @@ test('without a connection the answer waits, also through a closed tab, and is s
   expect(rows).toEqual([{ id: sent[0]!.id }]);
 });
 
+test('she can leave before an answer and while one is being saved, and goes on where she was', async ({ page }) => {
+  await page.goto('/');
+  const session = await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());
+  const leave = () => page.getByRole('link', { name: 'Today', exact: true }).tap();
+  const goOn = page.getByRole('link', { name: 'Continue your practice (0 of 10 answered)' });
+  await leave();
+  await look(page);
+  await goOn.tap();
+  await expectNewQuestion(page, 1);
+  await look(page);
+
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/sessions/*/answers', async (route) => {
+    await released;
+    await route.continue();
+  });
+  await options(page).first().tap();
+  await leave();
+  await expect(goOn).toBeVisible();
+  const saved = page.waitForResponse('**/api/sessions/*/answers');
+  release();
+  expect((await saved).status()).toBe(200);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('unsent:')))).toEqual([]);
+  await expect(heading(page)).toHaveText('Today');
+  await goOn.tap();
+  await expectNewQuestion(page, 2);
+  const { rows } = await owner.query('select question_id as id from learner.attempts where session_id = $1', [session.id]);
+  expect(rows).toEqual([{ id: session.questions[0]!.id }]);
+});
+
 test('a refresh brings back the verdict, even if an earlier question was hidden', async ({ page }) => {
   await page.goto('/');
   const session = await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());

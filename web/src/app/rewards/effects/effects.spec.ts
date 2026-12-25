@@ -100,6 +100,24 @@ test('big ones wait for each other, and for a small one', async () => {
   expect(await after(950)).toBe('big Level up');
 });
 
+test('when she leaves a practice its effects end, and only a new level follows her', async () => {
+  await report(correct);
+  expect(await report({ kind: 'left' })).toBeNull();
+  await report(missed);
+  await report({ kind: 'mastered' }); // waits
+  play.mockClear();
+  expect(await report({ kind: 'left' })).toBeNull();
+  expect(await after(3000)).toBeNull();
+  expect(play).not.toHaveBeenCalled();
+
+  await report({ kind: 'mastered' });
+  await report({ kind: 'levelUp' });
+  await report({ kind: 'mastered' });
+  expect(await report({ kind: 'left' })).toBe('big Level up');
+  expect(await report({ kind: 'left' })).toBe('big Level up');
+  expect(await after(2550)).toBeNull();
+});
+
 test.each(['pointerdown', 'keydown'])('%s ends a big one, and still does its work', async (type) => {
   const press = () => {
     const event = new Event(type, { bubbles: true, cancelable: true });

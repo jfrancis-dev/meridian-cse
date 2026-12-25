@@ -169,7 +169,7 @@ import { Problem } from './problem';
       outline: none;
     }
     /* Here it is as wide as the question, and ends below it if there is room. */
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       :host(.open) {
         margin-inline: 0;
         border-bottom: 1px solid var(--line);

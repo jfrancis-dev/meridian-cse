@@ -44,7 +44,7 @@ type Topic = TopicList['topics'][number];
       margin: 0.5rem 0 0;
       font-size: 1.125rem;
     }
-    @media (min-width: 64rem) {
+    @media (min-width: 48rem) {
       section {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }

@@ -36,7 +36,7 @@
   --gold: #ddbb6a;
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 48rem) {
   :root {
     font-size: 112.5%;
   }
@@ -70,6 +70,14 @@ h1 {
   width: min(100%, 26rem);
   margin-inline: auto;
   padding: 2rem max(1.25rem, env(safe-area-inset-right)) 2rem max(1.25rem, env(safe-area-inset-left));
+}
+
+/* The first row of a practice or lesson: the way out, and where she is. It wraps only with very large text. */
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .panel {
@@ -207,7 +215,7 @@ a.tile {
   }
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 48rem) {
   .screen.columns {
     width: min(100%, 60rem);
   }

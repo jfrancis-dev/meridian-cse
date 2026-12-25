@@ -116,7 +116,7 @@ test('a tap reports "picked" once, inside the tap, and "Try again" and a refresh
   answer = () => Response.json(right);
   await TestBed.inject(Router).navigateByUrl('/practice');
   await TestBed.inject(Router).navigateByUrl('/practice/s-1?q=q-1');
-  await vi.waitFor(() => expect(kinds).toEqual(['picked', 'correct']));
+  await vi.waitFor(() => expect(kinds).toEqual(['picked', 'left', 'correct']));
 });
 
 test.each(['cracked', 'mastered'] as const)('a "%s" card is reported once, after the answer, and the XP shows', async (card) => {
@@ -159,7 +159,7 @@ test('an answer that is saved after she left is not reported', async () => {
   reply!(Response.json(right));
   await vi.waitFor(() => expect(localStorage).toHaveLength(0)); // the reply has arrived
   await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(heard).toEqual([]);
+  expect(heard).toEqual([{ kind: 'left' }]);
 });
 
 test('a listener that throws disturbs neither the player nor the next listener', async () => {
