@@ -1,4 +1,4 @@
-// The choice of minutes on Today: which one is checked, what a tap sends, and what a failure leaves.
+// The choice of minutes in the settings: which one is checked, what a tap sends, and what a failure leaves.
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { DailyMinutes } from './daily-minutes';
@@ -62,11 +62,11 @@ test.each([[10, [15]], [20, [30]], [30, [45]], [13, []]])('a plan of %i question
   await moment();
   expect(page.checked()).toEqual(checked);
   expect([...page.element.querySelectorAll('legend, label')].map((e) => e.textContent!.trim())).toEqual(['Minutes a day', '15', '30', '45']);
-  expect(page.text()).toBe('A change also counts for today.');
+  expect(page.text()).toBe('A change also counts for today, and what you have done still counts.');
   expect(sent).toEqual([]);
 });
 
-test('a tap saves at once, also a double one, and loads the plan again', async () => {
+test('a tap saves at once, also a double one, and the choice is still there on the next visit', async () => {
   const page = await open();
   await vi.waitFor(() => expect(page.checked()).toEqual([30]));
   const answers = hold();
@@ -74,11 +74,15 @@ test('a tap saves at once, also a double one, and loads the plan again', async (
   page.tap(15);
   await vi.waitFor(() => expect(answers).toHaveLength(1));
   expect([page.checked(), loads]).toEqual([[15], 1]);
-  size = 10;
   answers[0]!(ok());
-  await vi.waitFor(() => expect(page.plan.reply()?.plan.size).toBe(10));
+  await vi.waitFor(() => expect(page.plan.minutes()).toBe(15));
   await moment();
-  expect([page.checked(), sent, loads]).toEqual([[15], [15], 2]);
+  expect([page.checked(), sent, loads]).toEqual([[15], [15], 1]);
+  // Today opens, and she is back before its reply. The old plan no longer counts.
+  load = () => new Promise(() => {});
+  page.plan.open();
+  page.plan.close();
+  expect(page.plan.minutes()).toBe(15);
 });
 
 test('without a plan nothing is checked, and a tap still saves', async () => {
@@ -87,7 +91,7 @@ test('without a plan nothing is checked, and a tap still saves', async () => {
   await vi.waitFor(() => expect(page.plan.failure()).not.toBeNull());
   expect(page.checked()).toEqual([]);
   page.tap(45);
-  await vi.waitFor(() => expect(loads).toBe(2));
+  await vi.waitFor(() => expect(page.plan.minutes()).toBe(45));
   await moment();
   expect([page.checked(), sent]).toEqual([[45], [45]]);
 });
@@ -103,14 +107,14 @@ test('after a refused save the old value is checked again, with the reason in a 
   expect(page.checked()).toEqual([45]);
   answers[0]!(refused());
   await vi.waitFor(() => expect(page.element.querySelector('app-room > [role=alert]')).not.toBeNull());
-  expect(page.text()).toMatch(/^Your choice was not saved\. Something went wrong/);
+  expect(page.text()).toBe('Your choice was not saved. Try again in a minute.');
   expect(longest).toContain(page.text());
   expect([page.checked(), loads, page.codes]).toEqual([[30], 1, [null, 'r-1']]);
   // The next tap starts afresh.
   save = ok;
   page.tap(45);
-  await vi.waitFor(() => expect(page.text()).toBe('A change also counts for today.'));
-  await vi.waitFor(() => expect(loads).toBe(2));
+  await vi.waitFor(() => expect(page.text()).toBe('A change also counts for today, and what you have done still counts.'));
+  await vi.waitFor(() => expect(page.plan.minutes()).toBe(45));
   expect([sent, page.codes]).toEqual([[45, 45], [null, 'r-1', null]]);
 });
 
@@ -127,32 +131,33 @@ test('of several quick choices the last one is saved, one after the other', asyn
   answers[0]!(ok());
   await vi.waitFor(() => expect(answers).toHaveLength(2));
   expect([page.checked(), loads]).toEqual([[45], 1]);
-  size = 30;
   answers[1]!(ok());
-  await vi.waitFor(() => expect(page.plan.reply()?.plan.size).toBe(30));
+  await vi.waitFor(() => expect(page.plan.minutes()).toBe(45));
   await moment();
-  expect([page.checked(), sent, loads]).toEqual([[45], [15, 45], 2]);
+  expect([page.checked(), sent, loads]).toEqual([[45], [15, 45], 1]);
 });
 
-test('if only the first of two choices was saved, that one is checked and the plan has its size', async () => {
+test('if only the first of two choices was saved, that one is checked', async () => {
   const page = await open();
   await vi.waitFor(() => expect(page.checked()).toEqual([30]));
   const answers = hold();
   page.tap(15);
   await vi.waitFor(() => expect(answers).toHaveLength(1));
   page.tap(45);
-  size = 10;
   answers[0]!(ok());
   await vi.waitFor(() => expect(answers).toHaveLength(2));
   await moment();
   answers[1]!(refused());
-  await vi.waitFor(() => expect(page.plan.reply()?.plan.size).toBe(10));
+  await vi.waitFor(() => expect(page.checked()).toEqual([15]));
   await moment();
   expect(page.checked()).toEqual([15]);
   expect(page.text()).toContain('Your choice was not saved.');
 });
 
-test.each([['saved', ok], ['refused', refused]])('a choice that is %s after she left Today changes nothing there', async (_name, reply) => {
+// Today may have asked for its plan before the choice arrived.
+test.each<[string, () => Response, number]>([
+  ['saved', ok, 2], ['refused', refused, 1],
+])('a choice that is %s after she left asks for the plan only if there is a new one', async (_name, reply, count) => {
   const page = await open();
   await vi.waitFor(() => expect(page.checked()).toEqual([30]));
   const answers = hold();
@@ -161,5 +166,5 @@ test.each([['saved', ok], ['refused', refused]])('a choice that is %s after she 
   page.close();
   answers[0]!(reply());
   await moment();
-  expect([sent, loads, page.codes]).toEqual([[15], 1, [null]]);
+  expect([sent, loads, page.codes]).toEqual([[15], count, [null]]);
 });

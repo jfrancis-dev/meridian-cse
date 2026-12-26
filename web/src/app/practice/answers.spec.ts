@@ -819,7 +819,7 @@ describe('Today', () => {
 
   test('offers the open practice below everything, if something else comes first', async () => {
     const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 1, plan }));
-    const link = () => element.querySelector('app-theme-switch')!.nextElementSibling!.querySelector('a')!;
+    const link = () => element.querySelector('main > :last-child')!.querySelector('a')!;
     await vi.waitFor(() => expect(link().textContent!.trim()).toBe('Continue your practice (3 of 10 answered)'));
     expect(link().getAttribute('href')).toBe('/practice/s-9');
   });
@@ -828,7 +828,7 @@ describe('Today', () => {
     const { element, button } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 5, plan }));
     await vi.waitFor(() => expect(button('Start 5 reviews')).toBeDefined());
     expect([...element.querySelectorAll('button, a')].map((e) => e.textContent!.trim())).toEqual([
-      'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Sign out',
+      'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Settings',
       'Continue your practice (3 of 10 answered)',
     ]);
     button('Start 5 reviews')!.click();
@@ -839,7 +839,7 @@ describe('Today', () => {
     for (const reply of [() => Response.json({ open: null, due: 0, plan }), refused('invalid', 400)]) {
       const { element } = await show(reply);
       await pause();
-      expect(element.querySelectorAll('a')).toHaveLength(2); // the topics and the notebook
+      expect(element.querySelectorAll('a')).toHaveLength(3); // the topics, the notebook and the settings
       expect(element.querySelectorAll('app-start-practice')).toHaveLength(1);
       expect(element.querySelector('[role=alert]')).toBeNull();
       TestBed.resetTestingModule();

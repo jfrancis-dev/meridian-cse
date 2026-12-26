@@ -54,9 +54,15 @@ test('signs in by keyboard, survives a refresh, and signs out', async ({ page })
   await page.reload();
   await expect(today(page)).toBeVisible();
 
+  const settings = page.getByRole('link', { name: 'Settings' });
+  // The plan, practice, topics, notebook, what the modules add, perhaps one more, settings.
+  for (let i = 0; i < 12 && !(await settings.evaluate((a) => a === document.activeElement)); i++) await page.keyboard.press('Tab');
+  await expect(settings).toBeFocused();
+  await page.keyboard.press('Enter');
   const signOut = page.getByRole('button', { name: 'Sign out' });
-  // The plan, practice, topics, notebook, what the modules add, perhaps up to three more, sign out.
-  for (let i = 0; i < 12 && !(await signOut.evaluate((b) => b === document.activeElement)); i++)
+  await expect(signOut).toBeVisible();
+  // The minutes, the appearance, what the modules add, sign out.
+  for (let i = 0; i < 6 && !(await signOut.evaluate((b) => b === document.activeElement)); i++)
     await page.keyboard.press('Tab');
   await expect(signOut).toBeFocused();
   await page.keyboard.press('Enter');

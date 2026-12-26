@@ -150,7 +150,7 @@ test('the next tap counts while a gold card shows, and by keyboard too', async (
 });
 
 test('off is silent, also after a refresh, and on ticks again', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/settings');
   const toggle = page.getByRole('switch', { name: 'Sounds and vibration' });
   await expect(toggle).toHaveText(/On$/);
   await toggle.focus();
@@ -164,7 +164,7 @@ test('off is silent, also after a refresh, and on ticks again', async ({ page })
   await expect(effect(page)).toHaveText('+10 XP');
   expect(await heard(page)).toEqual({ contexts: 0, notes: 0, notesInClick: 0, vibrations: 0 });
 
-  await page.goto('/');
+  await page.goto('/settings');
   await toggle.tap();
   await expect(toggle).toHaveText(/On$/);
   expect(await heard(page)).toMatchObject({ contexts: 1, notes: 1, vibrations: 1 });

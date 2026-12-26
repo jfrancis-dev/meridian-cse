@@ -128,6 +128,7 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await check('today');
   expect((await measure(page)).borders).toBeGreaterThan(2);
+  await show('/settings', 'Settings', 'settings');
   await page.goto('/practice');
   await expect(button(page, 'Assumptions (100\u00a0questions)')).toBeVisible();
   await check('topics');
@@ -327,7 +328,7 @@ for (const colorScheme of ['light', 'dark'] as const)
   test(`each theme is there before the app starts, on a phone in ${colorScheme}`, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
     await stub(page);
-    await page.goto('/');
+    await page.goto('/settings');
     const other = colorScheme === 'light' ? 'dark' : 'light';
     for (const [name, theme] of [['Automatic', colorScheme], ['Light', 'light'], ['Dark', 'dark'], ['Automatic', colorScheme]] as const) {
       const radio = page.getByRole('radio', { name });
@@ -368,9 +369,9 @@ for (const colorScheme of ['light', 'dark'] as const)
 
 test('the theme switch is one stop for the keyboard, and the arrows choose', async ({ page }) => {
   await stub(page);
-  await page.goto('/');
+  await page.goto('/settings');
   await expect(page.getByRole('group', { name: 'Appearance' }).getByRole('radio')).toHaveCount(3);
-  await button(page, 'Sign out').focus();
+  await page.getByRole('radio', { name: '30' }).focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('radio', { name: 'Automatic' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -379,7 +380,7 @@ test('the theme switch is one stop for the keyboard, and the arrows choose', asy
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
   await expect.poll(() => pageColor(page)).toBe(pages.dark);
   await page.keyboard.press('Shift+Tab');
-  await expect(button(page, 'Sign out')).toBeFocused();
+  await expect(page.getByRole('radio', { name: '30' })).toBeFocused();
 });
 
 test('a browser that refuses storage follows the phone, and a choice works until the reload', async ({ page }) => {
@@ -394,7 +395,8 @@ test('a browser that refuses storage follows the phone, and a choice works until
   );
   await page.emulateMedia({ colorScheme: 'dark' });
   await stub(page);
-  await page.goto('/');
+  await page.goto('/settings');
+  await expect(page.getByRole('radio', { name: 'Light' })).toBeVisible();
   expect(await pageColor(page)).toBe(pages.dark);
   await page.getByRole('radio', { name: 'Light' }).tap();
   await expect.poll(() => pageColor(page)).toBe(pages.light);

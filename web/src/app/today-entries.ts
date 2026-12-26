@@ -40,11 +40,13 @@ export interface Reward {
 /** What a module adds to Today. Without the module, its part is simply not there. */
 export interface TodayEntry {
   /**
-   * Drawn between "Mistake Notebook" and "Sign out", among the tiles. A link is an `a.tile`, and its host has
+   * Drawn between "Mistake Notebook" and "Settings", among the tiles. A link is an `a.tile`, and its host has
    * `display: contents`. Anything wider takes `flex: 1 1 100%; order: 1`, so it stands below all tiles. If it can
    * have nothing to show, it needs the style `:host:empty { display: none }`, or a gap stays.
    */
   component?: Type<unknown>;
+  /** Drawn on the screen with the settings, above "Sign out". */
+  setting?: Type<unknown>;
   /** The module's part of the daily plan, or null if nothing is left to do. Only the daily plan (`day-plan.ts`) reads it. */
   next?: () => Promise<NextLesson | null>;
   /**

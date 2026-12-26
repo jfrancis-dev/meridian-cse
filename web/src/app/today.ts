@@ -3,15 +3,12 @@ import { Component, computed, DestroyRef, inject, linkedSignal, signal } from '@
 import { RouterLink } from '@angular/router';
 import type { Step } from '../../../shared/plan';
 import type { Today as TodayReply } from '../../../shared/quiz';
-import { DailyMinutes } from './daily-minutes';
 import { DayPlan } from './day-plan';
 import type { Failure } from './failure';
 import { PractiseTopic } from './practice/practise-topic';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
-import { SignOutButton } from './sign-out-button';
 import { StartPlan } from './start-plan';
-import { ThemeSwitch } from './theme-switch';
 import { injectReward, TODAY_ENTRY } from './today-entries';
 
 interface Shown {
@@ -22,7 +19,7 @@ interface Shown {
 const nothing: Shown = { reply: null, step: null };
 
 @Component({
-  imports: [DailyMinutes, DatePipe, NgComponentOutlet, PractiseTopic, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
+  imports: [DatePipe, NgComponentOutlet, PractiseTopic, RouterLink, StartPlan, StartPractice],
   selector: 'app-today',
   // Or a tab that stayed open overnight would still show the plan of yesterday.
   host: { '(document:visibilitychange)': 'look()' },
@@ -48,11 +45,9 @@ const nothing: Shown = { reply: null, step: null };
             @for (entry of entries; track entry) {
               <ng-container [ngComponentOutlet]="entry" />
             }
+            <a class="tile" routerLink="/settings">Settings</a>
           </div>
         </div>
-        <app-daily-minutes (failed)="keepCode($event)" />
-        <app-sign-out-button />
-        <app-theme-switch />
         <!-- What else the reply brings. It stands last, so that no control moves when it comes. -->
         <div class="halves more">
           @let step = shown().step?.kind;
@@ -151,7 +146,7 @@ export class Today {
     return state.status === 'ready' ? state.me : null;
   });
 
-  /** The code of a start in the block below, or of a choice of minutes, that failed. It stands last, where it moves nothing. */
+  /** The code of a start in the block below that failed. It stands last, where it moves nothing. */
   protected readonly code = signal<string | null>(null);
 
   constructor() {
