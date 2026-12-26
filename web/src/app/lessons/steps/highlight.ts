@@ -130,7 +130,7 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
       button.tried {
         border-style: dashed;
         border-color: var(--problem);
-        animation: shake 260ms ease-out;
+        animation: dip 260ms ease-out;
       }
       .place.marked {
         border-color: var(--accent);

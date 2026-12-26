@@ -158,6 +158,21 @@ const listed = (names: string[], word: 'and' | 'or') =>
           width: min(100%, 26rem);
         }
       }
+      /* On a phone on its side the drawing and the answers fit only if the facts stand above both. */
+      @media (min-width: 48rem) and (max-height: 30rem) {
+        .halves > div:first-child {
+          display: contents;
+        }
+        .panel {
+          grid-column: 1 / -1;
+        }
+        .halves > div:last-child {
+          grid-area: 2 / 2 / span 2;
+        }
+        .drawing {
+          width: min(100%, 22rem);
+        }
+      }
       svg {
         display: block;
         width: 100%;
@@ -197,7 +212,7 @@ const listed = (names: string[], word: 'and' | 'or') =>
       .place.missed {
         border-style: dashed;
         border-color: var(--problem);
-        animation: shake 260ms ease-out;
+        animation: dip 260ms ease-out;
       }
       /* The conclusions name the places, so they stay easy to read. */
       .place[aria-disabled='true'] {

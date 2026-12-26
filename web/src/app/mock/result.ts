@@ -9,29 +9,33 @@ import type { MockResult } from '../../../../shared/mock';
   template: `
     @let all = result();
     <h1 #heading tabindex="-1">You got {{ all.correct }} of {{ all.total }}</h1>
-    @for (line of lines(); track line) {
-      <p>{{ line }}</p>
-    }
-    <ul>
-      @for (subtest of all.subtests; track subtest.id) {
-        <li>{{ subtest.name }}: {{ subtest.correct }} of {{ subtest.total }}</li>
+    <div class="panel result">
+      @if (all.xp > 0) {
+        <p class="line">+{{ all.xp }} XP</p>
       }
-    </ul>
-    <p>This is not a prediction of your exam score.</p>
+      @for (sentence of sentences(); track sentence) {
+        <p>{{ sentence }}</p>
+      }
+      <ul>
+        @for (subtest of all.subtests; track subtest.id) {
+          <li><span>{{ subtest.name }}</span>&ngsp;<span>{{ subtest.correct }} of {{ subtest.total }}</span></li>
+        }
+      </ul>
+    </div>
     <a class="main" [routerLink]="['/mock', id(), 'answers']">{{ toAnswers() }}</a>
-    <a routerLink="/">Back to Today</a>
-    <a routerLink="/mistakes">Mistake Notebook</a>
+    <div class="ways">
+      <a class="tile" routerLink="/">Back to Today</a>
+      <a class="tile" routerLink="/mistakes">Mistake Notebook</a>
+    </div>
   `,
   styles: `
     :host {
       display: contents;
     }
-    ul {
-      display: grid;
-      gap: 0.25rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    .ways {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
     }
   `,
 })
@@ -49,16 +53,16 @@ export class Result {
     if (misses === 0) return 'See your answers';
     return misses === 1 ? 'See your miss' : `See your ${misses} misses`;
   });
-  protected readonly lines = computed(() => {
-    const { answered, total, xp, minutes } = this.result();
+  protected readonly sentences = computed(() => {
+    const { answered, total, minutes } = this.result();
     const [blank, misses, late] = [total - answered, this.misses(), this.late()];
     return [
       blank > 0 ? `${blank} ${blank === 1 ? 'was' : 'were'} blank.` : '',
       late > 0 ? `${late} ${late === 1 ? "answer arrived after the end, so it doesn't" : "answers arrived after the end, so they don't"} count.` : '',
-      xp > 0 ? `+${xp} XP` : '',
       misses === 1 ? 'Your miss is a card now. It explains every option.' : '',
       misses > 1 ? `Your ${misses} misses are cards now. Each one explains every option.` : '',
       `You used ${minutes.used} of ${minutes.of} minutes.`,
+      'This is not a prediction of your exam score.',
     ].filter(Boolean);
   });
 

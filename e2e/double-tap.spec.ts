@@ -120,7 +120,7 @@ test('double taps on a topic where the link "Today" comes do not leave the pract
 
 test('double taps on "Try again" choose nothing in the player', async ({ page }) => {
   const id = crypto.randomUUID();
-  const question = { ...questions[0]!, stem: 'Which one is right? '.repeat(5).trim() };
+  const question = { ...questions[0]!, stem: 'Which one is right? '.repeat(3).trim() };
   for (const gap of gaps) {
     await failsFirst(page, '**/api/sessions/*', { id, kind: 'practice', finishedAt: null, questions: [question], feedback: {} });
     await page.goto(`/practice/${id}`);

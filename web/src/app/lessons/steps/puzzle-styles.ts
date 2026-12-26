@@ -60,7 +60,7 @@ export const puzzleStyles = `
   }
   .no {
     --sign: var(--problem);
-    animation: shake 260ms ease-out;
+    animation: dip 260ms ease-out;
   }
   .yes::after,
   .no::after {
@@ -78,17 +78,18 @@ export const puzzleStyles = `
   .no::after {
     content: '✗' / '';
   }
+  /* Only up and down, or the row would be wider than the screen for a moment. */
   @keyframes hop {
     40% {
-      transform: scale(1.04);
+      transform: translateY(-5px);
     }
   }
-  @keyframes shake {
-    25% {
-      transform: translateX(-4px);
+  @keyframes dip {
+    30% {
+      transform: translateY(3px);
     }
-    60% {
-      transform: translateX(3px);
+    65% {
+      transform: translateY(-2px);
     }
   }
   .after {

@@ -48,7 +48,7 @@ const oneHour = 3_600_000;
           } @else {
             <a class="main" routerLink="/">Back to Today</a>
           }
-          <a routerLink="/mistakes">Mistake Notebook</a>
+          <a class="tile" routerLink="/mistakes">Mistake Notebook</a>
         </ng-content>
       } @else {
         <div class="top">

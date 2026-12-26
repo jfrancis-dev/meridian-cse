@@ -102,6 +102,39 @@ h1 {
   background: var(--card);
 }
 
+/* How something ended, in one card: bold lines, sentences, and what she got in each part. */
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 1.25rem;
+}
+
+.result .line {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.result ul {
+  margin: 0.25rem 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.result li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.result li span:last-child {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
 .soft {
   color: var(--soft-ink);
 }

@@ -86,7 +86,7 @@ export interface SorterStep {
     }
     @keyframes deal {
       from {
-        transform: translateX(1rem) rotate(1deg);
+        transform: translateY(-0.75rem);
       }
     }
     .place {

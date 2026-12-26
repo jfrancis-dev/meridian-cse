@@ -9,7 +9,7 @@ import type { Feedback, SessionResult, SubtestResult } from '../../../../shared/
  */
 @Component({
   selector: 'app-results',
-  host: { class: 'panel' },
+  host: { class: 'panel result' },
   template: `
     <div class="dots" aria-hidden="true">
       @for (dot of dots(); track $index) {
@@ -26,29 +26,26 @@ import type { Feedback, SessionResult, SubtestResult } from '../../../../shared/
       <p>{{ sentence }}</p>
     }
     @if (subtests(); as subtests) {
-      @for (subtest of subtests; track subtest.id) {
-        <p class="line">{{ subtest.name }}: {{ subtest.correct }} of {{ subtest.answered }}</p>
-      }
       <p>Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.</p>
+      <ul>
+        @for (subtest of subtests; track subtest.id) {
+          <li><span>{{ subtest.name }}</span>&ngsp;<span>{{ subtest.correct }} of {{ subtest.answered }}</span></li>
+        }
+      </ul>
     }
   `,
   styles: `
-    :host {
-      display: grid;
-      gap: 0.5rem;
-      padding: 1.25rem;
-    }
+    /* Rows of ten are easy to count. With very large text there is room for five, because none gets smaller than its sign. */
     .dots {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(max(1rem, (100% - 3.4rem) / 10), 1fr));
+      gap: 0.375rem;
       margin-bottom: 0.5rem;
     }
-    span {
+    .dots span {
       display: grid;
       place-items: center;
-      width: 1.75rem;
-      height: 1.75rem;
+      aspect-ratio: 1;
       border: 2px solid var(--control-line);
       border-radius: 50%;
       color: var(--soft-ink);
@@ -56,7 +53,7 @@ import type { Feedback, SessionResult, SubtestResult } from '../../../../shared/
       line-height: 1;
       animation: pop 200ms ease-out backwards;
     }
-    .right {
+    .dots .right {
       border-color: var(--right);
       background: var(--right);
       color: var(--on-accent);
@@ -66,9 +63,6 @@ import type { Feedback, SessionResult, SubtestResult } from '../../../../shared/
         opacity: 0;
         transform: scale(0.4);
       }
-    }
-    .line {
-      font-weight: 650;
     }
     .gold {
       color: var(--gold);

@@ -258,7 +258,7 @@ describe('the player', () => {
       ? { answered: 3, correct: 2, subtests } : { ...quiz, kind: 'diagnostic', finishedAt: '2027-01-05T00:00:00.000Z' }));
     const { element, heading } = await open('/practice/s-1');
     await vi.waitFor(() => expect(heading()).toBe('You got 2 of 3'));
-    expect(element.textContent).toContain('Verbal Ability: 2 of 3');
+    expect(element.textContent).toContain('Verbal Ability 2 of 3');
   });
 
   describe('of a boss', () => {
@@ -300,7 +300,7 @@ describe('the player', () => {
       expect(page.lines()).toEqual(['+155 XP', 'Best run: 4 in a row', '8 of 10 right. Logic now shines on your Path.']);
       expect(page.beaten()).toBe(1);
       const links = [...page.element.querySelectorAll('main > a')].map((a) => [a.textContent, a.getAttribute('href'), a.className]);
-      expect(links).toEqual([['Back to the Path', '/path', 'main'], ['Mistake Notebook', '/mistakes', '']]);
+      expect(links).toEqual([['Back to the Path', '/path', 'main'], ['Mistake Notebook', '/mistakes', 'tile']]);
     });
 
     test('that she beat before reports nothing when it is opened again', async () => {

@@ -31,8 +31,16 @@ import { kinds, type Step } from './step-kinds';
         <p class="soft">{{ flow.lesson()?.title }}</p>
         @if (flow.finished()) {
           <h1 #heading tabindex="-1">Lesson finished</h1>
-          <a routerLink="/">Back to Today</a>
-          <a routerLink="/lessons">All lessons</a>
+          @for (step of flow.steps(); track $index) {
+            @if (step.kind === 'recap') {
+              <div class="panel result">
+                <h2>Remember</h2>
+                <p class="line">{{ step.text }}</p>
+              </div>
+            }
+          }
+          <a class="main" routerLink="/">Back to Today</a>
+          <a class="tile" routerLink="/lessons">All lessons</a>
         } @else if (flow.step(); as step) {
           @if (step.kind === 'practice') {
             @if (flow.failure(); as failure) {
@@ -62,6 +70,11 @@ import { kinds, type Step } from './step-kinds';
     .lesson {
       gap: 0.75rem;
       padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    h2 {
+      margin: 0;
+      color: var(--soft-ink);
+      font-size: 1rem;
     }
     .top h1 {
       margin: 0;

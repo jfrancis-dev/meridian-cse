@@ -23,7 +23,7 @@ async function show(answers: string, cards: { cracked: number; gold: number } | 
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
   const dots = [...element.querySelectorAll<HTMLElement>('.dots span')];
-  return { dots, lines: [...element.querySelectorAll('p')].map((p) => p.textContent!.trim()) };
+  return { dots, lines: [...element.querySelectorAll('p, li')].map((p) => p.textContent!.trim()) };
 }
 
 const [all, most, few] = [
@@ -61,8 +61,8 @@ test('the starting test adds "x of y" for each subtest, in the order of the serv
   const subtests = ['Verbal', 'Analytical', 'Numerical', 'General'].map((name, i) => ({ id: name, name, answered: 10, correct: 7 - i }));
   const { lines } = await show('rw', null, subtests);
   expect(lines).toEqual([
-    '+10 XP', few, 'Verbal: 7 of 10', 'Analytical: 6 of 10', 'Numerical: 5 of 10', 'General: 4 of 10',
-    'Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.',
+    '+10 XP', few, 'Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.',
+    'Verbal 7 of 10', 'Analytical 6 of 10', 'Numerical 5 of 10', 'General 4 of 10',
   ]);
   expect(lines.join()).not.toContain('%');
 });

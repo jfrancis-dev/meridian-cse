@@ -52,7 +52,7 @@ export interface ScenarioStep {
       }
       @keyframes arrive {
         from {
-          transform: translateX(0.5rem);
+          transform: translateY(0.375rem);
         }
       }
       /* As bold as its room. */
