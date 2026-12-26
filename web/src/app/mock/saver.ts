@@ -74,13 +74,25 @@ export class Saver {
     for (const mockId of mocks) await this.send(mockId);
   }
 
-  /** Forgets what the server has already, because the reply to a request may have been lost. */
-  compare(mockId: string, saved: Record<string, DraftEntry>): void {
+  /**
+   * For `compare`, when a load begins: what is kept, if no request is on its way. While one is, the server may still take
+   * something else, so a value that the load finds says nothing about what is kept.
+   */
+  settled(mockId: string): Record<string, DraftChange> {
+    return this.running.has(mockId) ? {} : this.kept(mockId);
+  }
+
+  /**
+   * Forgets what the server has already, because the reply to a request may have been lost. The same value alone is no
+   * proof: she may have changed it twice since the load began. `settled` is what was so at its beginning.
+   */
+  compare(mockId: string, saved: Record<string, DraftEntry>, settled: Record<string, DraftChange>): void {
     for (const [questionId, change] of Object.entries(this.kept(mockId))) {
       const entry = saved[questionId];
       if (!entry) continue;
       const same = (change.chosen ?? entry.chosen) === entry.chosen && (change.flagged ?? entry.flagged) === entry.flagged;
-      if (same || Date.parse(entry.at) >= Date.parse(change.at)) this.drop(mockId, questionId, change.at);
+      const arrived = same && settled[questionId]?.at === change.at;
+      if (arrived || Date.parse(entry.at) >= Date.parse(change.at)) this.drop(mockId, questionId, change.at);
     }
   }
 

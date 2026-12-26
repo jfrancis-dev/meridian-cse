@@ -338,6 +338,56 @@ describe('saving', () => {
     }
   });
 
+  test.each(['with the change before it', 'before both changes', 'with a change whose reply is lost'])(
+    'a change back to what an old load says is still sent (a load that begins %s)', async (when) => {
+      server.draft = { 'q-1': { chosen: 2, flagged: true, ms: 5, at: new Date(began - 1000).toISOString() } };
+      const page = await open('/mock/m-1?q=q-1');
+      const saves: (() => void)[] = [];
+      server.before.PUT = async () => {
+        await new Promise<void>((resolve) => saves.push(resolve));
+        if (saves.length > 1 || !when.includes('lost')) return;
+        for (const { questionId, ...change } of of('PUT')[0]!.body) server.draft[questionId] = merge(server.draft[questionId], change, serverTime());
+        return refusal('unavailable', 503);
+      };
+      let reply!: () => void;
+      server.before.GET = async () => {
+        const old = { ...server.draft }; // it reads before the change is saved
+        await new Promise<void>((resolve) => (reply = resolve));
+        return Response.json({ id: 'm-1', now: serverTime(), deadline, questions: server.questions, draft: old, result: null });
+      };
+      if (when.includes('both')) await show(true);
+      else server.offline = true;
+      await page.tap('Option 3');
+      await page.tap('Flagged ⚑');
+      server.offline = false;
+      if (!when.includes('both')) window.dispatchEvent(new Event('online'));
+      await wait(50);
+      await page.tap('Option 2');
+      await page.tap('Flag');
+      reply();
+      await wait(50);
+      expect([page.pressed(), page.button('Flagged ⚑') !== undefined]).toEqual([['Option 2'], true]);
+      for (let i = 0; i < 4; i++) {
+        saves[i]?.();
+        await wait(3000);
+      }
+      expect(server.draft['q-1']).toMatchObject({ chosen: 2, flagged: true });
+      expect([page.pressed(), page.said()[1]]).toEqual([['Option 2'], '']);
+      expect(localStorage).toHaveLength(0);
+    });
+
+  test('a change that arrived is forgotten although its reply was lost, also if the phone was ahead', async () => {
+    const page = await open('/mock/m-1?q=q-1');
+    server.before.PUT = () => {
+      server.draft['q-1'] = { chosen: 3, flagged: false, ms: 1, at: new Date(began).toISOString() }; // lowered to the server's time
+      throw new TypeError('lost');
+    };
+    await page.tap('Option 3');
+    expect(localStorage).toHaveLength(1);
+    TestBed.inject(Saver).compare('m-1', server.draft, TestBed.inject(Saver).settled('m-1'));
+    expect(localStorage).toHaveLength(0);
+  });
+
   test('a refused change disappears, also if a load was on its way', async () => {
     const page = await open('/mock/m-1?q=q-1');
     server.offline = true;
