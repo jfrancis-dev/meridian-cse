@@ -59,6 +59,11 @@ export const everyPerson: readonly Step[] = [
     kind: 'rule',
     text: 'There are two Covenants. One has civil and political rights, such as a fair trial. The other has economic, social and cultural rights, such as social security. A country may achieve those step by step, as its resources allow.',
   },
+  // Covenant on Economic, Social and Cultural Rights, Article 2(3)
+  {
+    kind: 'rule',
+    text: 'That second Covenant has an exception to “everyone”. A developing country may decide how far it guarantees the economic rights in it to people who are not its citizens. It must keep human rights and its economy in mind.',
+  },
   { kind: 'practice', skill: 'rights-concepts', count: 2 },
   // Covenant on Civil and Political Rights, Articles 9(2), 14(2) and 14(3)(f)
   {
@@ -92,14 +97,14 @@ export const everyPerson: readonly Step[] = [
       },
     ],
   },
-  // Constitution, Article III, Sections 12(1) and 1; Article V, Section 1
+  // Constitution, Article III, Sections 12(1) and 1; Article V, Section 1; Covenant on Economic, Social and Cultural Rights, Article 2(3)
   {
     kind: 'recap',
-    text: 'Don’t ask first where a person comes from. Ask whom the text names. “Any person” and “everyone” include foreigners. “Every citizen”, as for the vote, does not.',
+    text: 'Don’t ask first where a person comes from. Ask whom the text names. “Any person” and “everyone” include foreigners. “Every citizen”, as for the vote, does not. One exception: economic rights in a developing country.',
     sources: [
       { title: '1987 Constitution of the Philippines (National Labor Relations Commission copy)', url: 'https://nlrc.dole.gov.ph/uploads/contents/eLibrary/1987-Constitution.pdf', locator: 'Article III, Sections 1, 5, 7 and 12(1); Article V, Section 1' },
       { title: 'International Covenant on Civil and Political Rights (United Nations Treaty Series)', url: 'https://treaties.un.org/doc/publication/unts/volume%20999/volume-999-i-14668-english.pdf', locator: 'Articles 2(1), 9(2), 14 and 25' },
-      { title: 'International Covenant on Economic, Social and Cultural Rights (United Nations Treaty Collection)', url: 'https://treaties.un.org/doc/Treaties/1976/01/19760103%2009-57%20PM/Ch_IV_03.pdf', locator: 'Articles 2(1) and 9' },
+      { title: 'International Covenant on Economic, Social and Cultural Rights (United Nations Treaty Collection)', url: 'https://treaties.un.org/doc/Treaties/1976/01/19760103%2009-57%20PM/Ch_IV_03.pdf', locator: 'Articles 2(1), 2(3) and 9' },
     ],
   },
 ];

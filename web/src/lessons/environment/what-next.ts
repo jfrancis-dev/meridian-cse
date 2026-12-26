@@ -19,7 +19,7 @@ export const whatNext: readonly Step[] = [
   // Sections 22(b), 3(f), 3(z) and 3(pp)
   {
     kind: 'rule',
-    text: 'Ask what can happen to it next. Can it break down into compost? Is it clean enough to be used again or made into something new? Is it hazardous, like paint or batteries? The rest is non-recyclable.',
+    text: 'Ask what can happen to it next. Can it break down into compost? Is it clean enough to be used again or made into something new? Is it special waste, like paint, batteries or broken radios? The rest is non-recyclable.',
   },
   // Sections 10, 3(g) and 3(pp)
   {
@@ -74,7 +74,7 @@ export const whatNext: readonly Step[] = [
   // Sections 22(b), 3(f), 3(z) and 3(pp)
   {
     kind: 'recap',
-    text: 'Don’t sort by the material alone. Ask what can happen next: compost, a new use, or special handling because it is hazardous. Dirty plastic is not ready for recycling. The rest is non-recyclable.',
+    text: 'Don’t sort by the material alone. Ask what can happen next: compost, a new use, or special handling, as for batteries and broken radios. Dirty plastic is not ready for recycling. The rest is non-recyclable.',
     sources: [
       { title: 'Republic Act No. 9003 (House of Representatives copy)', url: 'https://docs.congress.hrep.online/legisdocs/ra_11/RA09003.pdf', locator: 'Sections 3, 10, 22(b), 32 and 48(3)' },
       { title: 'Republic Act No. 11898 (House of Representatives copy)', url: 'https://docs.congress.hrep.online/legisdocs/ra_18/RA11898.pdf', locator: 'Section 6' },

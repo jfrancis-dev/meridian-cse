@@ -272,8 +272,8 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(page.locator('app-scenario .changed .fact')).toHaveText('What happened (changed): Armed rebels took two towns');
   await check('lesson-scenario');
-  [server.lesson, server.step] = ['every-person', 8];
-  await show('/lessons/every-person', 'Step 9 of 9', 'lesson-sources');
+  [server.lesson, server.step] = ['every-person', 9];
+  await show('/lessons/every-person', 'Step 10 of 10', 'lesson-sources');
   await expect(page.locator('app-recap a')).toHaveCount(3);
   [server.lesson, server.step] = ['must-be-true', 6];
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
