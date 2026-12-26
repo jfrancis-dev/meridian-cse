@@ -271,7 +271,6 @@ export class Exam {
 
   private async request(id: string): Promise<MockState> {
     this.recent = this.saver.kept(id);
-    const settled = this.saver.settled(id);
     const state = await this.api.mock(id);
     if (this.isGone(id)) return state;
     if (state.result) {
@@ -279,7 +278,7 @@ export class Exam {
       return state;
     }
     this.clock.sync(state);
-    this.saver.compare(id, state.draft, settled);
+    this.saver.compare(id, state.draft);
     const kept = this.saver.kept(id);
     const mine: Record<string, DraftChange> = { ...kept };
     for (const [question, change] of Object.entries(this.recent)) mine[question] = { ...change, ...kept[question] };

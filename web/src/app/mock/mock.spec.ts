@@ -41,9 +41,16 @@ const serverTime = () => new Date(began + server.shift + performance.now() - sta
 const deadline = new Date(began + 63 * minute);
 const of = (what: string) => sent.filter((one) => one.what === what);
 
+/** A new page: nothing is left but the browser's storage. */
+function loadApp() {
+  TestBed.resetTestingModule();
+  harness = null;
+  TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), ...mockEntry] });
+  TestBed.inject(Moments).listen(({ kind }) => moments.push(kind));
+}
+
 beforeEach(() => {
   localStorage.clear();
-  harness = null;
   vi.useFakeTimers();
   vi.setSystemTime(began);
   started = performance.now();
@@ -52,8 +59,7 @@ beforeEach(() => {
     shift: 0, offline: false, questions: [1, 2, 3].map(question), draft: {}, result: null,
     graded: { answered: 2, correct: 1, total: 3, xp: 110, subtests: [{ id: 's-1', name: 'Verbal Ability', correct: 1, total: 2 }, { id: 's-2', name: 'Numerical Ability', correct: 0, total: 1 }], minutes: { used: 58, of: 63 } }, list: {}, before: {},
   };
-  TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), ...mockEntry] });
-  TestBed.inject(Moments).listen(({ kind }) => moments.push(kind));
+  loadApp();
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (server.offline) throw new TypeError('offline');
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
@@ -418,15 +424,40 @@ describe('saving', () => {
       expect(localStorage).toHaveLength(0);
     });
 
-  test('a change that arrived is forgotten although its reply was lost, also if the phone was ahead', async () => {
-    const page = await open('/mock/m-1?q=q-1');
+  test('a change whose reply was lost is sent once more and no further, also if the phone is ahead', async () => {
+    let page = await open('/mock/m-1?q=q-1');
+    vi.setSystemTime(Date.now() + 5 * minute); // so the server lowers the time of the change to its own
     server.before.PUT = () => {
-      server.draft['q-1'] = { chosen: 3, flagged: false, ms: 1, at: new Date(began).toISOString() }; // lowered to the server's time
+      if (of('PUT').length > 1) return;
+      for (const { questionId, ...change } of of('PUT')[0]!.body) server.draft[questionId] = merge(server.draft[questionId], change, serverTime());
       throw new TypeError('lost');
     };
     await page.tap('Option 3');
+    expect(Date.parse(of('PUT')[0]!.body[0]!.at)).toBeGreaterThan(Date.parse(server.draft['q-1']!.at));
     expect(localStorage).toHaveLength(1);
-    TestBed.inject(Saver).compare('m-1', server.draft, TestBed.inject(Saver).settled('m-1'));
+    loadApp();
+    page = await open('/mock/m-1?q=q-1');
+    await wait(60_000);
+    expect(of('PUT')).toHaveLength(2);
+    expect(localStorage).toHaveLength(0);
+    expect([page.pressed(), page.said()[1], server.draft['q-1']!.chosen]).toEqual([['Option 3'], '', 3]);
+  });
+
+  test('a change back to what the server has is still sent after a reload, with a request of the old page on its way', async () => {
+    server.draft = { 'q-1': { chosen: 2, flagged: false, ms: 5, at: new Date(began - 1000).toISOString() } };
+    let page = await open('/mock/m-1?q=q-1');
+    const saves: (() => void)[] = [];
+    server.before.PUT = () => new Promise<void>((resolve) => saves.push(resolve));
+    await page.tap('Option 3');
+    await page.tap('Option 2'); // it waits, because one request goes at a time
+    loadApp();
+    page = await open('/mock/m-1?q=q-1');
+    expect(page.pressed()).toEqual(['Option 2']);
+    for (let i = 0; i < 3; i++) {
+      saves[i]?.();
+      await wait(50);
+    }
+    expect(server.draft['q-1']!.chosen).toBe(2);
     expect(localStorage).toHaveLength(0);
   });
 
