@@ -50,7 +50,7 @@ beforeEach(() => {
   [sent, moments] = [[], []];
   server = {
     shift: 0, offline: false, questions: [1, 2, 3].map(question), draft: {}, result: null,
-    graded: { answered: 2, correct: 1, total: 3, xp: 110 }, list: {}, before: {},
+    graded: { answered: 2, correct: 1, total: 3, xp: 110, subtests: [], minutes: { used: 58, of: 63 } }, list: {}, before: {},
   };
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), ...mockEntry] });
   TestBed.inject(Moments).listen(({ kind }) => moments.push(kind));

@@ -335,7 +335,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
 | Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
-| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 questions. Planned: 150, and more results (12b) |
+| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 questions, and in the API also 150 with the results of each subtest, all answers and older mocks. Planned: their screens (12b) |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
 

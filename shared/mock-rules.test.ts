@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { merge, mockMinutes, placesOf, type DraftChange, type DraftEntry } from './mock-rules.js';
+import { isEnough, merge, minutesUsed, mockMinutes, placesOf, type DraftChange, type DraftEntry } from './mock-rules.js';
 
 test('a mock has the pace of the real exam, in whole minutes', () => {
   expect([mockMinutes(50), mockMinutes(150)]).toEqual([63, 190]);
@@ -9,6 +9,16 @@ test('each subtest gets an equal part, and the first ones get the rest', () => {
   expect(placesOf(50, 4)).toEqual([13, 13, 12, 12]);
   expect(placesOf(150, 4)).toEqual([38, 38, 37, 37]);
   expect(placesOf(8, 4)).toEqual([2, 2, 2, 2]);
+});
+
+test('the bank is enough if each subtest can fill its own part', () => {
+  expect(isEnough(150, [38, 38, 37, 37])).toBe(true);
+  for (const live of [[37, 38, 37, 37], [38, 38, 37, 36], [600, 0, 400, 400]]) expect(isEnough(150, live), String(live)).toBe(false);
+});
+
+test('the time used ends with her or at the deadline, in whole minutes rounded up', () => {
+  const used = (ended: string) => minutesUsed(new Date('2027-01-05T02:00:00Z'), new Date('2027-01-05T03:03:00Z'), new Date(ended));
+  expect(['2027-01-05T02:57:00.001Z', '2027-01-05T02:58:00Z', '2027-01-05T03:03:00Z', '2027-01-08T00:00:00Z'].map(used)).toEqual([58, 58, 63, 63]);
 });
 
 const now = new Date('2027-01-05T02:00:00.000Z');

@@ -1,7 +1,7 @@
 import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import type { MockList } from '../../../../shared/mock';
-import { mockMinutes, mockSize } from '../../../../shared/mock-rules';
+import { mockMinutes, mockSizes } from '../../../../shared/mock-rules';
 import { Api } from '../api';
 import { BusyLabel } from '../busy-label';
 import { explain, explanations, type Failure } from '../failure';
@@ -78,8 +78,8 @@ export class StartMock {
   /** The same for every try, so that a lost reply never leaves a second mock. */
   private readonly id = crypto.randomUUID();
 
-  protected readonly size = mockSize;
-  protected readonly minutes = mockMinutes(mockSize);
+  protected readonly size = mockSizes[0];
+  protected readonly minutes = mockMinutes(mockSizes[0]);
   protected readonly timeLeft = computed(() => {
     const minutes = this.clock.minutes();
     return minutes === 0 ? 'The time is over. See how it went.' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
@@ -114,7 +114,7 @@ export class StartMock {
     this.opening.set(true);
     this.problem.set(null);
     try {
-      const { id } = await this.api.startMock({ id: this.id, count: mockSize });
+      const { id } = await this.api.startMock({ id: this.id, count: mockSizes[0] });
       if (!this.destroyRef.destroyed) await this.router.navigate(['/mock', id]);
     } catch (error) {
       if (!this.destroyRef.destroyed) this.problem.set(this.session.checkAccess(error));

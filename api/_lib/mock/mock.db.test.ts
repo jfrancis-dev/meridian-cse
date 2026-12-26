@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { mockList, mockResult, mockState, type MockList, type MockResult, type MockState } from '../../../shared/mock.js';
+import { mockAnswers, mockList, mockResult, mockState, type MockAnswers, type MockList, type MockResult, type MockState } from '../../../shared/mock.js';
 import type { QuizSession } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
 import { createDb, type Db } from '../db.js';
@@ -15,9 +15,11 @@ const { NEON_BRANCH, DATABASE_URL, OWNER_DATABASE_URL } = process.env;
 if (NEON_BRANCH !== 'development') throw new Error('Database tests run on the development branch only.');
 
 const run = randomUUID().slice(0, 8);
-const [starter, other, drafter, ender, blank] = ['starter', 'other', 'drafter', 'ender', 'blank'].map((name) => `test-${run}-mock-${name}`) as
-  [string, string, string, string, string];
-const members = [starter, other, drafter, ender, blank];
+const [starter, other, drafter, ender, blank, long, short] = ['starter', 'other', 'drafter', 'ender', 'blank', 'long', 'short'].map((name) => `test-${run}-mock-${name}`) as
+  [string, string, string, string, string, string, string];
+const members = [starter, other, drafter, ender, blank, long, short];
+/** Her subtests in the order of the bank. */
+let subtests: { id: string; name: string }[];
 
 let db: Db;
 const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 3 });
@@ -25,6 +27,7 @@ const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 3 });
 beforeAll(async () => {
   db = createDb(DATABASE_URL!);
   await owner.query('insert into learner.members (user_id) select unnest($1::text[])', [members]);
+  subtests = (await owner.query<{ id: string; name: string }>('select id, name from public.subtests order by sort')).rows;
 });
 afterAll(async () => {
   for (const table of ['xp_events', 'mistake_changes', 'mistakes', 'attempts', 'sessions', 'members'])
@@ -48,9 +51,10 @@ function appFor(user: string, start: string, database = db) {
     ask,
     setTime: (time: string) => (now = new Date(time)),
     // A reply that is the same after parsing has no field that isn't in the schema.
-    begin: async (id: string = randomUUID()) => same(mockState, await read<MockState>('POST', '/mocks', { id, count: 50 })),
+    begin: async (id: string = randomUUID(), count = 50) => same(mockState, await read<MockState>('POST', '/mocks', { id, count })),
     load: async (id: string) => same(mockState, await read<MockState>('GET', `/mocks/${id}`)),
     list: async () => same(mockList, await read<MockList>('GET', '/mocks')),
+    answers: async (id: string) => same(mockAnswers, await read<MockAnswers>('GET', `/mocks/${id}/answers`)),
     finish: async (id: string) => same(mockResult, await read<MockResult>('POST', `/mocks/${id}/finish`)),
     draft: (id: string, ...changes: object[]) => ask('PUT', `/mocks/${id}/draft`, { changes }),
   };
@@ -59,6 +63,16 @@ function same<T>(schema: { parse(value: unknown): T }, reply: T): T {
   expect(schema.parse(reply)).toEqual(reply);
   return reply;
 }
+/** The real database, but `change` sees each query with its result, and may give another one or throw. */
+const watched = (change: (sql: string, values: unknown[] | undefined, result: pg.QueryResult) => pg.QueryResult): Db => ({
+  ...db,
+  withUser: (user, work) => db.withUser(user, (tx, member) => work(new Proxy(tx, {
+    get: (target, name) => name !== 'query' ? Reflect.get(target, name)
+      : async (sql: string, values?: unknown[]) => change(sql, values, await target.query(sql, values)),
+  }), member)),
+});
+/** The parts of a result: right answers and total for each subtest. */
+const partsOf = (...scores: [number, number][]) => scores.map(([correct, total], i) => ({ ...subtests[i]!, correct, total }));
 const refusal = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 const secret = /"(answer|solution|rationales?|trap|source|snapshot|difficulty|correct|is_correct)"/;
 
@@ -88,7 +102,7 @@ test.concurrent('five starts at once give one mock with 50 fitting questions, wh
      where q.place <= 5`,
     [starter],
   );
-  expect(await app.list()).toEqual({ now: '2027-01-05T02:00:00.000Z', open: null, last: null });
+  expect(await app.list()).toEqual({ now: '2027-01-05T02:00:00.000Z', open: null, last: null, older: [], full: true });
 
   const wanted = Array.from({ length: 5 }, () => randomUUID());
   const started = await Promise.all(wanted.map((id) => app.begin(id)));
@@ -107,7 +121,6 @@ test.concurrent('five starts at once give one mock with 50 fitting questions, wh
   );
   expect(new Set(rows.map((q) => q.id)).size).toBe(50);
   expect(rows.filter((q) => q.seen)).toEqual([]);
-  const { rows: subtests } = await owner.query<{ id: string }>('select id from public.subtests order by sort');
   expect(rows.map((q) => q.subtest)).toEqual([13, 13, 12, 12].flatMap((places, i) => Array<string>(places).fill(subtests[i]!.id)));
   const passages = rows.map((q) => q.stimulus ?? q.id);
   expect(passages.filter((stimulus, i) => stimulus !== passages[i - 1])).toHaveLength(new Set(passages).size);
@@ -124,12 +137,12 @@ test.concurrent('five starts at once give one mock with 50 fitting questions, wh
   const practice = practices[0]!.id;
   const change = { questionId: questions[0]!.id, chosen: 1, ms: 1, at: '2027-01-05T02:00:00.000Z' };
   const requests = (mock: string) => [
-    ['GET', `/mocks/${mock}`], ['PUT', `/mocks/${mock}/draft`, { changes: [change] }], ['POST', `/mocks/${mock}/finish`],
+    ['GET', `/mocks/${mock}`], ['GET', `/mocks/${mock}/answers`], ['PUT', `/mocks/${mock}/draft`, { changes: [change] }], ['POST', `/mocks/${mock}/finish`],
     ['POST', '/mocks', { id: mock, count: 50 }], ['GET', '/mocks'],
   ] as [string, string, object?][];
-  for (const [method, path, body] of requests(id).slice(0, 4)) expect(await refusal(await theirs.ask(method, path, body)), path).toEqual([404, 'not_found']);
+  for (const [method, path, body] of requests(id).slice(0, 5)) expect(await refusal(await theirs.ask(method, path, body)), path).toEqual([404, 'not_found']);
   for (const [method, path, body] of requests(id)) expect(await refusal(await stranger.ask(method, path, body)), path).toEqual([403, 'not_member']);
-  for (const [method, path, body] of requests(practice).slice(0, 3)) expect(await refusal(await app.ask(method, path, body)), path).toEqual([404, 'not_found']);
+  for (const [method, path, body] of requests(practice).slice(0, 4)) expect(await refusal(await app.ask(method, path, body)), path).toEqual([404, 'not_found']);
   expect(await theirs.list()).toMatchObject({ open: null, last: null });
   expect((await owner.query(`select id from learner.sessions where user_id = any($1) and kind = 'mock'`, [members.slice(0, 2)])).rows).toEqual([{ id }]);
 });
@@ -227,20 +240,14 @@ test.concurrent('the end grades what was saved, once and all or nothing, also da
   expect((await app.list()).open).toMatchObject({ id, answered: 4, total: 49 });
 
   let paid = 0;
-  const dying: Db = {
-    ...db,
-    withUser: (user, work) => db.withUser(user, (tx, member) => work(new Proxy(tx, {
-      get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (sql: string, values?: unknown[]) => {
-        const result = await target.query(sql, values);
-        // The last payment is that of the mock itself, after all its answers.
-        if (sql.includes('insert into learner.xp_events') && values?.[1] === 'mock') {
-          paid++;
-          throw new Error('lost');
-        }
-        return result;
-      },
-    }), member)),
-  };
+  const dying = watched((sql, values, result) => {
+    // The last payment is that of the mock itself, after all its answers.
+    if (sql.includes('insert into learner.xp_events') && values?.[1] === 'mock') {
+      paid++;
+      throw new Error('lost');
+    }
+    return result;
+  });
   expect((await appFor(ender, '2027-01-07T20:00:00+08:00', dying).ask('POST', `/mocks/${id}/finish`)).status).toBe(503);
   expect(paid).toBe(1);
   expect(await savedOf(ender)).toHaveLength(2);
@@ -251,7 +258,11 @@ test.concurrent('the end grades what was saved, once and all or nothing, also da
     `select sum(case when difficulty >= 4 then 15 else 10 end)::int as xp from public.questions where id = any($1)`, [[right, due, early]],
   );
   // The answers, one due review, and the mock.
-  const result = { answered: 4, correct: 3, total: 49, xp: rows[0]!.xp + 20 + 100 };
+  // One question of the first subtest was withdrawn before the end.
+  const result = {
+    answered: 4, correct: 3, total: 49, xp: rows[0]!.xp + 20 + 100,
+    subtests: partsOf([3, 12], [0, 13], [0, 12], [0, 12]), minutes: { used: 63, of: 63 },
+  };
   for (const reply of replies) expect(reply).toEqual(result);
   app.setTime('2027-01-09T10:00:00+08:00');
   expect(await app.finish(id)).toEqual(result);
@@ -294,9 +305,130 @@ test.concurrent('a mock without an answer ends with 0 and pays nothing', async (
   const app = appFor(blank, '2027-01-05T10:00:00+08:00');
   const { id, questions } = await app.begin();
   await app.draft(id, { questionId: questions[0]!.id, flagged: true, ms: 1, at: '2027-01-05T02:00:00.000Z' });
-  const nothing = { answered: 0, correct: 0, total: 50, xp: 0 };
+  const nothing = {
+    answered: 0, correct: 0, total: 50, xp: 0, subtests: partsOf([0, 13], [0, 13], [0, 12], [0, 12]), minutes: { used: 0, of: 63 },
+  };
   expect([await app.finish(id), await app.finish(id)]).toEqual([nothing, nothing]);
   expect([await mockXp(blank), await savedOf(blank)]).toEqual([[], []]);
   // The start that made it, sent once more after its end.
   expect(await app.begin(id)).toMatchObject({ id, questions: [], result: nothing });
+});
+
+test.concurrent('a mock of 150 is graded in one go two days late, and then explains every question', { timeout: 40_000 }, async () => {
+  const app = appFor(long, '2027-01-05T10:00:00+08:00');
+  const { id, questions, deadline } = await app.begin(randomUUID(), 150);
+  expect(deadline).toBe('2027-01-05T05:10:00.000Z');
+  // Counted in the bank, apart from the code.
+  const { rows: bank } = await owner.query<{ id: string; subtest: string; stimulus: string | null; answer: number; difficulty: number }>(
+    `select q.id, t.subtest_id as subtest, q.stimulus_id as stimulus, q.difficulty,
+       (select position::int from public.question_options where question_id = q.id and is_correct) as answer
+     from unnest($1::uuid[]) with ordinality w(id, place) join public.questions q on q.id = w.id
+     join public.topics t on t.id = q.topic_id where q.status in ('checked', 'verified') order by w.place`,
+    [questions.map((q) => q.id)],
+  );
+  expect(new Set(bank.map((q) => q.id)).size).toBe(150);
+  const parts = [38, 38, 37, 37];
+  expect(bank.map((q) => q.subtest)).toEqual(parts.flatMap((places, i) => Array<string>(places).fill(subtests[i]!.id)));
+  const passages = bank.map((q) => q.stimulus ?? q.id);
+  expect(passages.filter((stimulus, i) => stimulus !== passages[i - 1])).toHaveLength(new Set(passages).size);
+
+  // Of five in a row she leaves the last one blank and misses the first one.
+  const chosen = bank.map(({ answer }, i) => (i % 5 === 4 ? null : i % 5 === 0 ? (answer % 4) + 1 : answer));
+  const draft = Object.fromEntries(bank.flatMap((q, i) =>
+    chosen[i] ? [[q.id, { chosen: chosen[i], flagged: false, ms: 1000, at: '2027-01-05T03:00:00.000Z' }]] : []));
+  await owner.query('update learner.sessions set draft = $2 where id = $1', [id, JSON.stringify(draft)]);
+  app.setTime('2027-01-07T20:00:00+08:00');
+  expect(await refusal(await app.ask('GET', `/mocks/${id}/answers`))).toEqual([404, 'not_found']);
+
+  const dying = watched((sql, values, result) => {
+    if (sql.includes('insert into learner.xp_events') && values?.[1] === 'mock') throw new Error('lost');
+    return result;
+  });
+  expect((await appFor(long, '2027-01-07T20:00:00+08:00', dying).ask('POST', `/mocks/${id}/finish`)).status).toBe(503);
+  expect(await savedOf(long)).toEqual([]);
+  let queries = 4; // those of `withUser` itself
+  const counting = watched((_sql, _values, result) => {
+    queries++;
+    return result;
+  });
+  const result = await appFor(long, '2027-01-07T20:00:00+08:00', counting).finish(id);
+  expect(queries).toBeLessThanOrEqual(20);
+
+  const right = bank.filter((q, i) => chosen[i] === q.answer);
+  const score = (from: number, places: number): [number, number] => [right.filter((q) => bank.indexOf(q) >= from && bank.indexOf(q) < from + places).length, places];
+  expect(result).toEqual({
+    answered: 120, correct: 90, total: 150, xp: 100 + right.reduce((xp, q) => xp + (q.difficulty >= 4 ? 15 : 10), 0),
+    subtests: partsOf(score(0, 38), score(38, 38), score(76, 37), score(113, 37)), minutes: { used: 190, of: 190 },
+  });
+  expect(new Map((await savedOf(long)).map((row) => [row.id, row.chosen]))).toEqual(
+    new Map(bank.flatMap((q, i) => (chosen[i] ? [[q.id, chosen[i]]] : []))),
+  );
+  expect(await app.finish(id)).toEqual(result);
+  expect(await mockXp(long)).toEqual([{ ref: id, xp: 100 }]);
+  expect((await owner.query('select 1 from learner.mistakes where user_id = $1', [long])).rowCount).toBe(30); // no card for a blank one
+  expect(await db.withUser(long, (tx) => rebuildReviews(tx, long, false))).toEqual({ differences: [], missing: 0 });
+  expect(await db.withUser(long, (tx) => checkXp(tx, long))).toEqual([]);
+
+  const answers = await app.answers(id);
+  expect(answers.questions).toEqual(questions);
+  expect(Object.keys(answers.solved)).toHaveLength(150);
+  for (const [i, q] of bank.entries()) {
+    const solved = answers.solved[q.id]!;
+    expect(solved).toMatchObject({ answer: q.answer, chosen: chosen[i], correct: chosen[i] === q.answer });
+    expect(Object.values(solved.rationales).filter(Boolean)).toHaveLength(4);
+    expect(solved.solution).not.toBe('');
+  }
+  expect(JSON.stringify(answers).length).toBeLessThan(400_000);
+  expect(await refusal(await appFor(other, '2027-01-07T20:00:00+08:00').ask('GET', `/mocks/${id}/answers`))).toEqual([404, 'not_found']);
+
+  // A blank question that is withdrawn now still counts in its subtest, but there is nothing to explain any more.
+  const gone = bank[149]!.id;
+  await owner.query(
+    `update learner.sessions set items = replace(items::text, $2, $3)::jsonb, draft = replace(draft::text, $2, $3)::jsonb where id = $1`,
+    [id, gone, randomUUID()],
+  );
+  expect((await app.load(id)).result).toEqual(result);
+  expect((await app.answers(id)).questions).toEqual(questions.slice(0, 149));
+
+  // The older mocks, newest first. The day is that in Manila.
+  const ended = async (time: string) => {
+    app.setTime(time);
+    const mock = await app.begin();
+    await app.finish(mock.id);
+    return mock.id;
+  };
+  const [second, third] = [await ended('2027-01-09T00:30:00+08:00'), await ended('2027-01-10T10:00:00+08:00')];
+  expect(await app.list()).toMatchObject({
+    open: null, last: { id: third, correct: 0, total: 50 },
+    older: [{ id: second, correct: 0, total: 50, endedOn: '2027-01-09' }, { id, correct: 90, total: 150, endedOn: '2027-01-07' }],
+  });
+});
+
+test.concurrent('150 questions need a full part in each subtest', async () => {
+  const { rows } = await owner.query<{ id: string; live: number }>(
+    `select b.id, count(q.id)::int as live from public.subtests b left join public.topics t on t.subtest_id = b.id
+     left join public.questions q on q.topic_id = t.id and q.status in ('checked', 'verified')
+     group by b.id order by b.sort`,
+  );
+  /** The app with a bank that has only this many questions left in the last subtest. */
+  const withLeft = (left: number) => appFor(short, '2027-01-05T10:00:00+08:00', watched((sql, _values, result) => {
+    const last = subtests.at(-1)!.id;
+    if (sql.includes('as live from public.subtests')) {
+      expect(result.rows.map(({ live }) => live)).toEqual(rows.map(({ live }) => live));
+      result.rows.at(-1).live = left;
+    }
+    if (sql.includes('"lastAnsweredAt"')) {
+      let kept = 0;
+      result.rows = result.rows.filter(({ subtest }) => subtest !== last || kept++ < left);
+    }
+    return result;
+  }));
+  const id = randomUUID();
+  expect((await withLeft(36).list()).full).toBe(false);
+  expect(await refusal(await withLeft(36).ask('POST', '/mocks', { id, count: 150 }))).toEqual([404, 'not_found']);
+  expect((await owner.query('select 1 from learner.sessions where user_id = $1', [short])).rowCount).toBe(0);
+  expect((await withLeft(37).list()).full).toBe(true);
+  expect((await withLeft(37).begin(id, 150)).questions).toHaveLength(150);
+  // An open mock comes back whatever its size.
+  expect((await withLeft(37).begin(randomUUID(), 50)).id).toBe(id);
 });

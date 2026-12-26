@@ -1,9 +1,10 @@
 import { z } from 'zod';
 import { publicQuestion } from './question.js';
-import { mockSize } from './mock-rules.js';
+import { mockSizes } from './mock-rules.js';
+import { explanation } from './quiz.js';
 
 /** Starts a mock. The browser makes the id, but an open mock comes back with its own. */
-export const newMock = z.object({ id: z.uuid(), count: z.literal(mockSize) });
+export const newMock = z.object({ id: z.uuid(), count: z.literal(mockSizes) });
 export type NewMock = z.infer<typeof newMock>;
 
 const position = z.literal([1, 2, 3, 4]);
@@ -25,6 +26,10 @@ export const mockResult = z.object({
   correct: z.number().int(),
   total: z.number().int(),
   xp: z.number().int(),
+  /** In the order of the bank. Together they are the whole result. */
+  subtests: z.array(z.object({ id: z.string(), name: z.string(), correct: z.number().int(), total: z.number().int() })),
+  /** The time on the clock, also while the app was closed. `used` is never more than `of`. */
+  minutes: z.object({ used: z.number().int(), of: z.number().int() }),
 });
 export type MockResult = z.infer<typeof mockResult>;
 
@@ -40,10 +45,25 @@ export const mockState = z.object({
 });
 export type MockState = z.infer<typeof mockState>;
 
-/** Her open mock, also one whose time is over, and the last one that ended. */
+/** After the end: the questions in their order, each with its explanation. `chosen` is null for one that she left blank. */
+export const mockAnswers = z.object({
+  questions: z.array(publicQuestion),
+  /** By question id, one for each question. */
+  solved: z.record(z.string(), explanation.extend({ chosen: position.nullable() })),
+});
+export type MockAnswers = z.infer<typeof mockAnswers>;
+
+const ended = z.object({ id: z.uuid(), correct: z.number().int(), total: z.number().int() });
+
+/**
+ * Her open mock, also one whose time is over, the last one that ended, and the ones before it, newest first. `endedOn` is
+ * the date in Manila. `full` tells whether the bank has enough questions for the largest size.
+ */
 export const mockList = z.object({
   now: z.iso.datetime(),
   open: z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int(), deadline: z.iso.datetime() }).nullable(),
-  last: z.object({ id: z.uuid(), correct: z.number().int(), total: z.number().int() }).nullable(),
+  last: ended.nullable(),
+  older: z.array(ended.extend({ endedOn: z.iso.date() })),
+  full: z.boolean(),
 });
 export type MockList = z.infer<typeof mockList>;

@@ -162,10 +162,15 @@ export interface Solved {
   source: Explanation['source'];
 }
 
-/** The only place that turns the secret part of a question into something she may see. */
-export function explain({ options, solution, trap, source }: Solved, chosen: number): Explanation {
+/**
+ * The only place that turns the secret part of a question into something she may see. `chosen` is null for one that she
+ * left blank in a mock that has ended.
+ */
+export function explain<Chosen extends number | null>(
+  { options, solution, trap, source }: Solved, chosen: Chosen,
+): Omit<Explanation, 'chosen'> & { chosen: Chosen } {
   return {
-    ...grade(options, chosen),
+    ...grade(options, chosen ?? 0), // no option has the position 0
     chosen,
     rationales: Object.fromEntries(options.map((option, index) => [index + 1, option.rationale])),
     solution,

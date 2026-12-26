@@ -128,7 +128,7 @@ test('a bad mock request is refused before the database is used', async () => {
   const id = crypto.randomUUID();
   const change = { questionId: id, chosen: 1, flagged: true, ms: 10, at: '2027-01-03T16:00:00.000Z' };
   const bad: [string, string, unknown[]][] = [
-    ['POST', '', [{}, { id }, { id, count: 49 }, { id, count: 150 }, { id, count: '50' }, { id: 'x', count: 50 }, { count: 50 }]],
+    ['POST', '', [{}, { id }, { id, count: 49 }, { id, count: 100 }, { id, count: 151 }, { id, count: '50' }, { id: 'x', count: 50 }, { count: 50 }]],
     ['PUT', `/${id}/draft`, [
       {}, { changes: {} }, { changes: [] }, { changes: Array(151).fill(change) }, change,
       ...[
