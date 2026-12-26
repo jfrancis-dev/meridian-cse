@@ -7,6 +7,7 @@ import type { NewSession, QuizSession } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
 import { contents } from '../../lessons/contents';
 import { asksOf } from './steps/gaps';
+import type { HighlightStep } from './steps/highlight';
 import { Moments, type Moment } from '../moments';
 
 const slug = 'must-be-true';
@@ -48,7 +49,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -529,7 +530,7 @@ test('"Which way does “if” point?" is finished by clicks, and a refresh retu
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
-test.each(['same-size-pieces', 'what-is-left', 'look-at-gaps', 'jump-or-percent', 'beside-its-word', 'who-is-she'] as const)('%s is finished by clicks, and a refresh returns to the first part of its puzzle', async (slug) => {
+test.each(['same-size-pieces', 'what-is-left', 'look-at-gaps', 'jump-or-percent', 'beside-its-word', 'who-is-she', 'sentence-proves'] as const)('%s is finished by clicks, and a refresh returns to the first part of its puzzle', async (slug) => {
   const address = `/lessons/${slug}`;
   const steps = contents[slug];
   const page = await open(address);
@@ -552,12 +553,13 @@ test.each(['same-size-pieces', 'what-is-left', 'look-at-gaps', 'jump-or-percent'
       continue;
     }
     await page.shows(`Step ${index + 1} of ${steps.length}`);
-    if (step.kind === 'bars' || step.kind === 'gaps' || step.kind === 'order') {
+    if (step.kind === 'bars' || step.kind === 'gaps' || step.kind === 'order' || step.kind === 'highlight') {
       const asks = step.kind === 'gaps' ? asksOf(step) : step.asks;
       const last = asks.length;
       const answer = async (n: number) => {
         await says(`Part ${n + 1} of ${last}`);
-        await page.press(asks[n]!.choices.find(({ right }) => right)!.text);
+        const right = asks[n]!.choices.find(({ right }) => right)!;
+        await page.press('at' in right ? (step as HighlightStep).text[right.at]! : right.text);
         await page.press(n < last - 1 ? 'Next part' : 'Continue');
       };
       await answer(0);

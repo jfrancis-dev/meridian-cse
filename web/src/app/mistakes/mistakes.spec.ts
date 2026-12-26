@@ -293,6 +293,7 @@ describe('one mistake', () => {
     ['completion-transition', 'Lesson: Find the link before the word', '/lessons/link-first'],
     ['structure-modifier', 'Lesson: Put it beside its word', '/lessons/beside-its-word'],
     ['organize-order', 'Lesson: Who is “she”?', '/lessons/who-is-she'],
+    ['meaning-context', 'Lesson: Let the sentence prove it', '/lessons/sentence-proves'],
   ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
     const { element } = await show({ skill: { id, name: 'X' } });
     const link = element.querySelector('app-explanation + a')!;

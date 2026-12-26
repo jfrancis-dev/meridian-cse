@@ -99,6 +99,18 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
         for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
       }
     }
+    if (step.kind === 'highlight') {
+      const { prompt, text, asks } = step;
+      check(wordsIn(`${prompt} ${text.join(' ')}`) <= 40, `${name}: highlight`);
+      check(!!asks[0]?.choices.some((choice) => 'at' in choice), `${name}: no place in the first question`);
+      for (const { question, choices } of asks) {
+        check(choices.every((choice) => !('at' in choice) || text[choice.at] !== undefined), `${name}: place`);
+        const named = choices.map((choice) => ({ text: 'at' in choice ? `place ${choice.at}` : choice.text }));
+        check(isChoice(named, choices.filter(({ right }) => right).length, 4), `${name}: one right choice`);
+        for (const choice of choices)
+          check(wordsIn(`${question} ${'at' in choice ? text[choice.at] : choice.text} ${choice.feedback}`) <= 40, `${name}: choice`);
+      }
+    }
     if (step.kind !== 'sorter') continue;
     check(step.item === undefined || /^\S+$/.test(step.item), `${name}: item is one word`);
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
@@ -207,6 +219,18 @@ test('the rules find a bad lesson', () => {
       kind: 'order', prompt: 'word '.repeat(38), given: ['One', 'Two', 'Three'], line: ['?', '?', '?'],
       asks: [{ question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F', line: ['1', '2', '2'] }, { text: 'A', right: false, feedback: 'F' }] }],
     },
+    {
+      kind: 'highlight', prompt: 'word '.repeat(39), text: ['One', 'Two'],
+      asks: [
+        { question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F' }, { text: 'B', right: false, feedback: 'F' }] },
+        { question: 'Q', choices: [{ at: 0, right: true, feedback: 'F' }, { at: 0, right: false, feedback: 'F' }] },
+        { question: 'word '.repeat(20), choices: [{ at: 1, right: true, feedback: 'word '.repeat(20) }, { at: 2, right: true, feedback: 'F' }] },
+      ],
+    },
+    {
+      kind: 'highlight', prompt: 'P', text: ['1', '2', '3', '4', '5'],
+      asks: [{ question: 'Q', choices: [0, 1, 2, 3, 4].map((at) => ({ at, right: at === 0, feedback: 'F' })) }],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: item is one word', 'step 3: bucket',
@@ -222,5 +246,7 @@ test('the rules find a bad lesson', () => {
     'step 17: terms', 'step 17: long gap',
     'step 18: order', 'step 18: places', 'step 18: an open place at the end', 'step 18: one right choice', 'step 18: choice', 'step 18: one right choice',
     'step 19: order', 'step 19: each number once', 'step 19: one right choice',
+    'step 20: highlight', 'step 20: no place in the first question', 'step 20: one right choice', 'step 20: place', 'step 20: one right choice', 'step 20: choice',
+    'step 21: one right choice',
   ]);
 });

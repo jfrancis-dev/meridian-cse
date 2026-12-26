@@ -12,6 +12,7 @@ import { linkFirst } from './sentence-completion/link-first';
 import { besideItsWord } from './sentence-structure/beside-its-word';
 import { exactSentence } from './word-analogy/exact-sentence';
 import { whichWay } from './word-analogy/which-way';
+import { sentenceProves } from './word-meaning/sentence-proves';
 import { whatIsLeft } from './word-problems/what-is-left';
 
 /** The steps of each lesson in `shared/lessons.ts`. A lesson without a line here does not compile. */
@@ -29,4 +30,5 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'link-first': linkFirst,
   'beside-its-word': besideItsWord,
   'who-is-she': whoIsShe,
+  'sentence-proves': sentenceProves,
 };
