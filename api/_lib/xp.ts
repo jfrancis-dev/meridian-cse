@@ -20,12 +20,19 @@ export async function award(
   now: Date,
   difficulty = 1,
 ): Promise<number> {
-  const xp = xpFor(kind, difficulty);
+  return (await awardAll(tx, userId, kind, [{ ref, difficulty }], now)) ? xpFor(kind, difficulty) : 0;
+}
+
+/** Pays several rewards of one kind at once, and returns how many of them were not paid before. */
+export async function awardAll(
+  tx: pg.PoolClient, userId: string, kind: XpKind, rewards: { ref: string; difficulty: number }[], now: Date,
+): Promise<number> {
   // In lower case, because the API accepts a UUID in capitals too, and that would pay twice.
+  const rows = rewards.map(({ ref, difficulty }) => ({ ref: ref.toLowerCase(), xp: xpFor(kind, difficulty) }));
   const { rowCount } = await tx.query(
     `insert into learner.xp_events (user_id, kind, ref, xp, earned_at)
-     values ($1, $2, $3, $4, $5) on conflict do nothing`,
-    [userId, kind, ref.toLowerCase(), xp, now],
+     select $1, $2, ref, xp, $4 from jsonb_to_recordset($3) as r(ref text, xp int) on conflict do nothing`,
+    [userId, kind, JSON.stringify(rows), now],
   );
-  return rowCount ? xp : 0;
+  return rowCount ?? 0;
 }

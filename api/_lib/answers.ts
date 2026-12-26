@@ -3,8 +3,8 @@ import { grade } from '../../shared/grading.js';
 import type { BossResult, Explanation, Feedback, MissReason, NewAnswer, SessionResult, SubtestResult } from '../../shared/quiz.js';
 import { earnedBy } from '../../shared/xp.js';
 import { AppError } from './errors.js';
-import { recordAnswer } from './reviews.js';
-import { award } from './xp.js';
+import { recordAnswers } from './reviews.js';
+import { awardAll } from './xp.js';
 
 /** What the core needs to know about bosses. The module `path` has the rules, and `app.ts` passes them on. */
 export interface Bosses {
@@ -71,12 +71,12 @@ export interface Gradable {
 
 /**
  * The one way to grade and save answers: the attempts, her mistakes with their schedules, and the XP. The caller holds
- * the lock of the session, and knows that these questions are in it and have no answer yet. Several come in the order of
- * their question ids, because each one locks its mistake.
+ * the lock of the session, and knows that these questions are all different, are in it and have no answer yet.
  */
 export async function gradeAnswers(
   tx: pg.PoolClient, userId: string, sessionId: string, answers: (NewAnswer & Gradable)[], now: Date,
 ): Promise<void> {
+  if (answers.length === 0) return;
   const graded = answers.map(({ options, ...answer }) => ({ ...answer, correct: grade(options, answer.chosen).correct }));
   // One statement for all, because a mock has many.
   const { rowCount } = await tx.query(
@@ -89,9 +89,12 @@ export async function gradeAnswers(
     [userId, sessionId, JSON.stringify(graded), now],
   );
   if (rowCount !== graded.length) throw new AppError('invalid'); // an id is another member's
-  for (const answer of graded) {
-    const { before, after } = await recordAnswer(tx, userId, answer, now);
-    for (const { kind, ref } of earnedBy(answer, before, after)) await award(tx, userId, kind, ref, now, answer.difficulty);
+  const recorded = await recordAnswers(tx, userId, graded, now);
+  const earned = graded.flatMap((answer, i) =>
+    earnedBy(answer, recorded[i]!.before, recorded[i]!.after).map((reward) => ({ ...reward, difficulty: answer.difficulty })));
+  for (const kind of ['correct', 'review', 'mastered'] as const) {
+    const rewards = earned.filter((reward) => reward.kind === kind);
+    if (rewards.length > 0) await awardAll(tx, userId, kind, rewards, now);
   }
 }
 
