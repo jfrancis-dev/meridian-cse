@@ -54,7 +54,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference', 'constitution-president', 'ethics-gifts'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference', 'constitution-president', 'ethics-gifts', 'rights-concepts', 'rights-civil', 'environment-waste'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
     ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true } })],
     ['/api/path', () => ({ json: path })],
@@ -272,6 +272,9 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(page.locator('app-scenario .changed .fact')).toHaveText('What happened (changed): Armed rebels took two towns');
   await check('lesson-scenario');
+  [server.lesson, server.step] = ['every-person', 8];
+  await show('/lessons/every-person', 'Step 9 of 9', 'lesson-sources');
+  await expect(page.locator('app-recap a')).toHaveCount(3);
   [server.lesson, server.step] = ['must-be-true', 6];
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();

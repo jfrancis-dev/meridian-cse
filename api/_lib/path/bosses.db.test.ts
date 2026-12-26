@@ -219,6 +219,7 @@ test.concurrent('8 of 10 win and pay once, also for five requests at once, and a
 
 test.concurrent('7 of 10 lose and take nothing away, and the next try comes with the next day in Manila', async () => {
   const app = appFor(loser, '2027-01-05T23:58:00+08:00');
+  await owner.query(`insert into learner.lesson_progress (user_id, lesson_slug, completed_at) values ($1, 'what-next', '2027-01-05')`, [loser]);
   await practised(loser, 'environment', 20, '2027-01-05T09:00:00+08:00');
   await owner.query(`insert into learner.xp_events (user_id, kind, ref, xp, earned_at) values ($1, 'correct', 'x', 10, '2027-01-05')`, [loser]);
   const boss = await app.begin('environment');

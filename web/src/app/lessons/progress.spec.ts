@@ -224,6 +224,10 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'martial-law', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: A gift by any other name', link: '/lessons/gift-or-favor', minutes: 8, started: false });
   saved.push({ slug: 'gift-or-favor', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Every person, or only citizens?', link: '/lessons/every-person', minutes: 8, started: false });
+  saved.push({ slug: 'every-person', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: What happens to it next?', link: '/lessons/what-next', minutes: 7, started: false });
+  saved.push({ slug: 'what-next', ...at(0, true) });
   expect(await next!()).toBeNull();
 });
 

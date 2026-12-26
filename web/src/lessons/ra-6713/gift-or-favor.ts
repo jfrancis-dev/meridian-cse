@@ -1,6 +1,6 @@
 import type { Step } from '../../app/lessons/step-kinds';
 
-/** The facts are from the Republic Act No. 6713. The comment above a step says where. */
+/** The facts are from Republic Act No. 6713. The comment above a step says where. */
 export const giftOrFavor: readonly Step[] = [
   // Sections 3(c), 3(d) and 7(d)
   {

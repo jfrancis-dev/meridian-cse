@@ -5,7 +5,9 @@ import { takeItAway } from './assumptions/take-it-away';
 import { sameSizePieces } from './basic-operations/same-size-pieces';
 import { martialLaw } from './constitution/martial-law';
 import { jumpOrPercent } from './data-interpretation/jump-or-percent';
+import { whatNext } from './environment/what-next';
 import { realSubject } from './error-recognition/real-subject';
+import { everyPerson } from './human-rights/every-person';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
 import { lookAtGaps } from './number-sequence/look-at-gaps';
@@ -39,4 +41,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'point-to-proof': pointToProof,
   'martial-law': martialLaw,
   'gift-or-favor': giftOrFavor,
+  'every-person': everyPerson,
+  'what-next': whatNext,
 };

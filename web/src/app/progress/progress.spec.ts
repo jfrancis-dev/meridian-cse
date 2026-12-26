@@ -165,6 +165,8 @@ test.each([
   ['Reading comprehension', 'Lesson: Point to the proof', '/lessons/point-to-proof'],
   ['Constitution', 'Lesson: What stops under martial law?', '/lessons/martial-law'],
   ['RA 6713', 'Lesson: A gift by any other name', '/lessons/gift-or-favor'],
+  ['Human rights', 'Lesson: Every person, or only citizens?', '/lessons/every-person'],
+  ['Environment', 'Lesson: What happens to it next?', '/lessons/what-next'],
 ])('the topic %s leads to its lesson', async (name, lesson, address) => {
   reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted(name, 0), { missed: false })] }] });
   const page = await loaded();

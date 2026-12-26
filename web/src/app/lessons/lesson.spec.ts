@@ -49,7 +49,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'], constitution: ['constitution-president'], 'ra-6713': ['ethics-gifts'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'], constitution: ['constitution-president'], 'ra-6713': ['ethics-gifts'], 'human-rights': ['rights-concepts', 'rights-civil'], environment: ['environment-waste'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -620,7 +620,7 @@ test('"Find the link before the word" is finished by clicks, and a refresh retur
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
-test.each(['martial-law', 'gift-or-favor'] as const)('%s is finished by clicks, a refresh returns to the same step, and it ends with its sources', async (slug) => {
+test.each(['martial-law', 'gift-or-favor', 'every-person', 'what-next'] as const)('%s is finished by clicks, a refresh returns to the same step, and it ends with its sources', async (slug) => {
   const address = `/lessons/${slug}`;
   const steps = contents[slug];
   const page = await open(address);

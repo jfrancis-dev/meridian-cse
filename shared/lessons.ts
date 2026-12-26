@@ -31,6 +31,8 @@ export const lessons = [
   { slug: 'point-to-proof', topic: 'reading-comprehension', skills: ['reading-inference'], title: 'Point to the proof', minutes: 8 },
   { slug: 'martial-law', topic: 'constitution', skills: ['constitution-president'], title: 'What stops under martial law?', minutes: 8 },
   { slug: 'gift-or-favor', topic: 'ra-6713', skills: ['ethics-gifts'], title: 'A gift by any other name', minutes: 8 },
+  { slug: 'every-person', topic: 'human-rights', skills: ['rights-concepts', 'rights-civil'], title: 'Every person, or only citizens?', minutes: 8 },
+  { slug: 'what-next', topic: 'environment', skills: ['environment-waste'], title: 'What happens to it next?', minutes: 7 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];
