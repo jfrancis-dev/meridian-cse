@@ -13,9 +13,9 @@ const textsIn = (value: unknown): string[] => {
 };
 
 const isPair = (text: string) => /^[^\s:][^:]* : [^\s:][^:]*$/.test(text);
-/** 2 or 3 different texts, of which one is right. */
-const isChoice = (choices: { text: string }[], right: number) =>
-  [2, 3].includes(choices.length) && new Set(choices.map(({ text }) => text)).size === choices.length && right === 1;
+/** 2 different texts or more, at most `most`, of which one is right. */
+const isChoice = (choices: { text: string }[], right: number, most = 3) =>
+  choices.length >= 2 && choices.length <= most && new Set(choices.map(({ text }) => text)).size === choices.length && right === 1;
 
 /** What is wrong with a lesson (PLAN section 7). */
 function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[]): string[] {
@@ -82,6 +82,20 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       check(gapsBetween(terms).every((known) => Math.abs(known) < 10) && step.gaps.every(({ value }) => Math.abs(value) < 100), `${name}: long gap`);
       for (const { question, choices } of asksOf(step)) {
         check(isChoice(choices, choices.filter(({ right }) => right).length), `${name}: one right choice`);
+        for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
+      }
+    }
+    if (step.kind === 'order') {
+      const { prompt, given, line, asks } = step;
+      const choices = asks.flatMap(({ choices }) => choices);
+      check(wordsIn(`${prompt} ${(given ?? line).join(' ')}`) <= 40, `${name}: order`);
+      check([3, 4].includes(line.length) && choices.every((choice) => !choice.line || choice.line.length === line.length), `${name}: places`);
+      const last = choices.filter((choice) => choice.right && choice.line).at(-1)?.line ?? line;
+      check(!last.includes('?'), `${name}: an open place at the end`);
+      if (given && last.every((part) => /^\d$/.test(part)))
+        check([...last].sort().join() === given.map((_, index) => index + 1).join(), `${name}: each number once`);
+      for (const { question, choices } of asks) {
+        check(isChoice(choices, choices.filter(({ right }) => right).length, 4), `${name}: one right choice`);
         for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
       }
     }
@@ -182,6 +196,17 @@ test('the rules find a bad lesson', () => {
       gaps: [{ value: 7, feedback: 'F' }, { value: 100, feedback: 'F' }],
       next: [{ value: 105, feedback: 'F' }, { value: 98, feedback: 'F' }],
     },
+    {
+      kind: 'order', prompt: 'word '.repeat(39), line: ['a', '?'],
+      asks: [
+        { question: 'word '.repeat(20), choices: [{ text: 'A', right: true, feedback: 'word '.repeat(20), line: ['a', 'b', '?'] }] },
+        { question: 'Q', choices: [1, 2, 3, 4, 5].map((n) => ({ text: `${n}`, right: n === 1, feedback: 'F' })) },
+      ],
+    },
+    {
+      kind: 'order', prompt: 'word '.repeat(38), given: ['One', 'Two', 'Three'], line: ['?', '?', '?'],
+      asks: [{ question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F', line: ['1', '2', '2'] }, { text: 'A', right: false, feedback: 'F' }] }],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: item is one word', 'step 3: bucket',
@@ -195,5 +220,7 @@ test('the rules find a bad lesson', () => {
     'step 12: pieces', 'step 13: pieces', 'step 14: pieces', 'step 15: pieces',
     'step 16: gaps', 'step 16: terms', 'step 16: long gap', 'step 16: one right choice', 'step 16: one right choice', 'step 16: choice',
     'step 17: terms', 'step 17: long gap',
+    'step 18: order', 'step 18: places', 'step 18: an open place at the end', 'step 18: one right choice', 'step 18: choice', 'step 18: one right choice',
+    'step 19: order', 'step 19: each number once', 'step 19: one right choice',
   ]);
 });

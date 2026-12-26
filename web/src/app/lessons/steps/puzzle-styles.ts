@@ -1,4 +1,4 @@
-/** The look that the puzzles `argument`, `relation`, `venn`, `switch`, `bars` and `gaps` share, with the questions of `asks`: what is given, one card at a time, its answers and the reply. */
+/** The look that the puzzles `argument`, `relation`, `venn`, `switch`, `bars`, `gaps` and `order` share, with the questions of `asks`: what is given, one card at a time, its answers and the reply. */
 export const puzzleStyles = `
   :host,
   .after {

@@ -44,6 +44,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'number-sequence', skills: [{ id: 'sequence-changing', live: 10 }] },
         { id: 'data-interpretation', skills: [{ id: 'data-percent', live: 10 }] },
         { id: 'sentence-completion', skills: [{ id: 'completion-transition', live: 10 }] },
+        { id: 'sentence-structure', skills: [{ id: 'structure-modifier', live: 10 }] },
+        { id: 'paragraph-organization', skills: [{ id: 'organize-order', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -1040,8 +1042,8 @@ const brokenCells = (page: Page) =>
     }).map((cell) => cell.textContent),
   );
 
-/** A step with bars or with gaps: both have a drawing beside their questions. */
-const barsStep = (page: Page) => page.locator('app-bars, app-gaps');
+/** A step with bars, with gaps or with an order: each has a drawing beside its questions. */
+const barsStep = (page: Page) => page.locator('app-bars, app-gaps, app-order');
 const barsReply = (page: Page) => barsStep(page).getByRole('status');
 /** The choices of each question, by step. The right one is the last here. */
 const pieces: Record<number, string[][]> = {
@@ -1058,8 +1060,15 @@ const gaps: Record<number, string[][]> = {
   1: [['+8', '+16', '+10'], ['10', '32', '34']],
   3: [['−3', '−5', '−1'], ['27', '23', '25']],
 };
+/** The first step of each lesson with an order. */
+const orders: Record<string, string[][]> = {
+  'beside-its-word': [['The table', 'The man'], ['At the start', 'At the end', 'After “a table”']],
+  'who-is-she': [
+    ['Sentence 1', 'Sentence 3', 'Sentence 4', 'Sentence 2'], ['Sentence 3', 'Sentence 4', 'Sentence 1'], ['Sentence 3', 'Sentence 4'],
+  ],
+};
 const jumps = [['20%', '200%', '100%'], ['130%', '23%', '30%'], ['The choir', 'The chess club']];
-/** Where the parts of a `bars` or `gaps` step are. `all`: the drawing with the card and its choices, `places`: of the choices on the page. */
+/** Where the parts of such a step are. `all`: the drawing with the card and its choices, `places`: of the given texts and the choices on the page. */
 const barsParts = (page: Page) =>
   barsStep(page).evaluate((root) => {
     const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
@@ -1070,7 +1079,7 @@ const barsParts = (page: Page) =>
       isBeside: drawing.right <= card.left,
       after: { top: after.top, bottom: after.bottom },
       // In the layout, because a button that was tapped is still moving back.
-      places: [...root.querySelectorAll<HTMLElement>('.answers button')].map((button) => {
+      places: [...root.querySelectorAll<HTMLElement>('.given, .answers button')].map((button) => {
         let [x, y] = [0, 0];
         for (let at: HTMLElement | null = button; at; at = at.offsetParent as HTMLElement | null) [x, y] = [x + at.offsetLeft, y + at.offsetTop];
         return [x, y, button.offsetWidth, button.offsetHeight].join(' ');
@@ -1257,6 +1266,21 @@ for (const size of [100, 200])
     }
     await show('jump-or-percent', 1);
     await solveBars(page, jumps, false, fits);
+  });
+
+for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390, 100]] as const)
+  test(`the sentences to put in order work by tap at ${width}px, with text at ${size}%`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    for (const [lesson, asks] of Object.entries(orders)) {
+      await stub(page, 0, lesson); // the newest stub answers
+      await open(page, 'Step 1 of 7', `/lessons/${lesson}`);
+      await page.addStyleTag({ content: `:root { font-size: ${size}% !important }` });
+      await solveBars(page, asks, false, size === 100 ? barsFit : largeBarsFit);
+      expect((await barsParts(page)).isBeside).toBe(width >= 768);
+      const { faint, small, faintBorders } = await measure(page, 'app-order');
+      expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+    }
   });
 
 test('if the lesson files cannot load, it says so, and "Try again" loads them', async ({ page }) => {

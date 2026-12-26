@@ -24,6 +24,8 @@ export const lessons = [
   { slug: 'look-at-gaps', topic: 'number-sequence', skills: ['sequence-changing'], title: 'Look at the gaps', minutes: 7 },
   { slug: 'jump-or-percent', topic: 'data-interpretation', skills: ['data-percent'], title: 'Big jump or big percent?', minutes: 8 },
   { slug: 'link-first', topic: 'sentence-completion', skills: ['completion-transition'], title: 'Find the link before the word', minutes: 7 },
+  { slug: 'beside-its-word', topic: 'sentence-structure', skills: ['structure-modifier'], title: 'Put it beside its word', minutes: 7 },
+  { slug: 'who-is-she', topic: 'paragraph-organization', skills: ['organize-order'], title: 'Who is “she”?', minutes: 8 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

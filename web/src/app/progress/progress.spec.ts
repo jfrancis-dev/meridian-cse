@@ -157,6 +157,8 @@ test.each([
   ['Number sequence', 'Lesson: Look at the gaps', '/lessons/look-at-gaps'],
   ['Data interpretation', 'Lesson: Big jump or big percent?', '/lessons/jump-or-percent'],
   ['Sentence completion', 'Lesson: Find the link before the word', '/lessons/link-first'],
+  ['Sentence structure', 'Lesson: Put it beside its word', '/lessons/beside-its-word'],
+  ['Paragraph organization', 'Lesson: Who is “she”?', '/lessons/who-is-she'],
 ])('the topic %s leads to its lesson', async (name, lesson, address) => {
   reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted(name, 0), { missed: false })] }] });
   const page = await loaded();

@@ -51,7 +51,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
     ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true } })],
     ['/api/path', () => ({ json: path })],
@@ -249,6 +249,11 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   await expect(page.locator('app-gaps [role=status]')).toContainText('✗');
   await look(page);
   await check('lesson-gaps');
+  await page.goto('/lessons/who-is-she');
+  await button(page, 'Sentence 4').tap();
+  await expect(page.locator('app-order [role=status]')).toContainText('✗');
+  await look(page);
+  await check('lesson-order');
   server.step = 6;
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();

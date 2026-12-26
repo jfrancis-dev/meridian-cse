@@ -7,7 +7,9 @@ import { jumpOrPercent } from './data-interpretation/jump-or-percent';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
 import { lookAtGaps } from './number-sequence/look-at-gaps';
+import { whoIsShe } from './paragraph-organization/who-is-she';
 import { linkFirst } from './sentence-completion/link-first';
+import { besideItsWord } from './sentence-structure/beside-its-word';
 import { exactSentence } from './word-analogy/exact-sentence';
 import { whichWay } from './word-analogy/which-way';
 import { whatIsLeft } from './word-problems/what-is-left';
@@ -25,4 +27,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'look-at-gaps': lookAtGaps,
   'jump-or-percent': jumpOrPercent,
   'link-first': linkFirst,
+  'beside-its-word': besideItsWord,
+  'who-is-she': whoIsShe,
 };
