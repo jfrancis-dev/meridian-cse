@@ -154,6 +154,8 @@ test('a topic leads to its practice, its lessons and its mistakes, if there are 
 test.each([
   ['Basic operations', 'Lesson: Same-size pieces first', '/lessons/same-size-pieces'],
   ['Word problems', 'Lesson: Percent of what is left', '/lessons/what-is-left'],
+  ['Number sequence', 'Lesson: Look at the gaps', '/lessons/look-at-gaps'],
+  ['Data interpretation', 'Lesson: Big jump or big percent?', '/lessons/jump-or-percent'],
 ])('the topic %s leads to its lesson', async (name, lesson, address) => {
   reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted(name, 0), { missed: false })] }] });
   const page = await loaded();

@@ -6,6 +6,7 @@ import type { LessonPlace } from '../../../../shared/lesson-progress';
 import type { NewSession, QuizSession } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
 import { contents } from '../../lessons/contents';
+import { asksOf } from './steps/gaps';
 import { Moments, type Moment } from '../moments';
 
 const slug = 'must-be-true';
@@ -47,7 +48,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -528,7 +529,7 @@ test('"Which way does “if” point?" is finished by clicks, and a refresh retu
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
-test.each(['same-size-pieces', 'what-is-left'] as const)('%s is finished by clicks, and a refresh returns to the first part of its puzzle', async (slug) => {
+test.each(['same-size-pieces', 'what-is-left', 'look-at-gaps', 'jump-or-percent'] as const)('%s is finished by clicks, and a refresh returns to the first part of its puzzle', async (slug) => {
   const address = `/lessons/${slug}`;
   const steps = contents[slug];
   const page = await open(address);
@@ -551,11 +552,12 @@ test.each(['same-size-pieces', 'what-is-left'] as const)('%s is finished by clic
       continue;
     }
     await page.shows(`Step ${index + 1} of ${steps.length}`);
-    if (step.kind === 'bars') {
-      const last = step.asks.length;
+    if (step.kind === 'bars' || step.kind === 'gaps') {
+      const asks = step.kind === 'bars' ? step.asks : asksOf(step);
+      const last = asks.length;
       const answer = async (n: number) => {
         await says(`Part ${n + 1} of ${last}`);
-        await page.press(step.asks[n]!.choices.find(({ right }) => right)!.text);
+        await page.press(asks[n]!.choices.find(({ right }) => right)!.text);
         await page.press(n < last - 1 ? 'Next part' : 'Continue');
       };
       await answer(0);
@@ -563,7 +565,7 @@ test.each(['same-size-pieces', 'what-is-left'] as const)('%s is finished by clic
       await refresh();
       await page.shows(`Step ${index + 1} of ${steps.length}`);
       refreshed++;
-      for (const n of step.asks.keys()) await answer(n);
+      for (const n of asks.keys()) await answer(n);
     } else await page.press(index < steps.length - 1 ? 'Continue' : 'Finish lesson');
   }
   await page.shows('Lesson finished');

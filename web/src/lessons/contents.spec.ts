@@ -1,6 +1,7 @@
 import { lessons, type LessonInfo } from '../../../shared/lessons';
 import type { Step } from '../app/lessons/step-kinds';
 import type { Bar } from '../app/lessons/steps/bars';
+import { asksOf, gapsBetween } from '../app/lessons/steps/gaps';
 import { layouts } from '../app/lessons/steps/venn';
 import { contents } from './contents';
 
@@ -70,6 +71,16 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       check(drawings.flat().every(({ text }) => text.length <= 26), `${name}: long text of a bar`);
       check(drawings.flat().every(({ size, pieces, filled }) => size >= 0 && filled >= 0 && filled <= pieces && pieces >= 1 && pieces <= 15), `${name}: pieces`);
       for (const { question, choices } of asks) {
+        check(isChoice(choices, choices.filter(({ right }) => right).length), `${name}: one right choice`);
+        for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
+      }
+    }
+    if (step.kind === 'gaps') {
+      const { prompt, terms, gap } = step;
+      check(wordsIn(`${prompt} ${terms.join(' ')}`) <= 40, `${name}: gaps`);
+      check(terms.length === 5 && [...terms, terms.at(-1)! + gap].every((term) => term >= 0 && term < 100), `${name}: terms`);
+      check(gapsBetween(terms).every((known) => Math.abs(known) < 10) && step.gaps.every(({ value }) => Math.abs(value) < 100), `${name}: long gap`);
+      for (const { question, choices } of asksOf(step)) {
         check(isChoice(choices, choices.filter(({ right }) => right).length), `${name}: one right choice`);
         for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
       }
@@ -160,6 +171,16 @@ test('the rules find a bad lesson', () => {
       kind: 'bars', prompt: 'P', bars: [bar()],
       asks: [{ question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F', bars: [bar(wrong)] }, { text: 'B', right: false, feedback: 'F' }] }],
     })),
+    {
+      kind: 'gaps', prompt: 'word '.repeat(37), terms: [1, 2, 13, 14], gap: 2,
+      gaps: [{ value: 2, feedback: 'F' }, { value: 2, feedback: 'F' }],
+      next: [{ value: 15, feedback: 'word '.repeat(34) }, { value: 17, feedback: 'F' }],
+    },
+    {
+      kind: 'gaps', prompt: 'P', terms: [70, 77, 84, 91, 98], gap: 7,
+      gaps: [{ value: 7, feedback: 'F' }, { value: 100, feedback: 'F' }],
+      next: [{ value: 105, feedback: 'F' }, { value: 98, feedback: 'F' }],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
@@ -171,5 +192,7 @@ test('the rules find a bad lesson', () => {
     'step 10: switch', 'step 10: states', "step 10: one can tell and one can't", 'step 10: a sighting twice', 'step 10: sighting',
     'step 11: bars', 'step 11: number of bars', 'step 11: long text of a bar', 'step 11: one right choice', 'step 11: one right choice', 'step 11: choice',
     'step 12: pieces', 'step 13: pieces', 'step 14: pieces', 'step 15: pieces',
+    'step 16: gaps', 'step 16: terms', 'step 16: long gap', 'step 16: one right choice', 'step 16: one right choice', 'step 16: choice',
+    'step 17: terms', 'step 17: long gap',
   ]);
 });

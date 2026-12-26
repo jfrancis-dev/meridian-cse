@@ -36,25 +36,27 @@ const unknown = 'Can’t tell';
     </div>
     <div class="halves">
       <div>
-        <table>
-          <thead>
-            <tr>
-              @for (part of step().parts; track $index) {
-                <th scope="col">{{ part.name }}</th>
-              }
-              <th scope="col">Rule</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track $index) {
+        <div class="table">
+          <table>
+            <thead>
               <tr>
-                <td>{{ row.first }}</td>
-                <td>{{ row.second }}</td>
-                <td>{{ row.result }}</td>
+                @for (part of step().parts; track $index) {
+                  <th scope="col">{{ part.name }}</th>
+                }
+                <th scope="col">Rule</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (row of rows(); track $index) {
+                <tr>
+                  <td>{{ row.first }}</td>
+                  <td>{{ row.second }}</td>
+                  <td>{{ row.result }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
       <div>
         @if (testing()) {
@@ -99,10 +101,13 @@ const unknown = 'Can’t tell';
   styles: [
     puzzleStyles,
     `
+      /* With enlarged text the table scrolls, so that its words stay whole. */
+      .table {
+        overflow-x: auto;
+      }
       table {
         width: 100%;
         border-collapse: collapse;
-        overflow-wrap: anywhere;
       }
       th,
       td {

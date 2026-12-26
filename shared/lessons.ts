@@ -21,6 +21,8 @@ export const lessons = [
   { slug: 'if-then', topic: 'logic', skills: ['logic-conditional'], title: 'Which way does “if” point?', minutes: 8 },
   { slug: 'same-size-pieces', topic: 'basic-operations', skills: ['operations-fraction'], title: 'Same-size pieces first', minutes: 8 },
   { slug: 'what-is-left', topic: 'word-problems', skills: ['problems-percent'], title: 'Percent of what is left', minutes: 8 },
+  { slug: 'look-at-gaps', topic: 'number-sequence', skills: ['sequence-changing'], title: 'Look at the gaps', minutes: 7 },
+  { slug: 'jump-or-percent', topic: 'data-interpretation', skills: ['data-percent'], title: 'Big jump or big percent?', minutes: 8 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

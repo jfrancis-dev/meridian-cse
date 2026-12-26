@@ -41,6 +41,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'logic', skills: ['logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) },
         { id: 'basic-operations', skills: [{ id: 'operations-fraction', live: 10 }] },
         { id: 'word-problems', skills: [{ id: 'problems-percent', live: 10 }] },
+        { id: 'number-sequence', skills: [{ id: 'sequence-changing', live: 10 }] },
+        { id: 'data-interpretation', skills: [{ id: 'data-percent', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -1006,16 +1008,39 @@ test('the switches work by keyboard alone on a phone on its side, and fit with t
   await solve(async () => {
     expect(await pageFits(page)).toBe(true);
     const cut = await switchStep(page).evaluate((root) =>
-      [...root.querySelectorAll('p, h2, button, div, table, th, td')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
+      [...root.querySelectorAll('p, h2, button, div:not(.table), table, th, td')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent),
     );
     expect(cut).toEqual([]);
+    expect(await brokenCells(page)).toEqual([]);
     const { after, height } = await switchParts(page);
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });
+  server.place = null;
+  await open(page, 'Step 1 of 7', '/lessons/if-then');
+  await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
+  for (const cell of await switchStep(page).locator('th, td').all()) {
+    await cell.evaluate((e) => e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
+    const isSeen = await cell.evaluate((e) => {
+      const [own, around] = [e.getBoundingClientRect(), e.closest('.table')!.getBoundingClientRect()];
+      return own.left >= around.left - 1 && own.right <= around.right + 1 && own.top >= 0 && own.bottom <= innerHeight;
+    });
+    expect(isSeen, (await cell.textContent())!).toBe(true);
+  }
 });
 
-const barsStep = (page: Page) => page.locator('app-bars');
+/** The cells of the switches' table that hold one word on more than one line. */
+const brokenCells = (page: Page) =>
+  switchStep(page).evaluate((root) =>
+    [...root.querySelectorAll('th, td')].filter((cell) => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      return !/\s/.test(cell.textContent!.trim()) && new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1;
+    }).map((cell) => cell.textContent),
+  );
+
+/** A step with bars or with gaps: both have a drawing beside their questions. */
+const barsStep = (page: Page) => page.locator('app-bars, app-gaps');
 const barsReply = (page: Page) => barsStep(page).getByRole('status');
 /** The choices of each question, by step. The right one is the last here. */
 const pieces: Record<number, string[][]> = {
@@ -1028,7 +1053,12 @@ const percents: Record<number, string[][]> = {
   3: [['20%', '120%', '80%'], ['₱480', '₱420', '₱500']],
   6: [['₱250', '₱300'], ['₱200', '₱250', '₱150']],
 };
-/** Where the parts of a `bars` step are. `all`: the drawing with the card and its choices, `places`: of the choices on the page. */
+const gaps: Record<number, string[][]> = {
+  1: [['+8', '+16', '+10'], ['10', '32', '34']],
+  3: [['−3', '−5', '−1'], ['27', '23', '25']],
+};
+const jumps = [['20%', '200%', '100%'], ['130%', '23%', '30%'], ['The choir', 'The chess club']];
+/** Where the parts of a `bars` or `gaps` step are. `all`: the drawing with the card and its choices, `places`: of the choices on the page. */
 const barsParts = (page: Page) =>
   barsStep(page).evaluate((root) => {
     const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
@@ -1056,8 +1086,38 @@ async function barsFit(page: Page) {
   expect(cut).toEqual([]);
   expect(await pageFits(page)).toBe(true);
 }
+/** With text at 200% the drawing and the choices need more than one screen, but the reply starts on it and nothing is cut. */
+async function largeBarsFit(page: Page) {
+  expect(await pageFits(page)).toBe(true);
+  const { after, height, cut } = await barsParts(page);
+  expect(cut).toEqual([]);
+  expect(after.top).toBeGreaterThanOrEqual(0);
+  expect(after.top).toBeLessThan(height - 48); // its first line
+}
+/** The texts in the drawing of the gaps that lie on each other. */
+const overlaps = (page: Page) =>
+  page.locator('app-gaps .drawing').evaluate((drawing) => {
+    const texts = [...drawing.querySelectorAll('span, .number')].map((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      return { text: e.textContent, box: range.getBoundingClientRect() };
+    });
+    return texts.flatMap((a, i) => texts.slice(i + 1).filter(({ box }) =>
+      box.left < a.box.right && a.box.left < box.right && box.top < a.box.bottom && a.box.top < box.bottom,
+    ).map((b) => `${a.text} ${b.text}`));
+  });
+/** The gaps that don't stand in the middle between their two numbers. */
+const misplaced = (page: Page) =>
+  page.locator('app-gaps .drawing').evaluate((drawing) => {
+    const middles = (selector: string) => [...drawing.querySelectorAll(selector)].map((e) => {
+      const { left, right } = e.getBoundingClientRect();
+      return (left + right) / 2;
+    });
+    const numbers = middles('.number');
+    return middles('.size').flatMap((x, i) => (Math.abs(x - (numbers[i]! + numbers[i + 1]!) / 2) > 1 ? [i] : []));
+  });
 /** Taps every wrong choice of each question, then the right one. No choice moves. */
-async function solveBars(page: Page, asks: string[][], doubled = false) {
+async function solveBars(page: Page, asks: string[][], doubled = false, check = barsFit) {
   for (const [index, choices] of asks.entries()) {
     await expect(page.getByText(`Part ${index + 1} of ${asks.length}`)).toBeVisible();
     await expect(barsReply(page)).toHaveText('');
@@ -1068,7 +1128,7 @@ async function solveBars(page: Page, asks: string[][], doubled = false) {
       if (doubled && right) await doubleTap(page, text, [60, 200, 300][index]!);
       else await button(page, text).tap();
       await expect(barsReply(page)).toContainText(right ? `✓ ${text}.` : `✗ Not “${text}”.`);
-      await barsFit(page);
+      await check(page);
       expect((await barsParts(page)).places, text).toEqual(places);
     }
     if (index === asks.length - 1) break;
@@ -1171,14 +1231,32 @@ test('the bars work by keyboard alone on a phone on its side, and fit with text 
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
   await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
-  await solve(async () => {
-    expect(await pageFits(page)).toBe(true);
-    const { after, height, cut } = await barsParts(page);
-    expect(cut).toEqual([]);
-    expect(after.top).toBeGreaterThanOrEqual(0);
-    expect(after.top).toBeLessThan(height - 48); // its first line
-  });
+  await solve(() => largeBarsFit(page));
 });
+
+for (const size of [100, 200])
+  test(`the gaps and a drawing of four bars work by tap on a phone, with text at ${size}%`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 375, height: 667 });
+    const fits = size === 100 ? barsFit : largeBarsFit;
+    const show = async (lesson: string, step: number) => {
+      await stub(page, step - 1, lesson); // the newest stub answers
+      await open(page, `Step ${step} of 7`, `/lessons/${lesson}`);
+      await page.addStyleTag({ content: `:root { font-size: ${size}% !important }` });
+    };
+    for (const step of [1, 3]) {
+      await show('look-at-gaps', step);
+      await solveBars(page, gaps[step]!, false, async () => {
+        await fits(page);
+        expect(await overlaps(page)).toEqual([]);
+        expect(await misplaced(page)).toEqual([]);
+      });
+      const { faint, small, faintBorders } = await measure(page, 'app-gaps');
+      expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+    }
+    await show('jump-or-percent', 1);
+    await solveBars(page, jumps, false, fits);
+  });
 
 test('if the lesson files cannot load, it says so, and "Try again" loads them', async ({ page }) => {
   for (const colorScheme of ['light', 'dark'] as const) {

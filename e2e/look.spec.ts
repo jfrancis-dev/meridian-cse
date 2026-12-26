@@ -51,7 +51,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
     ['/api/path', () => ({ json: path })],
     ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
@@ -239,6 +239,11 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(page.locator('app-bars [role=status]')).toContainText('✗');
   await check('lesson-bars');
+  await page.goto('/lessons/look-at-gaps');
+  await button(page, '+16').tap();
+  await expect(page.locator('app-gaps [role=status]')).toContainText('✗');
+  await look(page);
+  await check('lesson-gaps');
   server.step = 6;
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();

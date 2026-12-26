@@ -204,6 +204,10 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'same-size-pieces', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Percent of what is left', link: '/lessons/what-is-left', minutes: 8, started: false });
   saved.push({ slug: 'what-is-left', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Look at the gaps', link: '/lessons/look-at-gaps', minutes: 7, started: false });
+  saved.push({ slug: 'look-at-gaps', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Big jump or big percent?', link: '/lessons/jump-or-percent', minutes: 8, started: false });
+  saved.push({ slug: 'jump-or-percent', ...at(0, true) });
   expect(await next!()).toBeNull();
 });
 

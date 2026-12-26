@@ -329,7 +329,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
 | XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons, bosses. Planned: mock |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
-| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and eight lessons |
+| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and ten lessons |
 | Diagnostic, in the app "starting test" | `SPEC.md` 2 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: once, 40 questions |
 | Daily plan | `PLAN.md` 6, `SPEC.md` 10 | `shared/plan.ts`, `api/_lib/today.ts`, `web/src/app/day-plan.ts` | Built |
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |

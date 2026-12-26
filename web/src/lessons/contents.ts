@@ -3,8 +3,10 @@ import type { Step } from '../app/lessons/step-kinds';
 import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
 import { sameSizePieces } from './basic-operations/same-size-pieces';
+import { jumpOrPercent } from './data-interpretation/jump-or-percent';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
+import { lookAtGaps } from './number-sequence/look-at-gaps';
 import { exactSentence } from './word-analogy/exact-sentence';
 import { whichWay } from './word-analogy/which-way';
 import { whatIsLeft } from './word-problems/what-is-left';
@@ -19,4 +21,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'if-then': ifThen,
   'same-size-pieces': sameSizePieces,
   'what-is-left': whatIsLeft,
+  'look-at-gaps': lookAtGaps,
+  'jump-or-percent': jumpOrPercent,
 };
