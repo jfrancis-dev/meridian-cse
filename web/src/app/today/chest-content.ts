@@ -3,6 +3,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 import { newRuleFrom, type SurpriseKind } from '../../../../shared/chest';
 import { Moments } from '../moments';
 import { Chest } from './chest';
+import { ChestDrawing } from './chest-drawing';
 import { StickerArt } from './stickers';
 
 const headings: Record<SurpriseKind, string> = {
@@ -18,20 +19,15 @@ const counted = (count: number, one: string, more: string) => (count > 0 ? [`${c
  * because she gets them from the one who gave them, and that can be later.
  */
 @Component({
-  imports: [DatePipe, StickerArt],
+  imports: [ChestDrawing, DatePipe, StickerArt],
   selector: 'app-chest-content',
   template: `
     @if (chest.last(); as last) {
-      <section class="panel" aria-labelledby="chest">
+      <section class="panel newest" aria-labelledby="chest">
         @if (last.sticker) {
           <app-sticker-art [sticker]="last.sticker" />
         } @else {
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path class="box" d="M12 34h40v24H12z" />
-            <path class="box" d="M7 21l37-10 2.3 8.6-37 10z" />
-            <path d="M32 34v24M27.500 15.500l2.300 8.700M25 15.500c-6-7-14-3-11 1 2 2.500 6 1 11-1zm0 0c1.500-9 10-9.500 9.500-4.500-.5 3-5 3.500-9.500 4.500z" />
-            <path d="M46 30l3-5M53 32l6-3M20 32l-2-2" />
-          </svg>
+          <app-chest-drawing [open]="true" />
         }
         <h2 #heading id="chest" tabindex="-1">{{ headings[last.kind] }}</h2>
         <p class="title">{{ last.title }}</p>
@@ -79,17 +75,29 @@ const counted = (count: number, one: string, more: string) => (count > 0 ? [`${c
       scroll-margin-top: 1rem;
       overflow-wrap: anywhere;
     }
-    svg {
-      width: 5rem;
-      height: 5rem;
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
+    /* The drawing, with what it is beside it. */
+    .newest {
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: 0.25rem 1rem;
     }
-    .box {
-      fill: var(--muted);
+    app-chest-drawing,
+    app-sticker-art {
+      grid-row: 1 / span 2;
+      align-self: center;
+    }
+    app-chest-drawing {
+      --box: var(--muted);
+      width: 4.5rem;
+      height: 4.5rem;
+      color: var(--accent);
+    }
+    .newest h2 {
+      align-self: end;
+    }
+    .newest .body,
+    .day {
+      grid-column: 1 / -1;
+      margin-top: 0.5rem;
     }
     h2 {
       margin: 0;
@@ -123,7 +131,6 @@ const counted = (count: number, one: string, more: string) => (count > 0 ? [`${c
       border-top: 1px solid var(--line);
     }
     .day {
-      margin-top: 0.5rem;
       padding-top: 0.75rem;
       border-top: 1px solid var(--line);
     }

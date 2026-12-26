@@ -40,30 +40,32 @@ const nothing: Shown = { reply: null, step: null };
             <app-start-practice [quiet]="true" [silent]="true" (failed)="main.tell($event)" />
           </div>
           <div class="tiles">
-            <a class="tile" routerLink="/practice">Choose a topic</a>
-            <a class="tile" routerLink="/mistakes">Mistake Notebook</a>
+            <a class="tile" routerLink="/practice">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path stroke-width="2.75" d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg>
+              <span>Choose a topic</span>
+            </a>
+            <a class="tile" routerLink="/mistakes">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h11a1.5 1.5 0 0 1 1.5 1.5v15A1.5 1.5 0 0 1 18 21H7zM4.5 7.5H7M4.5 12H7M4.5 16.5H7M11 8.5h4.5M11 12.5h3"/></svg>
+              <span>Mistake Notebook</span>
+            </a>
             @for (entry of entries; track entry) {
               <ng-container [ngComponentOutlet]="entry" />
             }
-            <a class="tile" routerLink="/settings">Settings</a>
+            <a class="tile" routerLink="/settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h8M17 7.5h3M4 16.5h3M12 16.5h8"/><circle cx="14.5" cy="7.5" r="2.5"/><circle cx="9.5" cy="16.5" r="2.5"/></svg>
+              <span>Settings</span>
+            </a>
           </div>
-        </div>
-        <!-- What else the reply brings. It stands last, so that no control moves when it comes. -->
-        <div class="halves more">
-          @let step = shown().step?.kind;
-          @if (shown().reply; as today) {
-            @if (reward) {
-              <ng-container [ngComponentOutlet]="reward.content" />
-            }
-            @if (step !== 'continue' && today.open; as open) {
-              <div>
+          <!-- What else the reply brings. It stands last, so that no control moves when it comes. -->
+          <div class="more">
+            @let step = shown().step?.kind;
+            @if (shown().reply; as today) {
+              @if (step !== 'continue' && today.open; as open) {
                 <a class="tile" [routerLink]="['/practice', open.id]">
                   Continue your practice ({{ open.answered }} of {{ open.total }} answered)
                 </a>
-              </div>
-            }
-            @if (today.boss; as boss) {
-              <div>
+              }
+              @if (today.boss; as boss) {
                 <a class="tile" [routerLink]="['/practice', boss.id]">
                   @if (boss.answered < boss.total) {
                     Continue the {{ boss.topic }} boss ({{ boss.answered }} of {{ boss.total }} answered)
@@ -71,30 +73,29 @@ const nothing: Shown = { reply: null, step: null };
                     See how it went: {{ boss.topic }} boss
                   }
                 </a>
-              </div>
-            }
-            @if (step !== 'diagnostic') {
-              @if (today.diagnostic === null) {
-                <div>
+              }
+              @if (step !== 'diagnostic') {
+                @if (today.diagnostic === null) {
                   <app-practise-topic
                     kind="diagnostic" label="Take the starting test (40 questions)"
                     line="It takes about an hour. You can stop at any time and continue later." (failed)="keepCode($event)"
                   />
-                </div>
-              } @else if (today.diagnostic?.finished === false) {
-                <div>
+                } @else if (today.diagnostic?.finished === false) {
                   <a class="tile" [routerLink]="['/practice', today.diagnostic.id]">
                     Continue the starting test ({{ today.diagnostic.answered }} of {{ today.diagnostic.total }} answered)
                   </a>
-                </div>
+                }
+              }
+              @if (reward) {
+                <ng-container [ngComponentOutlet]="reward.content" />
               }
             }
-          }
-          @for (id of [main.code(), code()]; track $index) {
-            @if (id) {
-              <div><p class="soft code">If it keeps happening, send this code: {{ id }}</p></div>
+            @for (id of [main.code(), code()]; track $index) {
+              @if (id) {
+                <p class="soft code">If it keeps happening, send this code: {{ id }}</p>
+              }
             }
-          }
+          </div>
         </div>
       </main>
     }
@@ -105,7 +106,7 @@ const nothing: Shown = { reply: null, step: null };
       flex-wrap: wrap;
       align-items: center;
       gap: 0.25rem 1rem;
-      padding: 0.75rem 1rem;
+      padding: 0.625rem 1rem;
     }
     strong {
       color: var(--accent);
@@ -125,6 +126,16 @@ const nothing: Shown = { reply: null, step: null };
     .code {
       overflow-wrap: anywhere;
     }
+    /* On a computer it stands below the plan, beside the tiles. */
+    @media (min-width: 48rem) {
+      .halves {
+        grid-template-rows: auto 1fr;
+        row-gap: 1.25rem;
+      }
+      .tiles {
+        grid-area: 1 / 2 / span 2;
+      }
+    }
   `,
 })
 export class Today {
@@ -135,7 +146,7 @@ export class Today {
   protected readonly reward = injectReward();
   /**
    * The newest reply. If a later load fails it stays, or the page would get shorter and move under her finger. And while
-   * the reward doesn't know what it shows, because it stands above the rest.
+   * the reward doesn't know what it shows, so that this block comes in one piece.
    */
   protected readonly shown = linkedSignal<Shown, Shown>({
     source: () => (this.reward?.state.waiting() ? nothing : { reply: this.plan.reply(), step: this.plan.step() }),

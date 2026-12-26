@@ -64,7 +64,7 @@ const layoutOf = (controls: Locator) =>
     }));
 /** Every control of Today that is there before the reply, or the text that takes the place of the main button. */
 const placesOf = (page: Page) =>
-  layoutOf(page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a)'));
+  layoutOf(page.locator('app-start-plan .part > *, .halves > div:not(.more) :is(app-start-practice button, a)'));
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the main button starts once by a tap before the plan arrives, and stays where it is, at ${width}px`, async ({ page }) => {
@@ -88,7 +88,7 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     await expect(main).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Mixed practice')).toBeInViewport({ ratio: 1 });
     const before = await placesOf(page);
-    expect(before.length).toBeGreaterThan(10);
+    expect(before).toHaveLength(10);
     const { x, y, width: wide, height: high } = (await main.boundingBox())!;
     for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + wide / 2, y + high / 2);
     await expect(button(page, 'Opening…')).toBeVisible();
@@ -139,7 +139,7 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     }
     await page.route('**/api/me', (route) => route.fulfill({ json: me }));
     await show('Your plan could not load', failed, 503);
-    await show('The starting test has 40 questions', nothing);
+    await show('40 questions, about 60 minutes', nothing);
     const mock = { id: 'm-1', answered: 4, total: 50, deadline: '2027-01-05T03:03:00.000Z' };
     await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null, older: [], full: true } }));
     await show('Continue mock', nothing);

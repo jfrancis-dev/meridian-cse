@@ -25,7 +25,7 @@ async function shown(providers: Provider[]) {
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
   // Only what the reply of the plan brings may stand below it.
-  expect(element.querySelector('main > :last-child')!.className).toBe('halves more');
+  expect(element.querySelector('main > :last-child > :last-child')!.className).toBe('more');
   return [...element.querySelectorAll('main button, main a')].map((e) => e.textContent!.trim());
 }
 afterEach(() => vi.unstubAllGlobals());

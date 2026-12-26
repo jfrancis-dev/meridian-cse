@@ -90,7 +90,7 @@ const cases: Record<string, Case> = {
   },
   'the starting test': {
     reply: replyOf(20, { diagnostic: null }), label: 'Take the starting test',
-    line: 'The starting test has 40 questions and takes about 60 minutes. You can stop at any time and continue later.',
+    line: '40 questions, about 60 minutes. You can stop at any time and continue later.',
     sends: { kind: 'diagnostic', count: 40 }, opens: '/practice/d-9',
   },
   'an open starting test': {
@@ -223,7 +223,7 @@ test('if the plan fails twice it says so, and the button loads again and then st
   const main = page.main()!;
   await vi.advanceTimersByTimeAsync(1100);
   await vi.waitFor(() => expect(page.line()).toBe(
-    "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.",
+    'Your plan could not load, so reviews may be due. Try the button again.',
   ));
   expect([page.asked(), page.label(), page.filled()]).toEqual([2, "Start today's plan", 1]);
   expect(page.element.querySelector('.code')!.textContent).toContain('r-1');

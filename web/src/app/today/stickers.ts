@@ -53,9 +53,9 @@ const drawings: Record<Shape, Drawing> = {
   styles: `
     svg {
       display: block;
-      width: 9rem;
-      height: 9rem;
-      margin: 0.5rem;
+      width: 5.5rem;
+      height: 5.5rem;
+      margin: 0.25rem;
       transform: rotate(-4deg);
       overflow: visible;
       stroke-linecap: round;

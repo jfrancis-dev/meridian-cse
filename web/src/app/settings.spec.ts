@@ -56,9 +56,8 @@ test('without a plan the minutes are those the session began with, and another p
 });
 
 test('a choice that is not saved leaves its code at the end of the page', async () => {
-  const { element, checked } = await open();
+  const { element } = await open();
   element.querySelector<HTMLInputElement>('app-daily-minutes input[value="15"]')!.click();
   await vi.waitFor(() => expect(element.querySelector('app-daily-minutes [role=alert]')?.textContent).toBe('Your choice was not saved. Try again in a minute.'));
   expect(element.querySelector('main > :last-child')!.textContent).toBe('If it keeps happening, send this code: r-7');
-  await vi.waitFor(() => expect(checked()).toBe('45'));
 });

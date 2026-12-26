@@ -819,7 +819,7 @@ describe('Today', () => {
 
   test('offers the open practice below everything, if something else comes first', async () => {
     const { element } = await show(() => Response.json({ open: { id: 's-9', answered: 3, total: 10 }, due: 1, plan }));
-    const link = () => element.querySelector('main > :last-child')!.querySelector('a')!;
+    const link = () => element.querySelector('main > :last-child > :last-child a')!;
     await vi.waitFor(() => expect(link().textContent!.trim()).toBe('Continue your practice (3 of 10 answered)'));
     expect(link().getAttribute('href')).toBe('/practice/s-9');
   });

@@ -16,6 +16,7 @@ test.beforeEach(async ({ page }) => {
 
 const card = (page: Page) => page.getByRole('region', { name: 'Your level' });
 const sentence = 'Level shows effort, not your predicted exam score.';
+const covered = 'Two rest days a week are covered.';
 
 async function looksRight(page: Page, name: string) {
   const { checked, faint } = await faintTexts(page);
@@ -26,13 +27,13 @@ async function looksRight(page: Page, name: string) {
 }
 
 const cases: [string, number, Me['streak'], string[]][] = [
-  ['new', 0, { days: 0, longest: 0, rested: 0 }, ['SG 1', '0 XP', '25 XP to SG 2', sentence, 'A day counts after 5 answers.']],
+  ['new', 0, { days: 0, longest: 0, rested: 0 }, ['SG 1', '0 XP', '25 XP to SG 2', sentence, 'A day counts after 5 answers.', covered]],
   ['resting', 24_100, { days: 58, longest: 112, rested: 2 }, [
     'SG 32', '24,100 XP', '1,500 XP to SG 33', sentence, 'Streak: 58 days', 'Longest: 112 days',
-    'You rested 2 days, and your streak is safe. Two rest days a week are covered.',
+    'You rested 2 days. Your streak is safe.',
   ]],
-  ['back', 160, { days: 0, longest: 12, rested: 0 }, ['SG 3', '160 XP', '65 XP to SG 4', sentence, 'Welcome back. Longest: 12 days']],
-  ['highest', 25_600, { days: 1, longest: 1, rested: 0 }, ['SG 33', '25,600 XP', sentence, 'Streak: 1 day']],
+  ['back', 160, { days: 0, longest: 12, rested: 0 }, ['SG 3', '160 XP', '65 XP to SG 4', sentence, 'Welcome back. Longest: 12 days', covered]],
+  ['highest', 25_600, { days: 1, longest: 1, rested: 0 }, ['SG 33', '25,600 XP', sentence, 'Streak: 1 day', covered]],
 ];
 for (const colorScheme of ['light', 'dark'] as const)
   test(`Today shows level, XP and streak at 375px in ${colorScheme}`, async ({ page }) => {

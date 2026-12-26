@@ -1,9 +1,9 @@
 import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
-import { mixedNeeded, type ChestNeed, type ChestState, type Treat } from '../../../../shared/chest';
+import { examEve, mixedNeeded, newRuleFrom, type ChestNeed, type ChestState, type Treat } from '../../../../shared/chest';
 import type { Today } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { DayPlan } from '../day-plan';
-import { explain, explanations, Failure } from '../failure';
+import { Failure, nextTries, whatNow } from '../failure';
 import { Session } from '../session';
 import type { RewardState } from '../today-entries';
 
@@ -24,6 +24,15 @@ function hintFor(need: ChestNeed): string {
     case 'mixed':
       return `To open your chest, answer ${need.left < mixedNeeded ? `${need.left} more` : need.left} mixed ${need.left === 1 ? 'question' : 'questions'} or finish a mock.`;
   }
+}
+
+const opened = "Today's chest is open.";
+/** What earns the chest of the day after `day`, once that of `day` is open. */
+function afterOpening(day: string): string {
+  const next = new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
+  if (next < newRuleFrom) return `${opened} Tomorrow's plan opens the next one.`;
+  if (next < examEve) return `${opened} Due reviews or a mock open the next one.`;
+  return next === examEve ? `${opened} The one of tomorrow is free.` : opened;
 }
 
 /** What a tap on its button didn't do. */
@@ -97,12 +106,20 @@ export class Chest implements RewardState {
   private readonly need = computed(() =>
     this.loadFailure() || this.knownFor() !== this.plan.reply() ? undefined : (this.state()?.need ?? null),
   );
-  readonly hint = computed(() => {
+  /** The row of the chest on Today. */
+  readonly status = computed(() => {
+    const offers = this.offers();
+    if (offers === 'open') return { text: 'Your chest is ready.', open: false };
+    if (offers === 'treat') return { text: 'A treat waits for you.', open: false };
     const need = this.need();
-    return need ? hintFor(need) : null;
+    if (need) return { text: hintFor(need), open: false };
+    const last = this.state()?.last;
+    return need === null && last ? { text: afterOpening(last.day), open: true } : { text: 'Your daily chest', open: false };
   });
-  readonly hints = [
-    hintFor({ kind: 'plan' }), hintFor({ kind: 'reviews', left: 888 }), hintFor({ kind: 'mixed', left: mixedNeeded - 1 }),
+  /** Its longest texts. */
+  readonly statuses = [
+    hintFor({ kind: 'reviews', left: 888 }), hintFor({ kind: 'mixed', left: mixedNeeded - 1 }),
+    afterOpening('2027-01-01'), afterOpening(newRuleFrom),
   ];
   readonly reviewsCanWait = computed(() => {
     const need = this.need();
@@ -116,7 +133,7 @@ export class Chest implements RewardState {
 
   readonly longestLabel = 'Open your chest';
   readonly problems = [
-    notLoaded, newDay, ...Object.values(notOpened).flatMap((what) => explanations.map((why) => `${what} ${why}`)),
+    notLoaded, newDay, ...Object.values(notOpened).flatMap((what) => nextTries.map((why) => `${what} ${why}`)),
   ];
 
   constructor() {
@@ -165,7 +182,7 @@ export class Chest implements RewardState {
       return state;
     } catch (error) {
       const failure = this.session.checkAccess(error);
-      if (failure) this.tapProblem.set({ about, text: `${notOpened[about]} ${explain(failure)}`, code: failure.requestId });
+      if (failure) this.tapProblem.set({ about, text: `${notOpened[about]} ${whatNow(failure)}`, code: failure.requestId });
       return null;
     } finally {
       this.busy.set(false);

@@ -69,7 +69,7 @@ describe('Today has one filled button', () => {
 
   test('the plan if the reply fails, and "Mixed practice" works', async () => {
     const { filled, element, all, textsOf } = await open(refused);
-    await vi.waitFor(() => expect(textsOf('[role=status]')[0]).toContain("doesn't know if reviews are due"));
+    await vi.waitFor(() => expect(textsOf('[role=status]')[0]).toContain('reviews may be due'));
     expect(filled()).toEqual(["Start today's plan"]);
     expect(all()).toEqual(["Start today's plan", 'Mixed practice', ...tiles]);
     expect(textsOf('.code')).toEqual(['If it keeps happening, send this code: r-1']);
@@ -101,7 +101,7 @@ describe('Today has one filled button', () => {
     const page = await open(doneWith(3, { diagnostic: null }));
     await vi.waitFor(() => expect(page.textsOf('.more button')).toHaveLength(1));
     const button = [...page.element.querySelectorAll<HTMLButtonElement>('.more button')].find((b) => b.textContent!.includes(name))!;
-    const block = button.closest('.more > div')!;
+    const block = button.closest('.more > *')!;
     const texts = [...block.querySelectorAll<HTMLElement>('.room > .bold[data-longest]')].map((e) => e.dataset['longest']!);
     expect(texts.some((text) => text.startsWith(reason))).toBe(true);
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ error, requestId: 'r-9' }, { status: 503 }));

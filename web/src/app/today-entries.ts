@@ -5,12 +5,8 @@ import type { NextLesson } from '../../../shared/plan';
 export interface RewardState {
   /** What its button does now, in a word, or null if it has none. Null without a plan. */
   readonly offers: Signal<string | null>;
-  /** The longest text of its button, for the room that it has below another one. */
+  /** The longest text of its button, for the room that it shares with `status`. */
   readonly longestLabel: string;
-  /** What she can still do for it today, as a sentence behind the line of the plan, or null. */
-  readonly hint: Signal<string | null>;
-  /** The longest form of every hint, so that the room is high enough. */
-  readonly hints: readonly string[];
   /** It doesn't need the reviews that are due, so some can wait until tomorrow. False while that is not known. */
   readonly reviewsCanWait: Signal<boolean>;
   /** Why a tap or a load didn't work, with the code of the request. Today shows the text in the room below the main button. */
@@ -30,10 +26,12 @@ export interface Reward {
   state: Type<RewardState>;
   /**
    * Takes the place of the main button while the state offers something, also before the plan is done. It fills that room.
-   * Only if the plan is done and reviews are due, they come first. It then stands below them, with its input `quiet`.
+   * Only if the plan is done and reviews are due, they come first. It then takes the place of `status`, with its input `quiet`.
    */
   button: Type<unknown>;
-  /** Stands first in the block that Today adds below everything else, on every day. Without content its host is empty. */
+  /** The row below the line of the plan, on every day: what earns the reward, or that it waits. Its height never changes. */
+  status: Type<unknown>;
+  /** Stands in the block that Today adds last, below what she can go on with. Without content its host is empty. */
   content: Type<unknown>;
 }
 

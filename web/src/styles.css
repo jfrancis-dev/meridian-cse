@@ -292,6 +292,27 @@ a.tile {
   text-decoration: none;
 }
 
+/* With a line drawing before its words. */
+a.tile:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.25;
+}
+
+a.tile > svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* A link that is the main button of its screen. */
 .main {
   --edge: var(--control-line);
