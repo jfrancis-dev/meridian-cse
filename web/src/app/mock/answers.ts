@@ -5,6 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { MockAnswers } from '../../../../shared/mock';
 import { Api } from '../api';
 import { BackLink } from '../back-link';
+import { CardArt } from '../mistakes/card-art';
 import type { Failure } from '../failure';
 import { Explanation } from '../practice/explanation';
 import { Problem } from '../practice/problem';
@@ -21,7 +22,7 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
  * one question, so that 150 passages and charts don't fill the memory of a phone.
  */
 @Component({
-  imports: [BackLink, Explanation, Numbers, Problem, Question, RouterLink],
+  imports: [BackLink, CardArt, Explanation, Numbers, Problem, Question, RouterLink],
   selector: 'app-mock-answers',
   template: `
     <main class="screen">
@@ -77,7 +78,8 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
         <app-problem [failure]="failure" />
         <button type="button" (click)="load(id())">Try again</button>
       } @else {
-        <p role="status">Getting things ready…</p>
+        <app-card-art class="picture" />
+        <p class="message" role="status">Getting things ready…</p>
       }
     </main>
   `,

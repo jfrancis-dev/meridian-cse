@@ -64,8 +64,8 @@ import { UnsavedNotes } from './unsaved-notes';
         <app-problem [failure]="failure" />
         <button type="button" (click)="load(questionId())">Try again</button>
       } @else {
-        <p role="status">Getting things ready…</p>
         <app-card-art class="picture" />
+        <p class="message" role="status">Getting things ready…</p>
       }
     </main>
   `,

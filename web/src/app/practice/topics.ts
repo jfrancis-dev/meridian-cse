@@ -29,8 +29,8 @@ type Topic = TopicList['topics'][number];
             }
           </section>
         } @empty {
-          <p role="status">Getting things ready…</p>
           <app-card-art class="picture" />
+          <p class="message" role="status">Getting things ready…</p>
         }
       }
     </main>

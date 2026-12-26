@@ -451,6 +451,34 @@ a.tile > svg {
   animation: show-picture 200ms ease-out 400ms backwards;
 }
 
+.picture + .message {
+  margin-top: -0.25rem;
+}
+
+/* Words below that drawing. */
+.message {
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* On a list the drawing stands below the heading. */
+.top ~ .picture {
+  margin-top: min(2rem, 6vh);
+}
+
+/* A whole screen with one message. On a phone it stands near the top, where a keyboard leaves room. */
+main.message {
+  align-content: start;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-top: max(1rem, 12vh);
+}
+
+/* It has not just begun to load, so the drawing comes with the words. */
+main.message:has(h1) > .picture {
+  animation: none;
+}
+
 @keyframes show-picture {
   from {
     opacity: 0;
@@ -475,6 +503,11 @@ a.tile > svg {
 
   a.tile {
     flex-basis: 40%; /* two in a row */
+  }
+
+  main.message {
+    align-content: center;
+    padding-block: 2rem;
   }
 
   .screen.columns > ul {

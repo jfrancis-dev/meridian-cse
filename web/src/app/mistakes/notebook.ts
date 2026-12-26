@@ -77,13 +77,17 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
           </label>
         </div>
       }
-      <p role="status">{{ summary() }}</p>
+      @let empty = !failure() && !all?.mistakes?.length;
+      @if (empty) {
+        <app-card-art class="picture" />
+      }
+      <p role="status" [class.message]="empty">{{ summary() }}</p>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load(filter())">Try again</button>
       } @else {
         @if (all && all.topics.length > 0 && filtered()) {
-          <a routerLink="/mistakes" (click)="heading.focus()">Show all</a>
+          <a routerLink="/mistakes" [class.alone]="empty" (click)="heading.focus()">Show all</a>
         }
         @if (all && all.mistakes.length > 0) {
           <ul class="cards">
@@ -108,13 +112,14 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
               </li>
             }
           </ul>
-        } @else {
-          <app-card-art class="picture" />
         }
       }
     </main>
   `,
   styles: `
+    .alone {
+      justify-self: center;
+    }
     .filters {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -5,6 +5,7 @@ import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import { type Counted, enoughAnswers, type Progress as Numbers, recentAnswers } from '../../../../shared/progress';
 import { Api } from '../api';
 import { BackLink } from '../back-link';
+import { CardArt } from '../mistakes/card-art';
 import type { Failure } from '../failure';
 import { PractiseTopic } from '../practice/practise-topic';
 import { Problem } from '../practice/problem';
@@ -12,7 +13,7 @@ import { Session } from '../session';
 
 /** How her newest answers went, in each topic and skill, and one practice to go on with. Never a percentage or a score. */
 @Component({
-  imports: [BackLink, DecimalPipe, PractiseTopic, Problem, RouterLink],
+  imports: [BackLink, CardArt, DecimalPipe, PractiseTopic, Problem, RouterLink],
   selector: 'app-progress',
   template: `
     <main class="screen columns">
@@ -85,7 +86,8 @@ import { Session } from '../session';
           <p class="soft">If it keeps happening, send this code: {{ id }}</p>
         }
       } @else {
-        <p role="status">Getting things ready…</p>
+        <app-card-art class="picture" />
+        <p class="message" role="status">Getting things ready…</p>
       }
     </main>
   `,

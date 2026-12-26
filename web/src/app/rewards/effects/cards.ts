@@ -17,7 +17,10 @@ import { Session } from '../../session';
     <main class="screen columns">
       <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">My cards</h1>
-      <p role="status" [class.visually-hidden]="inPlay()">{{ summary() }}</p>
+      @if (!failure() && !inPlay()) {
+        <app-card-art class="picture" />
+      }
+      <p role="status" class="message" [class.visually-hidden]="inPlay()">{{ summary() }}</p>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
@@ -51,11 +54,9 @@ import { Session } from '../../session';
             }
           </ul>
         } @else {
-          <p>Your gold cards will appear here. A card turns gold after 4 correct reviews in a row.</p>
+          <app-card-art class="picture" />
+          <p class="message">Your gold cards will appear here. A card turns gold after 4 correct reviews in a row.</p>
         }
-      }
-      @if (!failure() && gold().length === 0) {
-        <app-card-art class="picture" />
       }
     </main>
   `,

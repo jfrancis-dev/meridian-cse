@@ -5,6 +5,7 @@ import type { MockList } from '../../../../shared/mock';
 import { mockMinutes, mockSizes } from '../../../../shared/mock-rules';
 import { Api } from '../api';
 import { BackLink } from '../back-link';
+import { CardArt } from '../mistakes/card-art';
 import { BusyLabel } from '../busy-label';
 import { explain, explanations, type Failure } from '../failure';
 import { Problem } from '../practice/problem';
@@ -16,7 +17,7 @@ const tooFew = (count: number) => `There are not enough questions for a mock of 
 
 /** What a mock is, and the way into it: a new one, or the one that is open. */
 @Component({
-  imports: [BackLink, BusyLabel, DatePipe, Problem, Room, RouterLink],
+  imports: [BackLink, CardArt, BusyLabel, DatePipe, Problem, Room, RouterLink],
   providers: [MockClock],
   selector: 'app-start-mock',
   host: { '(document:visibilitychange)': 'look()' },
@@ -85,7 +86,8 @@ const tooFew = (count: number) => `There are not enough questions for a mock of 
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
       } @else {
-        <p role="status">Getting things ready…</p>
+        <app-card-art class="picture" />
+        <p class="message" role="status">Getting things ready…</p>
       }
     </main>
   `,
