@@ -23,6 +23,7 @@ export const lessons = [
   { slug: 'what-is-left', topic: 'word-problems', skills: ['problems-percent'], title: 'Percent of what is left', minutes: 8 },
   { slug: 'look-at-gaps', topic: 'number-sequence', skills: ['sequence-changing'], title: 'Look at the gaps', minutes: 7 },
   { slug: 'jump-or-percent', topic: 'data-interpretation', skills: ['data-percent'], title: 'Big jump or big percent?', minutes: 8 },
+  { slug: 'link-first', topic: 'sentence-completion', skills: ['completion-transition'], title: 'Find the link before the word', minutes: 7 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

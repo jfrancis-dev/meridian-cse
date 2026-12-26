@@ -7,19 +7,21 @@ import { showAfter } from './show-after';
 
 export interface SorterStep {
   prompt: string;
+  /** What one card is, as one word with a capital letter. "Conclusion" if left out. */
+  item?: string;
   buckets: string[];
   /** `bucket` is the place of the right bucket, from 0. `feedback` says why it is the right one. */
   items: { text: string; bucket: number; feedback: string }[];
 }
 
-/** She puts one conclusion at a time into a bucket: by a tap on the bucket, by drag, or by keyboard. */
+/** She puts one item at a time into a bucket: by a tap on the bucket, by drag, or by keyboard. */
 @Component({
   imports: [CdkDrag, CdkDropList, CdkDropListGroup, NextStep, StepReply],
   selector: 'app-sorter',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
     <div class="board" cdkDropListGroup>
-      <p class="soft">Conclusion {{ index() + 1 }} of {{ step().items.length }}</p>
+      <p class="soft">{{ item() }} {{ index() + 1 }} of {{ step().items.length }}</p>
       <div class="place" cdkDropList cdkDropListSortingDisabled [attr.data-text]="current().text">
         @if (!sorted()) {
           @for (item of [current()]; track item) {
@@ -51,7 +53,7 @@ export interface SorterStep {
         @if (index() === step().items.length - 1) {
           <app-next-step />
         } @else {
-          <button type="button" (click)="nextConclusion()">Next conclusion</button>
+          <button type="button" (click)="nextItem()">Next {{ item().toLowerCase() }}</button>
         }
       }
     </div>
@@ -119,7 +121,7 @@ export interface SorterStep {
       outline-offset: 5px;
       background: var(--card);
     }
-    /* It only waits for "Next conclusion", so it stays easy to read. */
+    /* It only waits for the button that goes on, so it stays easy to read. */
     .bucket button[aria-disabled='true'] {
       opacity: 1;
       cursor: default;
@@ -141,15 +143,16 @@ export class Sorter {
   private readonly card = viewChild<ElementRef<HTMLElement>>('card');
   private readonly after = viewChild.required<ElementRef<HTMLElement>>('after');
 
+  protected readonly item = computed(() => this.step().item ?? 'Conclusion');
   protected readonly index = signal(0);
   protected readonly current = computed(() => this.step().items[this.index()]!);
-  /** True once the current conclusion is in its bucket. */
+  /** True once the current item is in its bucket. */
   protected readonly sorted = signal(false);
   protected readonly reply = signal<Reply>([]);
   /** The bucket below her finger while she drags. */
   protected readonly under = signal<number | null>(null);
 
-  /** The conclusions that are already in this bucket, or null. */
+  /** The items that are already in this bucket, or null. */
   protected inBucket(bucket: number): SorterStep['items'] | null {
     const items = this.step().items.slice(0, this.index() + (this.sorted() ? 1 : 0)).filter((item) => item.bucket === bucket);
     return items.length > 0 ? items : null;
@@ -176,7 +179,7 @@ export class Sorter {
     this.under.set(bucket ? Number(bucket) : null);
   }
 
-  protected nextConclusion(): void {
+  protected nextItem(): void {
     if (!this.sorted()) return;
     this.index.update((index) => index + 1);
     this.sorted.set(false);

@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { LessonFlow } from '../lesson-flow';
 import { Sorter, type SorterStep } from './sorter';
 
-const step: SorterStep = {
+const conclusions: SorterStep = {
   prompt: 'Sort these.',
   buckets: ['Yes', 'Maybe', 'No'],
   items: [
@@ -23,7 +23,7 @@ beforeEach(() => {
   };
 });
 
-async function open() {
+async function open(step = conclusions) {
   TestBed.configureTestingModule({ providers: [provideRouter([]), LessonFlow] });
   const fixture = TestBed.createComponent(Sorter);
   fixture.componentRef.setInput('step', step);
@@ -77,6 +77,16 @@ test('a wrong bucket says why and keeps the card, and the right one takes it', a
   expect(page.buttons()).toEqual(['Yes', 'Maybe', 'No', 'Continue']);
   expect(scrolled).toHaveLength(3); // once for each reply
   expect(page.shown().at(-1)).toEqual([true, 'Continue']);
+});
+
+test('a step can name what she sorts', async () => {
+  const page = await open({ ...conclusions, item: 'Pair' });
+  expect(page.element.textContent).toContain('Pair 1 of 2');
+  await page.press('Yes');
+  expect(page.buttons().at(-1)).toBe('Next pair');
+  await page.press('Next pair');
+  expect(page.element.textContent).toContain('Pair 2 of 2');
+  expect(page.element.textContent).not.toContain('onclusion');
 });
 
 test('a drop counts like a tap', async () => {

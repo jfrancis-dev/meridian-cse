@@ -43,6 +43,7 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'word-problems', skills: [{ id: 'problems-percent', live: 10 }] },
         { id: 'number-sequence', skills: [{ id: 'sequence-changing', live: 10 }] },
         { id: 'data-interpretation', skills: [{ id: 'data-percent', live: 10 }] },
+        { id: 'sentence-completion', skills: [{ id: 'completion-transition', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },

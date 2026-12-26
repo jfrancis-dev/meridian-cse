@@ -86,6 +86,7 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
       }
     }
     if (step.kind !== 'sorter') continue;
+    check(step.item === undefined || /^\S+$/.test(step.item), `${name}: item is one word`);
     check(step.items.length > 0 && new Set(step.buckets).size === step.buckets.length, `${name}: sorter`);
     for (const item of step.items) {
       check(step.buckets[item.bucket] !== undefined, `${name}: bucket`);
@@ -109,7 +110,7 @@ test('the rules find a bad lesson', () => {
   const steps: Step[] = [
     { kind: 'recap', text: 'word '.repeat(41) },
     { kind: 'practice', skill: 'b', count: 3 },
-    { kind: 'sorter', prompt: 'P', buckets: ['One', 'Two'], items: [{ text: 'A', bucket: 2, feedback: '' }] },
+    { kind: 'sorter', prompt: 'P', item: 'Two words', buckets: ['One', 'Two'], items: [{ text: 'A', bucket: 2, feedback: '' }] },
     {
       kind: 'argument', prompt: 'word '.repeat(20), reason: 'word '.repeat(20), conclusion: 'C',
       ideas: [
@@ -183,7 +184,7 @@ test('the rules find a bad lesson', () => {
     },
   ];
   expect(problemsIn(bad, steps)).toEqual([
-    'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: bucket',
+    'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: item is one word', 'step 3: bucket',
     'step 4: argument', 'step 4: one falls and one stands', 'step 4: idea', 'step 4: idea',
     'step 5: relation', 'step 5: one exact sentence', 'step 5: one pair fits', 'step 5: sentence', 'step 5: pair', 'step 5: pair',
     'step 6: relation', 'step 6: one exact sentence', 'step 6: one pair fits',
