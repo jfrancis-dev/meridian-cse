@@ -40,9 +40,7 @@ export async function saveAnswer(
   if (finished) throw new AppError('session_finished');
 
   // Row-level security hides every version of a question that is no longer live, so its options are null.
-  const { rows } = await tx.query<{
-    version: number; topic: string; skill: string; difficulty: number; options: { correct: boolean }[] | null;
-  }>(
+  const { rows } = await tx.query<Omit<Gradable, 'options'> & { options: Gradable['options'] | null }>(
     `select (i->>'version')::int as version, v.snapshot->>'topic' as topic, v.snapshot->>'skill' as skill,
        (v.snapshot->>'difficulty')::int as difficulty, v.snapshot->'options' as options
      from learner.sessions x cross join lateral jsonb_array_elements(x.items) i
@@ -55,22 +53,46 @@ export async function saveAnswer(
   if (!question) throw new AppError('invalid');
   if (!question.options) throw new AppError('question_withdrawn');
 
-  const { correct } = grade(question.options, chosen);
-  const { rowCount } = await tx.query(
-    `insert into learner.attempts
-       (id, user_id, session_id, question_id, version, topic_id, skill_id, chosen, correct, ms, answered_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (id) do nothing`,
-    [id, userId, sessionId, questionId, question.version, question.topic, question.skill, chosen, correct, ms, now],
-  );
-  if (rowCount === 0) throw new AppError('invalid'); // the id is another member's
-  const answer = { questionId, version: question.version, chosen, correct };
-  const { before, after } = await recordAnswer(tx, userId, answer, now);
-  for (const { kind, ref } of earnedBy(answer, before, after))
-    await award(tx, userId, kind, ref, now, question.difficulty);
+  await gradeAnswers(tx, userId, sessionId, [{ ...question, options: question.options, id, questionId, chosen, ms }], now);
 
   const [saved] = await findFeedback(tx, userId, 'a.id = $2', [id]);
   if (!saved?.feedback) throw new AppError('question_withdrawn'); // hidden a moment ago, so nothing is saved
   return saved.feedback;
+}
+
+/** What grading needs to know about a question, at the version of its session. */
+export interface Gradable {
+  version: number;
+  topic: string;
+  skill: string;
+  difficulty: number;
+  options: { correct: boolean }[];
+}
+
+/**
+ * The one way to grade and save answers: the attempts, her mistakes with their schedules, and the XP. The caller holds
+ * the lock of the session, and knows that these questions are in it and have no answer yet. Several come in the order of
+ * their question ids, because each one locks its mistake.
+ */
+export async function gradeAnswers(
+  tx: pg.PoolClient, userId: string, sessionId: string, answers: (NewAnswer & Gradable)[], now: Date,
+): Promise<void> {
+  const graded = answers.map(({ options, ...answer }) => ({ ...answer, correct: grade(options, answer.chosen).correct }));
+  // One statement for all, because a mock has many.
+  const { rowCount } = await tx.query(
+    `insert into learner.attempts
+       (id, user_id, session_id, question_id, version, topic_id, skill_id, chosen, correct, ms, answered_at)
+     select id, $1, $2, "questionId", version, topic, skill, chosen, correct, ms, $4
+     from jsonb_to_recordset($3) as a(id uuid, "questionId" uuid, version int, topic text, skill text,
+       chosen smallint, correct boolean, ms int)
+     on conflict (id) do nothing`,
+    [userId, sessionId, JSON.stringify(graded), now],
+  );
+  if (rowCount !== graded.length) throw new AppError('invalid'); // an id is another member's
+  for (const answer of graded) {
+    const { before, after } = await recordAnswer(tx, userId, answer, now);
+    for (const { kind, ref } of earnedBy(answer, before, after)) await award(tx, userId, kind, ref, now, answer.difficulty);
+  }
 }
 
 /** Closes a session and counts its answers. A second call gives the same result. */
@@ -124,7 +146,7 @@ async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promi
     [id, userId],
   );
   if (!rows[0]) throw new AppError('not_found');
-  // A mock gives no feedback before its end, and gets its own way to answer and finish in task 12a.
+  // A mock gives no feedback before its end. Only the module `mock` saves its answers and finishes it.
   if (rows[0].kind === 'mock') throw new AppError('invalid');
   return rows[0];
 }

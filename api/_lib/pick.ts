@@ -10,7 +10,7 @@ export interface PracticeCandidate extends Candidate {
   skill: string;
 }
 
-/** A question for the starting test or a boss, which ask a bit of everything. */
+/** A question for the starting test, a boss or a mock, which ask a bit of everything. */
 export interface DiagnosticCandidate extends PracticeCandidate {
   topic: string;
   subtest: string;
@@ -46,20 +46,30 @@ export function pickPractice(candidates: PracticeCandidate[], weakest: string[],
  * boss, whose candidates all have the same topic: 10 of them.
  */
 export function pickDiagnostic(candidates: DiagnosticCandidate[], random: () => number): Item[] {
-  const picked = groupBy(candidates, (q) => q.subtest).flatMap((subtest) => pickSubtest(subtest, random));
+  const picked = groupBy(candidates, (q) => q.subtest).flatMap((subtest) => pickSubtest(subtest, 10, random));
   return arrange(shuffle(byStimulus(picked), random).flat(), random);
+}
+
+/** A mock exam: these parts one after the other, each mixed inside. A part has fewer if its subtest runs dry. */
+export function pickMock(
+  candidates: DiagnosticCandidate[], parts: { subtest: string; places: number }[], random: () => number,
+): Item[] {
+  return parts.flatMap(({ subtest, places }) => {
+    const picked = pickSubtest(candidates.filter((q) => q.subtest === subtest), places, random);
+    return arrange(shuffle(byStimulus(picked), random).flat(), random);
+  });
 }
 
 const level = ({ difficulty }: DiagnosticCandidate) => (difficulty <= 2 ? 'easy' : difficulty === 3 ? 'medium' : 'hard');
 
-/** 10 questions, spread over the topics, the levels and the skills. Fewer if the subtest runs dry. */
-function pickSubtest(candidates: DiagnosticCandidate[], random: () => number): DiagnosticCandidate[] {
+/** `count` questions, spread over the topics, the levels and the skills. Fewer if the subtest runs dry. */
+function pickSubtest(candidates: DiagnosticCandidate[], count: number, random: () => number): DiagnosticCandidate[] {
   const topics = shuffle(groupBy(candidates, (q) => q.topic), random).map((group) => ({
     left: shuffle(group, random),
     places: 0,
     shares: byStimulus(group).some((same) => same.length > 1),
   }));
-  let places = Math.min(10, candidates.length);
+  let places = Math.min(count, candidates.length);
   while (places > 0)
     for (const topic of topics)
       if (places > 0 && topic.places < topic.left.length) {
@@ -67,7 +77,7 @@ function pickSubtest(candidates: DiagnosticCandidate[], random: () => number): D
         places--;
       }
 
-  const room = { easy: 3, medium: 4, hard: 3 };
+  const room = { easy: Math.round(count * 0.3), medium: Math.round(count * 0.4), hard: Math.round(count * 0.3) };
   const picked: DiagnosticCandidate[] = [];
   // Topics with a passage or table for several questions come first, so that the others can balance the levels.
   for (const topic of topics.sort((a, b) => Number(b.shares) - Number(a.shares))) {

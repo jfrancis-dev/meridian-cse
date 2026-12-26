@@ -32,13 +32,20 @@ export async function startSession(
 
   const items = await pickItems(tx, userId, wanted, now);
   if (items.length === 0 || (wanted.kind === 'boss' && items.length < bossSize)) throw new AppError('not_found');
+  await insertSession(tx, userId, wanted, items, now);
+  return loadSession(tx, userId, wanted.id, onSkip);
+}
+
+/** Saves a new session, or does nothing if this id is taken. Only a mock has a deadline. */
+export async function insertSession(
+  tx: pg.PoolClient, userId: string, { id, kind }: Pick<QuizSession, 'id' | 'kind'>, items: Item[], now: Date, deadline?: Date,
+): Promise<void> {
   // The same request may be running twice. The second insert waits for the first, then does nothing.
   await tx.query(
-    `insert into learner.sessions (id, user_id, kind, items, started_at)
-     values ($1, $2, $3, $4, $5) on conflict (id) do nothing`,
-    [wanted.id, userId, wanted.kind, JSON.stringify(items), now],
+    `insert into learner.sessions (id, user_id, kind, items, started_at, deadline)
+     values ($1, $2, $3, $4, $5, $6) on conflict (id) do nothing`,
+    [id, userId, kind, JSON.stringify(items), now, deadline ?? null],
   );
-  return loadSession(tx, userId, wanted.id, onSkip);
 }
 
 /** The session that this start leads to instead of a new one. */
@@ -84,7 +91,10 @@ async function lastAnswers(tx: pg.PoolClient, userId: string): Promise<SkillAnsw
   return rows;
 }
 
-async function practiceCandidates(tx: pg.PoolClient, userId: string, wanted: NewSession): Promise<DiagnosticCandidate[]> {
+/** Every question that can be practised now, or those of one topic or skill. */
+export async function practiceCandidates(
+  tx: pg.PoolClient, userId: string, wanted: Pick<NewSession, 'topic' | 'skill'>,
+): Promise<DiagnosticCandidate[]> {
   const { rows } = await tx.query<DiagnosticCandidate>(
     `select c.*, t.subtest_id as subtest, a."lastAnsweredAt"
      from (select q.id, q.version, q.topic_id as topic, q.skill_id as skill, q.difficulty, q.stimulus_id as "stimulusId" from ${practisable}

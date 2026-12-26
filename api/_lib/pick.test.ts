@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
-  pickDiagnostic, pickPractice, pickQuestions, type Candidate, type DiagnosticCandidate, type PracticeCandidate,
+  pickDiagnostic, pickMock, pickPractice, pickQuestions, type Candidate, type DiagnosticCandidate, type PracticeCandidate,
 } from './pick.js';
 
 /** Repeatable random numbers (mulberry32). */
@@ -278,5 +278,41 @@ describe('the starting test', () => {
       expect(new Set(fewer).size).toBe(36);
     }
     expect(pickDiagnostic([], seeded(1))).toEqual([]);
+  });
+
+  describe('and a mock', () => {
+    const parts = [['general', 13], ['verbal', 13], ['analytical', 12], ['numerical', 12]].map(([subtest, places]) => ({
+      subtest: subtest as string, places: places as number,
+    }));
+    const mock = (candidates: DiagnosticCandidate[], seed: number) => {
+      const byId = new Map(candidates.map((c) => [c.id, c]));
+      return pickMock(candidates, parts, seeded(seed)).map((item) => byId.get(item.question_id)!);
+    };
+
+    test('has its parts in their order and size, spread over topics and levels, with passages together', () => {
+      for (const seed of seeds) {
+        const picked = mock(bank, seed);
+        expect(new Set(picked).size).toBe(50);
+        expect(picked.map((c) => c.subtest)).toEqual(parts.flatMap(({ subtest, places }) => Array<string>(places).fill(subtest)));
+        expect(placesIn(picked, 'general')).toEqual([4, 3, 3, 3]);
+        expect(placesIn(picked, 'numerical')).toEqual([4, 4, 4]);
+        for (const { subtest } of parts) {
+          const levels = countBy(picked.filter((c) => c.subtest === subtest), (c) => (c.difficulty < 3 ? 'easy' : c.difficulty > 3 ? 'hard' : 'medium'));
+          for (const [level, least] of [['easy', 3], ['medium', 4], ['hard', 3]] as const) expect(levels[level], level).toBeGreaterThanOrEqual(least);
+        }
+        for (const name of ['v1', 'a1']) {
+          const places = picked.flatMap((c, place) => (c.topic === name ? [place] : []));
+          expect(new Set(places.map((place) => picked[place]!.stimulusId)).size).toBe(1);
+          expect(places.at(-1)! - places[0]!).toBe(places.length - 1);
+        }
+      }
+    });
+
+    test('prefers what she never answered, mixes the topics of a part, and has fewer if a subtest runs dry', () => {
+      const seen = bank.map((c, i) => (i % 2 ? { ...c, lastAnsweredAt: day(1) } : c));
+      for (const seed of seeds) for (const c of mock(seen, seed)) expect(c.lastAnsweredAt, c.id).toBeNull();
+      expect(new Set(seeds.map((seed) => mock(bank, seed)[0]!.topic)).size).toBe(4);
+      expect(mock([...bank.filter((c) => c.subtest !== 'numerical'), ...topic('numerical', 'n1', 5)], 1)).toHaveLength(43);
+    });
   });
 });
