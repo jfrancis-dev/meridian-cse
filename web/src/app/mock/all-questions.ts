@@ -62,6 +62,9 @@ import type { DraftEntry } from '../../../../shared/mock-rules';
       line-height: 1.25;
       font-variant-numeric: tabular-nums;
     }
+    button i:not(.line) {
+      margin-left: 0.125rem;
+    }
     .answered {
       background: var(--muted);
     }

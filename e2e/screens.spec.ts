@@ -40,6 +40,7 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
     ['/api/mistakes/*', detail],
     ['/api/chest', { ready: false, last: null }],
     ['/api/progress', progress],
+    ['/api/mocks', { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 } }],
     ['/api/path', path],
   ];
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
@@ -139,6 +140,9 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     await page.route('**/api/me', (route) => route.fulfill({ json: me }));
     await show('Your plan could not load', failed, 503);
     await show('The test has 40 questions.', nothing);
+    const mock = { id: 'm-1', answered: 4, total: 50, deadline: '2027-01-05T03:03:00.000Z' };
+    await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null } }));
+    await show('Continue mock', nothing);
     await show('Continue the starting test (12 of 40 answered)', { ...nothing, diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } });
     await show('Done for today', { ...nothing, due: 5, plan: { ...nothing.plan, left: 0 } });
     await show('The other 28 can wait until tomorrow.', { ...nothing, open: { id: 'p-1', answered: 3, total: 10 }, due: 40, plan: { ...nothing.plan, left: 12 } });
@@ -308,6 +312,7 @@ test('nothing scrolls sideways at 375px with text at 200%, and no tile or card i
     ['/mistakes', page.getByRole('listitem').nth(5)],
     [`/mistakes/${detail.questionId}`, button(page, 'Retry')],
     ['/progress', page.locator('details').nth(1)],
+    ['/mock', page.getByRole('link', { name: 'Your last mock: 31 of 50' })],
     ['/path', page.getByRole('listitem').nth(8)],
   ] as const) {
     await page.goto(address);
@@ -463,8 +468,8 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await page.goto('/');
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
-  expect(await reached(page, 12)).toEqual([
-    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'My cards',
+  expect(await reached(page, 13)).toEqual([
+    'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'Mock exam', 'My cards',
     'Sounds and vibration On', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);

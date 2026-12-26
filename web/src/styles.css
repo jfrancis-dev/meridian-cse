@@ -299,7 +299,7 @@ a.tile {
 
 /* The bar of a mock exam stays at the bottom, and must not cover what the keyboard reaches. */
 :root:has(app-exam .steps) {
-  scroll-padding-bottom: 5rem;
+  scroll-padding-bottom: 6rem;
 }
 
 /* A new screen moves the focus to its heading for screen readers. It is no control, so it shows no ring. */

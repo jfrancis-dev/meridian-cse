@@ -53,6 +53,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
     ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
+    ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 } } })],
     ['/api/path', () => ({ json: path })],
     ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
@@ -191,6 +192,10 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   await expect(page.getByRole('listitem')).toHaveCount(9);
   await check('path');
   await showsFocus('path');
+  await page.goto('/mock');
+  await expect(button(page, 'Start the mock exam')).toBeVisible();
+  await check('mock');
+  await showsFocus('mock');
 
   server.step = 2;
   await page.goto('/lessons');

@@ -341,7 +341,7 @@ describe('saving', () => {
     const page = await open();
     server.before.PUT = () => new Promise((resolve) => setTimeout(() => resolve(refusal('invalid', 400)), 30));
     await page.tap('Option 3', 100);
-    expect(page.said()[1]).toBe('Your last change could not be saved. Choose again.');
+    expect(page.said()[1]).toBe('Not saved. Please choose again.');
     expect(page.pressed()).toEqual([]);
     expect(localStorage).toHaveLength(0);
     server.before = {};
@@ -374,7 +374,7 @@ describe('the views', () => {
   test('the bar leads through all questions, and a tap on a number opens it', async () => {
     const page = await open('/mock/m-1?q=q-1');
     const bar = () => page.all('.steps button').map(text);
-    expect(bar()).toEqual(['Previous', 'All questions', 'Next']);
+    expect(bar()).toEqual(['All questions', 'Previous', 'Next']);
     expect(page.button('Previous').getAttribute('aria-disabled')).toBe('true');
     await page.tap('Previous');
     expect(page.heading()).toBe('Question 1 of 3');
@@ -384,7 +384,7 @@ describe('the views', () => {
     await page.tap('Next');
     expect(page.button('Next')).toBe(next); // so quick taps go on
     await page.tap('Next');
-    expect(bar()).toEqual(['Previous', 'All questions', 'Check and finish']);
+    expect(bar()).toEqual(['All questions', 'Previous', 'Check and finish']);
     expect(page.button('Check and finish')).not.toBe(next);
 
     await page.tap('Check and finish');

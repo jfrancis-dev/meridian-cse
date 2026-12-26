@@ -11,6 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token: 't' } }));
   await page.route('**/api/today', (route) => route.fulfill({ json: { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } } }));
   await page.route('**/api/me', (route) => route.fulfill({ json: me }));
+  await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: null } }));
 });
 
 const card = (page: Page) => page.getByRole('region', { name: 'Your level' });
@@ -50,12 +51,12 @@ test('the level card is never in the way of the keyboard', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Practise 20 questions' })).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   const reached: string[] = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 11; i++) {
     await page.keyboard.press('Tab');
     reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim()));
   }
   expect(reached).toEqual([
-    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'My cards',
+    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'Mock exam', 'My cards',
     'Sounds and vibration On', 'Sign out',
   ]);
 });

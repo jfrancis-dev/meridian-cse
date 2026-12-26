@@ -22,7 +22,7 @@ import { Saver } from './saver';
 /** How long to wait before each new try, in milliseconds. The last one repeats. */
 const delays = [2000, 4000, 8000, 15_000];
 const notSaved = 'Not saved yet. Kept on this device.';
-const notAccepted = 'Your last change could not be saved. Choose again.';
+const notAccepted = 'Not saved. Please choose again.';
 
 /**
  * A mock exam: one question at a time, all questions, the end, and the result. A tap shows at once and is kept in the
@@ -79,8 +79,8 @@ const notAccepted = 'Your last change could not be saved. Choose again.';
               </app-question>
             }
             <nav class="steps" aria-label="Questions">
+              <button type="button" class="quiet all" (click)="show('all')">All questions</button>
               <button type="button" class="quiet" [attr.aria-disabled]="index() === 0" (click)="go(-1)">Previous</button>
-              <button type="button" class="quiet" (click)="show('all')">All questions</button>
               @if (index() < questions().length - 1) {
                 <button type="button" (click)="go(1)">Next</button>
               } @else {
@@ -150,16 +150,24 @@ const notAccepted = 'Your last change could not be saved. Choose again.';
       bottom: 0;
       display: flex;
       flex-wrap: wrap;
-      gap: 0.5rem;
+      gap: 8px;
       padding-block: 0.625rem max(0.75rem, env(safe-area-inset-bottom));
       border-top: 1px solid var(--line);
       background: var(--page);
     }
+    /* Low, and with very large text "All questions" gets its own row, or the bar would take half of the screen. */
     .steps button {
+      flex: 9 1 3.5rem;
+      min-height: 48px;
+      line-height: 1.25;
+      padding: 0.125rem 8px;
+    }
+    .steps .all {
       flex: 1 1 auto;
-      padding-inline: 0.75rem;
     }
     .steps [aria-disabled='true'] {
+      opacity: 1;
+      color: var(--soft-ink);
       cursor: default;
     }
     @media (min-width: 48rem) {
