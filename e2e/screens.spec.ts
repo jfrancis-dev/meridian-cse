@@ -139,12 +139,21 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     }
     await page.route('**/api/me', (route) => route.fulfill({ json: me }));
     await show('Your plan could not load', failed, 503);
-    await show('The test has 40 questions.', nothing);
+    await show('The starting test has 40 questions', nothing);
     const mock = { id: 'm-1', answered: 4, total: 50, deadline: '2027-01-05T03:03:00.000Z' };
     await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null, older: [], full: true } }));
     await show('Continue mock', nothing);
     await show('Continue the starting test (12 of 40 answered)', { ...nothing, diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } });
     await show('Done for today', { ...nothing, due: 5, plan: { ...nothing.plan, left: 0 } });
+    // What opens the chest, with the longest line of the plan, and a treat that waits.
+    const chestIs = (json: object) => page.route('**/api/chest', (route) => route.fulfill({ json: { ready: false, last: null, ...json } }));
+    await chestIs({ need: { kind: 'mixed', left: 9 } });
+    await show('answer 9 more mixed questions', nothing);
+    await chestIs({ need: { kind: 'reviews', left: 128 } });
+    await show('do your 128 due reviews', { ...nothing, due: 128, plan: { ...nothing.plan, left: 0 } });
+    await chestIs({ treat: crypto.randomUUID() });
+    await show('Open your treat', nothing);
+    await chestIs({});
     await show('The other 28 can wait until tomorrow.', { ...nothing, open: { id: 'p-1', answered: 3, total: 10 }, due: 40, plan: { ...nothing.plan, left: 12 } });
 
     // A start that fails, held until the page is measured while the button is busy.
@@ -222,7 +231,7 @@ const chest = {
 for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [360, 640, 200], [1366, 768, 100]] as const)
   test(`a double tap opens the chest once and moves no control, and a long note fits, at ${width}px with text at ${size}%`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    (await stub(page, { plan: { size: 20, left: 0, lessonDone: true } }))();
+    (await stub(page, { due: 0, plan: { size: 20, left: 0, lessonDone: true } }))();
     const sent: string[] = [];
     page.on('request', (request) => request.method() === 'POST' && sent.push(new URL(request.url()).pathname));
     let reply = { status: 503, json: { error: 'invalid', requestId: crypto.randomUUID() } as object };
@@ -270,10 +279,13 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [360, 640
     expect(cut).toEqual([]);
   });
 
-test('no control of Today moves when the chest button comes, at any width and text size', async ({ page }) => {
+test('no control of Today moves when the chest button comes, alone or below the reviews, at any width and text size', async ({ page }) => {
   test.setTimeout(120_000);
   await stub(page);
-  await page.route('**/api/chest', (route) => route.fulfill({ json: { ready: true, last: null } }));
+  let chestIs: object;
+  await page.route('**/api/chest', (route) =>
+    route.fulfill(route.request().method() === 'GET' ? { json: { ready: false, last: null, ...chestIs } } : { status: 503, json: { error: 'invalid', requestId: 'r-1' } }));
+  await page.route('**/api/treats/*', (route) => route.fulfill({ status: 503, json: { error: 'invalid', requestId: 'r-1' } }));
   for (const [width, height] of [[320, 568], [375, 667], [768, 1024], [844, 390], [1366, 768]] as const)
     for (const size of [100, 150, 200]) {
       await page.setViewportSize({ width, height });
@@ -281,18 +293,37 @@ test('no control of Today moves when the chest button comes, at any width and te
       await page.unroute('**/api/today');
       let reply!: () => void;
       const held = new Promise<void>((resolve) => (reply = resolve));
+      let due = 0;
+      chestIs = { ready: true };
       await page.route('**/api/today', async (route) => {
         await held;
-        await route.fulfill({ json: { open: null, due: 0, plan: { size: 20, left: 0, lessonDone: true } } });
+        await route.fulfill({ json: { open: null, due, plan: { size: 20, left: 0, lessonDone: true } } });
       });
       await page.goto('/');
       await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
       if (size !== 100) await page.addStyleTag({ content: `:root { font-size: ${size}% !important; }` });
       const before = await placesOf(page);
       reply();
+      const stays = async (name: string) => {
+        expect.soft((await placesOf(page)).map(([, place]) => place), `${at}, ${name}`).toEqual(before.map(([, place]) => place));
+        expect.soft(await pageFits(page), `${at}, ${name}`).toBe(true);
+      };
       await expect(button(page, 'Open your chest')).toBeVisible();
-      expect.soft((await placesOf(page)).map(([, place]) => place), at).toEqual(before.map(([, place]) => place));
-      expect.soft(await pageFits(page), at).toBe(true);
+      await stays('the chest');
+      due = 128;
+      chestIs = { treat: crypto.randomUUID(), need: { kind: 'reviews', left: 128 } };
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+      await expect(button(page, 'Start reviews (128 due)')).toBeVisible();
+      const treat = button(page, 'Open your treat');
+      await expect(treat).toBeVisible();
+      await expect(page.getByText('do your 128 due reviews')).toBeVisible();
+      await stays('a treat below the reviews');
+      await treat.click();
+      await expect(page.getByRole('alert')).toContainText('Your treat could not open.');
+      await stays('a treat that failed');
+      // Nothing of the block lies on what stands below it.
+      const [message, below] = [await page.getByRole('alert').boundingBox(), await button(page, 'Mixed practice').boundingBox()];
+      expect.soft(message!.y + message!.height, at).toBeLessThanOrEqual(below!.y);
     }
 });
 
@@ -311,7 +342,7 @@ test('the sign-in screen fits with very large text', async ({ page }) => {
 });
 
 test('the second half of a double tap on the main button does not open the chest that has just come', async ({ page }) => {
-  const arrive = await stub(page, { plan: { size: 20, left: 0, lessonDone: true } });
+  const arrive = await stub(page, { due: 0, plan: { size: 20, left: 0, lessonDone: true } });
   const sent: string[] = [];
   page.on('request', (request) => request.method() === 'POST' && sent.push(new URL(request.url()).pathname));
   await page.route('**/api/chest', (route) => route.fulfill({ json: route.request().method() === 'GET' ? { ready: true, last: null } : { ready: false, last: chest } }));

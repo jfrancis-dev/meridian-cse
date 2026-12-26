@@ -1,7 +1,7 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { LessonList } from '../../../../shared/lesson-progress';
-import { lessons, type LessonSlug } from '../../../../shared/lessons';
+import { lessons, topicNames, type LessonSlug } from '../../../../shared/lessons';
 import { contents } from '../../lessons/contents';
 import type { Failure } from '../failure';
 import { Problem } from '../practice/problem';
@@ -25,7 +25,7 @@ import { LessonProgress } from './progress';
           <li>
             <a class="panel" [routerLink]="['/lessons', lesson.slug]">
               <span class="title">{{ lesson.title }}</span>
-              <span class="soft">{{ lesson.minutes }} minutes</span>
+              <span class="soft">{{ topicNames[lesson.topic] }} · {{ lesson.minutes }} minutes</span>
               @if (stateOf(lesson.slug); as state) {
                 <span>{{ state }}</span>
               }
@@ -68,6 +68,7 @@ export class Lessons {
   private readonly session = inject(Session);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly lessons = lessons;
+  protected readonly topicNames = topicNames;
   protected readonly failure = signal<Failure | null>(null);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   private readonly saved = signal<LessonList['lessons']>([]);

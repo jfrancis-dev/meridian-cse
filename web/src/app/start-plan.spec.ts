@@ -90,12 +90,12 @@ const cases: Record<string, Case> = {
   },
   'the starting test': {
     reply: replyOf(20, { diagnostic: null }), label: 'Take the starting test',
-    line: "About 30 minutes left in today's plan. The test has 40 questions. You can stop at any time and continue later.",
+    line: 'The starting test has 40 questions and takes about 60 minutes. You can stop at any time and continue later.',
     sends: { kind: 'diagnostic', count: 40 }, opens: '/practice/d-9',
   },
   'an open starting test': {
     reply: replyOf(8, { diagnostic: { ...finished, answered: 12, finished: false } }),
-    label: 'Continue the starting test (12 of 40 answered)', line: "About 12 minutes left in today's plan.", opens: '/practice/d-1',
+    label: 'Continue the starting test (12 of 40 answered)', line: 'About 42 minutes left in the starting test.', opens: '/practice/d-1',
   },
   'a lesson': {
     reply: replyOf(20, { plan: { size: 20, left: 20, lessonDone: false } }), label: 'Lesson: Must it be true?',
@@ -107,6 +107,10 @@ const cases: Record<string, Case> = {
   },
   'a practice': {
     reply: replyOf(8), label: 'Practise 8 questions', line: "About 12 minutes left in today's plan.", sends: { kind: 'practice', count: 8 },
+  },
+  'reviews after the plan': {
+    reply: replyOf(0, { due: 12 }), label: 'Start reviews (12 due)', line: 'Done for today. Up to 10 reviews at a time.',
+    sends: { kind: 'review', count: 10 },
   },
   'a practice of one': {
     reply: replyOf(1), label: 'Practise 1 question', line: "About 2 minutes left in today's plan.", sends: { kind: 'practice', count: 1 },
@@ -171,10 +175,22 @@ test('after a tap she may leave: the reply then starts nothing', async () => {
 });
 
 describe('done', () => {
+  test('if the reviews after the plan were done meanwhile, it says so and is done', async () => {
+    let due = 3;
+    const page = await open(() => Response.json(replyOf(0, { due })));
+    await vi.waitFor(() => expect(page.label()).toBe('Start reviews (3 due)'));
+    start = () => refused('not_found', 404);
+    due = 0;
+    page.main()!.click();
+    await vi.waitFor(() => expect(page.element.querySelector('.done')).not.toBeNull());
+    expect(page.element.querySelector('[role=alert]')!.textContent).toBe('There is nothing to review here any more.');
+    expect(page.element.querySelector('.code')).toBeNull();
+  });
+
   test('is a text, without a filled button, and takes the focus if the button had it', async () => {
     let left = 1;
-    const page = await open(() => Response.json(replyOf(left, { due: 3 })));
-    await vi.waitFor(() => expect(page.label()).toBe('Start 1 review'));
+    const page = await open(() => Response.json(replyOf(left)));
+    await vi.waitFor(() => expect(page.label()).toBe('Practise 1 question'));
     page.main()!.focus();
     left = 0;
     document.dispatchEvent(new Event('visibilitychange'));

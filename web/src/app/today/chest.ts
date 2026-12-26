@@ -67,8 +67,8 @@ export class Chest implements RewardState {
   readonly busy = signal(false);
   readonly arrived = signal<Arrival | null>(null);
 
-  /** Its button is on the screen. If she left Today, a chest that arrives late is only there the next time. */
-  watched = false;
+  /** How many of its buttons are on the screen. If she left Today, a chest that arrives late is only there the next time. */
+  watched = 0;
 
   /** Its content is on the screen, or the empty place for it. */
   drawn = false;
@@ -110,6 +110,7 @@ export class Chest implements RewardState {
     return { text: notLoaded, code: this.loadFailure()?.requestId };
   });
 
+  readonly longestLabel = 'Open your chest';
   readonly problems = [
     notLoaded, newDay, ...Object.values(notOpened).flatMap((what) => explanations.map((why) => `${what} ${why}`)),
   ];

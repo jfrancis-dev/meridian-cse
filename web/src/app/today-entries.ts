@@ -5,6 +5,8 @@ import type { NextLesson } from '../../../shared/plan';
 export interface RewardState {
   /** What its button does now, in a word, or null if it has none. Null without a plan. */
   readonly offers: Signal<string | null>;
+  /** The longest text of its button, for the room that it has below another one. */
+  readonly longestLabel: string;
   /** What she can still do for it today, as a sentence behind the line of the plan, or null. */
   readonly hint: Signal<string | null>;
   /** The longest form of every hint, so that the room is high enough. */
@@ -26,7 +28,10 @@ export interface RewardState {
 export interface Reward {
   /** A service of the module, `providedIn: 'root'`. */
   state: Type<RewardState>;
-  /** Takes the place of the main button while the state offers something, also before the plan is done. It fills that room. */
+  /**
+   * Takes the place of the main button while the state offers something, also before the plan is done. It fills that room.
+   * Only if the plan is done and reviews are due, they come first. It then stands below them, with its input `quiet`.
+   */
   button: Type<unknown>;
   /** Stands first in the block that Today adds below everything else, on every day. Without content its host is empty. */
   content: Type<unknown>;

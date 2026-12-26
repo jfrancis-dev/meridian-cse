@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, inject, input } from '@angular/core';
 import { BusyLabel } from '../busy-label';
 import { Chest } from './chest';
 
@@ -16,13 +16,13 @@ import { Chest } from './chest';
       </svg>
     </ng-template>
     @if (chest.offers() === 'open') {
-      <button type="button" class="open" [attr.aria-disabled]="chest.busy()" (click)="chest.open()">
+      <button type="button" class="open" [class.quiet]="quiet()" [attr.aria-disabled]="chest.busy()" (click)="chest.open()">
         <ng-container [ngTemplateOutlet]="box" />
         <app-busy-label label="Open your chest" [busy]="chest.busy()" />
       </button>
     } @else if (chest.offers() === 'treat') {
       @for (id of [chest.treat()]; track id) {
-        <button type="button" class="open" [attr.aria-disabled]="chest.busy()" (click)="chest.openTreat()">
+        <button type="button" class="open" [class.quiet]="quiet()" [attr.aria-disabled]="chest.busy()" (click)="chest.openTreat()">
           <ng-container [ngTemplateOutlet]="box" />
           <app-busy-label label="Open your treat" [busy]="chest.busy()" />
         </button>
@@ -72,10 +72,13 @@ import { Chest } from './chest';
   `,
 })
 export class ChestButton {
+  /** It stands below another button, which is the main one. */
+  readonly quiet = input(false);
   protected readonly chest = inject(Chest);
 
   constructor() {
-    this.chest.watched = true;
-    inject(DestroyRef).onDestroy(() => (this.chest.watched = false));
+    // Counted, because the new one can come before the old one goes, if it changes its place.
+    this.chest.watched++;
+    inject(DestroyRef).onDestroy(() => void this.chest.watched--);
   }
 }

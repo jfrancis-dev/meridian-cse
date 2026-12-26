@@ -74,8 +74,10 @@ async function open() {
     leave: () => TestBed.inject(Router).navigateByUrl('/somewhere'),
   };
 }
+/** What stands below everything else on that day. */
+const goOn = 'Continue your practice (3 of 10 answered)';
 beforeEach(() => {
-  plan = planOf(0, { due: 3 });
+  plan = planOf(0, { open: { id: 'p-1', answered: 3, total: 10 } });
   look = () => ({ ready: true, last: yesterday });
   tap = () => ({ ready: false, last: lastOf() });
 });
@@ -103,7 +105,7 @@ test('the chest waits where the main button was; two taps open it once, and its 
   expect(page.textsOf('.done')).toEqual(['Done for today']);
   expect(page.line()).toBe('More practice is here if you want it.');
   expect(page.element.querySelector('.more > *')!.tagName).toBe('APP-CHEST-CONTENT');
-  expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+  expect(page.textsOf('.more a')).toEqual([goOn]);
   await pause();
   expect([page.posts(), page.moments]).toEqual([1, ['planDone']]);
 });
@@ -172,13 +174,13 @@ describe('a chest that can’t load', () => {
     look = () => refused();
     const page = await open();
     await vi.waitFor(() => expect(page.textsOf('.done')).toEqual(['Done for today']));
-    expect(page.textsOf('app-start-practice button')).toEqual(['Mixed practice']); // the reviews below wait for the chest
+    expect(page.textsOf('.more a')).toEqual([]); // what stands below waits for the chest
     await vi.advanceTimersByTimeAsync(1100);
     await vi.waitFor(() => expect(page.label()).toBe('Try again'));
     expect(page.problem()).toBe('Done for today. Your chest could not load.');
     expect(page.rooms()).toContain(page.problem());
     expect(page.filled()).toEqual([]);
-    expect(page.textsOf('app-start-practice button')).toEqual(['Mixed practice', 'Start reviews (3 due)']);
+    expect(page.textsOf('.more a')).toEqual([goOn]);
     look = () => ({ ready: true, last: null });
     page.button()!.focus();
     page.button()!.click();
@@ -237,9 +239,9 @@ describe('a chest that keeps her waiting', () => {
     look = () => new Promise((resolve) => (arrive = resolve));
     const page = await open();
     await vi.advanceTimersByTimeAsync(2000);
-    expect(page.textsOf('.more button')).toEqual([]);
+    expect(page.textsOf('.more a')).toEqual([]);
     await vi.advanceTimersByTimeAsync(1000);
-    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+    expect(page.textsOf('.more a')).toEqual([goOn]);
     const before = below(page);
     arrive(Response.json({ ready: true, last: yesterday }));
     await vi.waitFor(() => expect(page.label()).toBe('Open your chest')); // its place was reserved
@@ -250,7 +252,7 @@ describe('a chest that keeps her waiting', () => {
     await TestBed.inject(Router).navigateByUrl('/');
     await vi.advanceTimersByTimeAsync(3000);
     expect(page.textsOf('.title')).toEqual(['Yesterday']);
-    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+    expect(page.textsOf('.more a')).toEqual([goOn]);
   });
 
   test.each<[string, (page: Awaited<ReturnType<typeof open>>) => void]>([
@@ -263,7 +265,7 @@ describe('a chest that keeps her waiting', () => {
     const page = await open();
     await vi.advanceTimersByTimeAsync(3000);
     const before = below(page);
-    expect(page.textsOf('.more button')).toEqual(['Start reviews (3 due)']);
+    expect(page.textsOf('.more a')).toEqual([goOn]);
     look = () => ({ ready: false, last: yesterday });
     loadAgain(page);
     await vi.waitFor(() => expect(page.asks()).toBe(2));
@@ -470,5 +472,61 @@ describe('what earns the chest', () => {
     arrive(Response.json({ ready: true, last: null }));
     await pause();
     expect(page.filled()).toEqual(['Opening…']);
+  });
+});
+
+describe('after the plan, while reviews are due', () => {
+  const reviews = 'Start reviews (4 due)';
+  const line = 'Done for today. Up to 10 reviews at a time.';
+  const buttons = (page: Awaited<ReturnType<typeof open>>) => page.textsOf('app-start-plan button');
+  beforeEach(() => (plan = planOf(0, { due: 4 })));
+
+  test.each<[string, Partial<ChestState>, string]>([
+    ['a chest', { ready: true }, 'Open your chest'], ['a treat', { treat: 't-1' }, 'Open your treat'],
+  ])('they stand first, and %s that waits is a quiet button directly below', async (_name, state, label) => {
+    look = () => ({ ready: false, last: null, ...state });
+    tap = () => ({ ready: false, last: lastOf(), treats: [{ title: 'One', body: null, openedOn: '2027-01-05' }] });
+    const page = await open();
+    await vi.waitFor(() => expect(buttons(page)).toEqual([reviews, label]));
+    const main = page.element.querySelector('app-start-plan button');
+    expect([page.filled(), page.line()]).toEqual([[reviews], line]);
+    expect(page.textsOf('button, a').filter((text) => text.startsWith('Start reviews'))).toHaveLength(1);
+    page.button()!.focus();
+    page.button()!.click();
+    await vi.waitFor(() => expect(buttons(page)).toEqual([reviews]));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
+    expect(page.element.querySelector('app-start-plan button')).toBe(main);
+    expect(page.moments).toEqual([label === 'Open your chest' ? 'planDone' : 'opened']);
+  });
+
+  test('a chest that fails to load or to open says so below both buttons, and the next tap works', async () => {
+    look = () => refused('invalid', 400);
+    const page = await open();
+    await vi.waitFor(() => expect(buttons(page)).toEqual([reviews, 'Try again']));
+    expect(page.problem()).toBe('Done for today. Your chest could not load.');
+    look = () => ({ ready: true, last: null });
+    tap = () => refused('invalid', 400);
+    page.button()!.focus();
+    page.button()!.click();
+    await vi.waitFor(() => expect(buttons(page)).toEqual([reviews, 'Open your chest']));
+    await vi.waitFor(() => expect(document.activeElement).toBe(page.button()));
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.problem()).toContain('Your chest could not open.'));
+    tap = () => ({ ready: false, last: lastOf() });
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.textsOf('.title')).toEqual(['Well done']));
+    expect([page.problem(), page.moments]).toEqual([undefined, ['planDone']]);
+  });
+
+  test('the chest goes to the place of the main button when the last review is done, and still opens', async () => {
+    look = () => ({ ready: true, last: null });
+    const page = await open();
+    await vi.waitFor(() => expect(buttons(page)).toEqual([reviews, 'Open your chest']));
+    plan = planOf(0);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(buttons(page)).toEqual(['Open your chest']));
+    expect(page.filled()).toEqual(['Open your chest']);
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.moments).toEqual(['planDone']));
   });
 });

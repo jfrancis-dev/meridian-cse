@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { LessonPlace } from '../../../../shared/lesson-progress';
+import { lessons, topicNames } from '../../../../shared/lessons';
 import type { NewSession, QuizSession } from '../../../../shared/quiz';
 import { routes } from '../app.routes';
 import { contents } from '../../lessons/contents';
@@ -729,10 +730,18 @@ describe('the list', () => {
     let reply!: (response: Response) => void;
     replies.list = () => new Promise((resolve) => (reply = resolve));
     const page = await open('/lessons');
-    expect(lesson(page)).toBe('Must it be true?, 7 minutes');
+    expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions · 7 minutes');
     await vi.waitFor(() => expect(reply).toBeDefined());
     reply(Response.json({ lessons: [{ slug, step: 2, completed: false }] }));
-    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, 7 minutes, Step 3 of 7'));
+    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions · 7 minutes, Step 3 of 7'));
+  });
+
+  test('shows the topic of each lesson', async () => {
+    const page = await open('/lessons');
+    const shown = [...page.element.querySelectorAll('li .soft')].map((e) => e.textContent.trim());
+    expect(shown).toHaveLength(24);
+    for (const [i, { topic, minutes }] of lessons.entries()) expect(shown[i]).toBe(`${topicNames[topic]} · ${minutes} minutes`);
+    expect(shown[3]).toBe('Word analogy · 7 minutes');
   });
 
   test('if that fails, the links stay and "Try again" loads it', async () => {

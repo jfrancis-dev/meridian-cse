@@ -39,4 +39,25 @@ export const lessons = [
   { slug: 'what-next', topic: 'environment', skills: ['environment-waste'], title: 'What happens to it next?', minutes: 7 },
 ] as const satisfies readonly LessonInfo[];
 
+/** The names of their topics, exactly as in the bank, so that the list of lessons needs no reply for them. */
+export const topicNames: Record<(typeof lessons)[number]['topic'], string> = {
+  assumptions: 'Identifying assumptions and drawing conclusions',
+  'word-analogy': 'Word analogy',
+  logic: 'Symbolic logic and abstract reasoning',
+  'word-meaning': 'Word meaning',
+  'basic-operations': 'Basic operations',
+  'word-problems': 'Word problems',
+  'number-sequence': 'Number sequence',
+  'data-interpretation': 'Data interpretation',
+  'sentence-completion': 'Sentence completion',
+  'sentence-structure': 'Sentence structure',
+  'paragraph-organization': 'Paragraph organization',
+  'error-recognition': 'Error recognition',
+  'reading-comprehension': 'Reading comprehension',
+  constitution: 'Philippine Constitution',
+  'ra-6713': 'RA 6713: Code of Conduct and Ethical Standards',
+  'human-rights': 'Peace and human rights issues and concepts',
+  environment: 'Environment management and protection',
+};
+
 export type LessonSlug = (typeof lessons)[number]['slug'];
