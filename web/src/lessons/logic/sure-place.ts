@@ -89,7 +89,7 @@ export const surePlace: readonly Step[] = [
   },
   {
     kind: 'rule',
-    text: '“Must be true” means true in every order that fits the clues. One such order without it crosses the choice out. “Cannot be true” means true in none. One such order with it crosses the choice out.',
+    text: '“Must be true” means true in every order that fits the clues. If one fitting order breaks the choice, cross it out. “Cannot be true” means true in none. If one fitting order allows the choice, cross it out.',
   },
   {
     kind: 'rule',
