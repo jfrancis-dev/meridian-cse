@@ -1,0 +1,28 @@
+import { expect, test } from 'vitest';
+import { isReached, stickers } from './chest.js';
+
+const reached = { level: 10, streak: 7, bosses: ['logic', 'word-analogy'] };
+
+test.each(['level:1', 'level:10', 'streak:7', 'streak:1', 'boss:logic', 'boss:word-analogy'])('%s is reached', (milestone) =>
+  expect(isReached(milestone, reached)).toBe(true));
+
+test.each([
+  'level:11', 'streak:8', 'boss:grammar', 'boss:', 'boss', '', 'level', 'level:', 'level:0', 'level:-1', 'level:1.5', 'level:x',
+  'Level:1', 'level: 1', 'level:1 ', 'day:1', 'logic', 'mock:1',
+])('"%s" is not', (milestone) => expect(isReached(milestone, reached)).toBe(false));
+
+test('without rewards and bosses nothing is reached', () => {
+  for (const milestone of ['level:1', 'streak:1', 'boss:logic'])
+    expect(isReached(milestone, { level: 0, streak: 0, bosses: [] })).toBe(false);
+});
+
+test('24 stickers have different ids and names, and the first 8 have different shapes', () => {
+  expect(stickers).toHaveLength(24);
+  expect(new Set(stickers.map(({ id }) => id)).size).toBe(24);
+  expect(new Set(stickers.map(({ name }) => name)).size).toBe(24);
+  expect(new Set(stickers.slice(0, 8).map(({ shape }) => shape)).size).toBe(8);
+  expect(stickers.every(({ id }) => id.length <= 40)).toBe(true); // the limit of the database
+  expect(stickers.slice(0, 3).map(({ id, name }) => [id, name])).toEqual([
+    ['star-lined', 'A star on lined paper'], ['heart-dotted', 'A heart on dotted paper'], ['flower-grid', 'A flower on grid paper'],
+  ]);
+});

@@ -1,16 +1,19 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
 import type { PublicQuestion } from '../../../../shared/question';
 import type { Explanation as Solved } from '../../../../shared/quiz';
+import { optionPicture } from '../question/formats';
 import { RichText } from '../question/rich-text';
+import { trapName } from './trap';
 
-/** Why the answer is right, and why each other option is wrong. */
+/** Why the answer is right, and why each other option is wrong. `chosen` is null if she left the question blank. */
 @Component({
-  imports: [RichText],
+  imports: [NgComponentOutlet, RichText],
   selector: 'app-explanation',
   host: { class: 'panel' },
   template: `
     @let result = explanation();
-    @if (!result.correct) {
+    @if (!result.correct && result.chosen !== null) {
       <section>
         <h2>Why your answer is wrong</h2>
         <p><app-rich-text [text]="result.rationales[result.chosen] ?? ''" /></p>
@@ -31,6 +34,11 @@ import { RichText } from '../question/rich-text';
       <ul>
         @for (option of others(); track option.position) {
           <li>
+            @if (option.visual && picture) {
+              <div class="drawing">
+                <ng-container [ngComponentOutlet]="picture" [ngComponentOutletInputs]="{ data: option.visual }" />
+              </div>
+            }
             <strong><app-rich-text [text]="option.body" /></strong>
             <p><app-rich-text [text]="result.rationales[option.position] ?? ''" /></p>
           </li>
@@ -75,16 +83,22 @@ import { RichText } from '../question/rich-text';
       padding: 0;
       list-style: none;
     }
+    .drawing {
+      margin-bottom: 0.25rem;
+    }
   `,
 })
 export class Explanation {
   readonly question = input.required<PublicQuestion>();
-  readonly explanation = input.required<Solved>();
+  readonly explanation = input.required<Omit<Solved, 'chosen'> & { chosen: number | null }>();
 
+  protected readonly picture = optionPicture;
   /** Why this option is right. The solution may only say how to work it out. */
   protected readonly reason = computed(() => this.explanation().rationales[this.explanation().answer] ?? '');
-  /** The bank writes a trap as `likely-not-proven`. */
-  protected readonly trap = computed(() => this.explanation().trap?.replaceAll('-', ' '));
+  protected readonly trap = computed(() => {
+    const { trap } = this.explanation();
+    return trap && trapName(trap);
+  });
   /** The wrong options that she did not choose. */
   protected readonly others = computed(() => {
     const { answer, chosen } = this.explanation();

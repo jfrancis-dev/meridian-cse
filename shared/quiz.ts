@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { bossSize } from './path.js';
+import { diagnosticSize } from './picking.js';
 import { publicQuestion } from './question.js';
 
 // Postgres cannot store the character NUL.
@@ -13,14 +15,18 @@ export const noteText = z.string().trim().max(1000).refine(storable);
 export const newSession = z
   .object({
     id: z.uuid(),
-    kind: z.enum(['practice', 'review']), // the other kinds come with their own tasks
+    kind: z.enum(['practice', 'review', 'diagnostic', 'boss']), // a mock starts at its own route
     topic: bankId.optional(),
     skill: bankId.optional(),
     /** Retries this one of her mistakes, due or not. */
     question: z.uuid().optional(),
     count: z.number().int().min(1).max(50),
   })
-  .refine((wanted) => !wanted.question || wanted.kind === 'review');
+  .refine((wanted) => !wanted.question || wanted.kind === 'review')
+  // The starting test covers everything, so nothing about it can be chosen.
+  .refine(({ kind, topic, skill, count }) => kind !== 'diagnostic' || (count === diagnosticSize && !topic && !skill))
+  // A boss asks about one topic, as a whole.
+  .refine(({ kind, topic, skill, count }) => kind !== 'boss' || (count === bossSize && !!topic && !skill));
 export type NewSession = z.infer<typeof newSession>;
 
 /** One answer. The browser makes the id, so sending it again never saves a second one. */
@@ -63,10 +69,10 @@ export const feedback = explanation.extend({
 });
 export type Feedback = z.infer<typeof feedback>;
 
-/** A practice, review, diagnostic or mock, with its questions in a fixed order. */
+/** A practice, review, diagnostic, boss or mock, with its questions in a fixed order. */
 export const quizSession = z.object({
   id: z.uuid(),
-  kind: z.enum(['practice', 'review', 'diagnostic', 'mock']),
+  kind: z.enum(['practice', 'review', 'diagnostic', 'boss', 'mock']),
   finishedAt: z.iso.datetime().nullable(),
   questions: z.array(publicQuestion),
   /** By question id, only for those she has answered. */
@@ -74,13 +80,30 @@ export const quizSession = z.object({
 });
 export type QuizSession = z.infer<typeof quizSession>;
 
-export const sessionResult = z.object({ answered: z.number().int(), correct: z.number().int() });
+const score = z.object({ answered: z.number().int(), correct: z.number().int() });
+const subtestResult = score.extend({ id: z.string(), name: z.string() });
+export type SubtestResult = z.infer<typeof subtestResult>;
+
+/** A boss that has ended. `xp` is what the win paid, or 0. */
+const bossResult = z.object({ topic: z.object({ id: z.string(), name: z.string() }), won: z.boolean(), xp: z.number().int() });
+export type BossResult = z.infer<typeof bossResult>;
+
+/** `subtests` is only for the starting test, `boss` only for a boss with at least one answer. */
+export const sessionResult = score.extend({ subtests: z.array(subtestResult).optional(), boss: bossResult.optional() });
 export type SessionResult = z.infer<typeof sessionResult>;
 
-/** `open` is the newest practice that is not finished. `due` counts the reviews she can do now. */
+const sessionPlace = z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int() });
+
+/**
+ * `open` is the newest practice that is not finished. `due` counts the reviews she can do now. `diagnostic` is her
+ * starting test, or null if she never started it. `plan` is her day in questions: its size, what is left of it, and
+ * whether she finished a lesson for the first time today.
+ */
 export const today = z.object({
-  open: z.object({ id: z.uuid(), answered: z.number().int(), total: z.number().int() }).nullable(),
+  open: sessionPlace.nullable(),
   due: z.number().int(),
+  diagnostic: sessionPlace.extend({ finished: z.boolean() }).nullable(),
+  plan: z.object({ size: z.number().int(), left: z.number().int(), lessonDone: z.boolean() }),
 });
 export type Today = z.infer<typeof today>;
 

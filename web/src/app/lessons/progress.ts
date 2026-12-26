@@ -45,14 +45,48 @@ export class LessonProgress {
     return sent;
   }
 
+  /**
+   * Sends every place that is still kept. What fails stays for the next time. True if one was saved,
+   * also by another call: that one doesn't know who asks now.
+   */
+  async sendUnsent(): Promise<boolean> {
+    let saved = false;
+    for (const { slug } of lessons.filter(({ slug }) => this.kept(slug))) {
+      await this.last; // it may be on its way already, from another screen
+      const place = this.kept(slug);
+      if (place) await this.save(slug, place).catch(() => {});
+      saved ||= !this.kept(slug);
+    }
+    return saved;
+  }
+
+  /** True if the server doesn't know yet that she finished a lesson. */
+  keepsAnEnd(): boolean {
+    return lessons.some(({ slug }) => this.kept(slug)?.completed);
+  }
+
+  /** What the server knows, and over it what is still kept. It sends nothing, for one who has just tried that. */
+  async places(): Promise<LessonList['lessons']> {
+    const known = new Map((await this.api.lessons()).lessons.map((place) => [place.slug, place]));
+    for (const { slug } of lessons) {
+      const place = this.kept(slug);
+      if (place) known.set(slug, { slug, step: place.step, completed: place.completed || !!known.get(slug)?.completed });
+    }
+    return [...known.values()];
+  }
+
   /** What the server knows, after sending what it doesn't know yet. */
   async load(): Promise<LessonList['lessons']> {
     for (const { slug } of lessons) {
-      const key = this.keyOf(slug);
-      const place = key && unsaved(key);
+      const place = this.kept(slug);
       if (place) await this.save(slug, place);
     }
     return (await this.api.lessons()).lessons;
+  }
+
+  private kept(slug: LessonSlug): LessonPlace | null {
+    const key = this.keyOf(slug);
+    return key ? unsaved(key) : null;
   }
 
   /** Null if it is not known who is signed in: then nothing is kept. */

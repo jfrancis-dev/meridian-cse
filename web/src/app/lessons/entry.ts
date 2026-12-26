@@ -28,10 +28,15 @@ export const lessonEntry: Provider[] = [
       const progress = inject(LessonProgress);
       return {
         component: LessonsEntry,
+        sendUnsent: () => progress.sendUnsent(),
         next: async () => {
-          const done = (await progress.load()).filter((lesson) => lesson.completed).map((lesson) => lesson.slug);
-          const lesson = lessons.find(({ slug }) => !done.includes(slug));
-          return lesson ? { label: `Lesson: ${lesson.title}`, link: `/lessons/${lesson.slug}` } : null;
+          // The server doesn't count that lesson yet, so another one could be the second of the day.
+          if (progress.keepsAnEnd()) return null;
+          const places = new Map((await progress.places()).map((place) => [place.slug, place]));
+          const lesson = lessons.find(({ slug }) => !places.get(slug)?.completed);
+          if (!lesson) return null;
+          const { slug, title, minutes } = lesson;
+          return { label: `Lesson: ${title}`, link: `/lessons/${slug}`, minutes, started: (places.get(slug)?.step ?? 0) > 0 };
         },
       };
     },

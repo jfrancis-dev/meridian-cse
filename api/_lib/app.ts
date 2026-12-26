@@ -8,12 +8,19 @@ import type { Clock } from './clock.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { lessonRoutes } from './lessons/routes.js';
+import { membersRoutes } from './members-routes.js';
 import { mistakesRoutes } from './mistakes-routes.js';
+import { mockRoutes } from './mock/routes.js';
+import { bosses } from './path/bosses.js';
+import { pathRoutes } from './path/routes.js';
+import { progressRoutes } from './progress/routes.js';
 import { saveReport } from './reports.js';
+import { loadMilestones } from './rewards/milestones.js';
 import { loadStreak } from './rewards/streak.js';
 import { bodyOf, idOf, type Env } from './routes.js';
 import { loadSession, startSession, type OnSkip } from './sessions.js';
 import { loadToday } from './today.js';
+import { chestRoutes } from './today/routes.js';
 import type { VerifyToken } from './token.js';
 import { listTopics } from './topics.js';
 
@@ -101,7 +108,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     const userId = c.get('userId');
     const wanted = await bodyOf(c, newSession);
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, wanted, now, skipLog(c))));
+    return c.json(await db.withUser(userId, (tx) => startSession(tx, userId, wanted, now, skipLog(c), bosses)));
   });
 
   app.get('/sessions/:id', async (c) => {
@@ -122,13 +129,13 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
     const userId = c.get('userId');
     const id = idOf(c, 'id');
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => finishSession(tx, userId, id, now)));
+    return c.json(await db.withUser(userId, (tx) => finishSession(tx, userId, id, now, bosses)));
   });
 
   app.get('/today', async (c) => {
     const userId = c.get('userId');
     const now = clock();
-    return c.json(await db.withUser(userId, (tx) => loadToday(tx, userId, now)));
+    return c.json(await db.withUser(userId, (tx, member) => loadToday(tx, userId, member.dailyMinutes, now)));
   });
 
   app.post('/reports', async (c) => {
@@ -140,8 +147,13 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   });
 
   // The routes files. A module adds one line here. The rules for such a file are in `routes.ts`.
+  app.route('/', membersRoutes({ db }));
   app.route('/', mistakesRoutes({ db, clock }));
   app.route('/', lessonRoutes({ db, clock }));
+  app.route('/', chestRoutes({ db, clock }, loadMilestones));
+  app.route('/', progressRoutes({ db }));
+  app.route('/', pathRoutes({ db, clock }));
+  app.route('/', mockRoutes({ db, clock }, skipLog));
 
   return app;
 }

@@ -14,7 +14,7 @@ const question: PublicQuestion = {
 };
 
 /** Shows the question, and collects every choice that the parent hears. */
-async function show(change: Partial<PublicQuestion> = {}, result: { chosen: number; answer: number } | null = null) {
+async function show(change: Partial<PublicQuestion> = {}, result: { chosen: number | null; answer: number } | null = null) {
   const fixture = TestBed.createComponent(Question);
   fixture.componentRef.setInput('question', { ...question, ...change });
   fixture.componentRef.setInput('result', result);
@@ -59,13 +59,6 @@ test('HTML in a text is shown as text', async () => {
   expect(element.querySelector('img, b')).toBeNull();
 });
 
-test('an option with a visual shows its text', async () => {
-  const { buttons } = await show({
-    options: question.options.map((o) => ({ ...o, visual: { dot: 'top-left', bars: 3 } })),
-  });
-  expect(buttons[0]!.textContent!.trim()).toBe('Option 3');
-});
-
 test('the stem names the group of options, and nothing is chosen at first', async () => {
   const { element, buttons } = await show();
   const group = element.querySelector('[role=group]')!;
@@ -85,6 +78,23 @@ test.each([[0, 0], [0, 1]])('two quick taps on options %i and %i make one choice
   expect(buttons.every((b) => b.getAttribute('aria-disabled') === 'true' && !b.disabled)).toBe(true);
 });
 
+test('in a mock another option can take the place of the first, but a result locks them all', async () => {
+  const { fixture, choices, buttons } = await show();
+  fixture.componentRef.setInput('changeable', true);
+  for (const place of [0, 2, 2, 1]) {
+    buttons[place]!.click();
+    await fixture.whenStable();
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([0, 1, 2, 3].map((i) => String(i === place)));
+    expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(Array(4).fill('false'));
+  }
+  expect(choices).toEqual([3, 4, 1]);
+  fixture.componentRef.setInput('result', { chosen: 1, answer: 4 });
+  await fixture.whenStable();
+  buttons[0]!.click();
+  expect(choices).toEqual([3, 4, 1]);
+  expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(Array(4).fill('true'));
+});
+
 test('a wrong answer marks both options in words, and more taps do nothing', async () => {
   const { choices, buttons } = await show({}, { chosen: 1, answer: 4 });
   buttons.forEach((b) => b.click());
@@ -102,6 +112,15 @@ test('a right answer says so, and the result wins over an older choice', async (
     undefined, undefined, '✓ Correct', undefined,
   ]);
   expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+});
+
+test('a result without her choice locks the options and marks only the right one', async () => {
+  const { choices, buttons } = await show({}, { chosen: null, answer: 4 });
+  buttons.forEach((b) => b.click());
+  expect(choices).toEqual([]);
+  expect(buttons.map((b) => b.querySelector('.verdict')?.textContent)).toEqual([undefined, undefined, '✓ Correct answer', undefined]);
+  expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(Array(4).fill('false'));
+  expect(buttons.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
 });
 
 test('after the parent moves on, the next question can be answered', async () => {
@@ -155,8 +174,8 @@ test('a table has a caption, headers for columns and rows, and numbers as the ba
   expect(texts('.number')).toEqual(['Year', 'Km', '2024', '?', '2025', '7.5']);
 });
 
-test.each(['chart', 'figure_series', 'video'])('a %s says that it cannot be shown, without options', async (kind) => {
-  const { element, buttons } = await show({ stimulus: { kind, data: {} } as PublicQuestion['stimulus'] });
+test('a video says that it cannot be shown, without options', async () => {
+  const { element, buttons } = await show({ stimulus: { kind: 'video', data: {} } as unknown as PublicQuestion['stimulus'] });
   expect(element.textContent).toContain("This question can't be shown yet.");
   expect(buttons).toEqual([]);
 });

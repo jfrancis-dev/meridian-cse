@@ -56,7 +56,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token } }));
   const replies = {
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
-    '/api/today': { open: { id: crypto.randomUUID(), answered: 3, total: 10 }, due: 5 },
+    '/api/today': { open: { id: crypto.randomUUID(), answered: 3, total: 10 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } },
   };
   for (const [path, json] of Object.entries(replies)) await page.route(`**${path}`, (route) => route.fulfill({ json }));
   await page.route('**/api/mistakes**', (route) => {
@@ -118,7 +118,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       await page.screenshot({ path: `test-results/notebook-${name}-${colorScheme}.png`, fullPage: true });
     };
     await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Start reviews (5 due)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Start 5 reviews' })).toBeVisible();
     await check('today');
     await page.getByRole('link', { name: 'Mistake Notebook' }).tap();
     await expect(page.getByRole('status')).toHaveText('6 mistakes');
@@ -159,8 +159,8 @@ async function tabTo(page: Page, target: Locator) {
 
 test('works by keyboard, and Back keeps the filters', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Start reviews (5 due)' })).toBeVisible();
-  await tabTo(page, page.getByRole('button', { name: 'Start reviews (5 due)' }));
+  await expect(page.getByRole('button', { name: 'Start 5 reviews' })).toBeVisible();
+  await tabTo(page, page.getByRole('button', { name: 'Start 5 reviews' }));
   await tabTo(page, page.getByRole('link', { name: 'Mistake Notebook' }));
   await page.keyboard.press('Enter');
   await expect(page.getByRole('status')).toHaveText('6 mistakes');

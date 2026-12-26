@@ -7,11 +7,10 @@ const kinds = Object.keys(formats).map((kind) => `'${kind}'`);
 
 /**
  * The questions the app can show now, to use after `from`. Row-level security already hides
- * those that are not live. Pictures in options are left out until task 8a.
+ * those that are not live.
  */
 export const practisable = `public.questions q left join public.stimuli s on s.id = q.stimulus_id
-  where (s.kind is null or s.kind in (${kinds.join(', ')}))
-    and not exists (select 1 from public.question_options o where o.question_id = q.id and o.visual is not null)`;
+  where (s.kind is null or s.kind in (${kinds.join(', ')}))`;
 
 /**
  * What a question is about, as `Stimulus`, with only the fields that may be sent before she answers.

@@ -73,6 +73,9 @@ test('a bad session request is refused before the database is used', async () =>
     ...[
       { id: 'x' }, { id: undefined }, { kind: 'mock' }, { kind: 'diagnostic' }, { kind: 'boss' }, { kind: undefined },
       { count: 0 }, { count: 51 }, { count: 1.5 }, { count: '10' }, { count: undefined },
+      ...[{ topic: 'logic' }, { skill: 'logic-x' }, { question: crypto.randomUUID() }].map((extra) => ({ kind: 'diagnostic', count: 40, ...extra })),
+      ...[{ count: 9 }, { topic: undefined }, { skill: 'logic-x' }, { question: crypto.randomUUID() }]
+        .map((change) => ({ kind: 'boss', topic: 'logic', ...change })),
       { topic: 1 }, { topic: '' }, { topic: 'a\0' }, { skill: null }, { question: crypto.randomUUID() }, { kind: 'review', question: 'x' },
     ].map((change) => JSON.stringify({ ...good, ...change })),
   ];
@@ -115,6 +118,53 @@ test('a bad answer or report is refused before the database is used', async () =
   for (const path of ['/sessions/not-a-uuid/answers', '/sessions/not-a-uuid/finish'])
     expect((await send(path, JSON.stringify(answer))).status).toBe(404);
   expect(withUser).not.toHaveBeenCalled();
+});
+
+test('a bad mock request is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app, lines } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const send = (method: string, path: string, body?: string) =>
+    app.request(`/api/mocks${path}`, { method, headers: { authorization: 'Bearer good' }, body });
+  const id = crypto.randomUUID();
+  const change = { questionId: id, chosen: 1, flagged: true, ms: 10, at: '2027-01-03T16:00:00.000Z' };
+  const bad: [string, string, unknown[]][] = [
+    ['POST', '', [{}, { id }, { id, count: 49 }, { id, count: 100 }, { id, count: 151 }, { id, count: '50' }, { id: 'x', count: 50 }, { count: 50 }]],
+    ['PUT', `/${id}/draft`, [
+      {}, { changes: {} }, { changes: [] }, { changes: Array(151).fill(change) }, change,
+      ...[
+        { questionId: 'x' }, { questionId: undefined }, { chosen: 0 }, { chosen: 5 }, { chosen: null }, { chosen: '1' }, { flagged: 1 },
+        { flagged: null }, { ms: -1 }, { ms: 0.5 }, { ms: 2 ** 31 }, { ms: undefined }, { at: 'now' }, { at: 1 }, { at: undefined },
+      ].map((wrong) => ({ changes: [change, { ...change, ...wrong }] })),
+    ]],
+  ];
+  for (const [method, path, bodies] of bad)
+    for (const body of [undefined, '{', 'null', '[]', ...bodies.map((one) => JSON.stringify(one))]) {
+      const response = await send(method, path, body);
+      expect(response.status, body).toBe(400);
+      expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+    }
+  for (const [method, path] of [['GET', '/x'], ['PUT', '/x/draft'], ['POST', '/x/finish']] as const)
+    expect((await send(method, path, method === 'GET' ? undefined : JSON.stringify({ changes: [change] }))).status).toBe(404);
+  expect(withUser).not.toHaveBeenCalled();
+  expect((await send('PUT', `/${id}/draft`, JSON.stringify({ changes: Array(150).fill(change) }))).status).toBe(204);
+  expect(withUser).toHaveBeenCalledOnce();
+  expect(lines.join()).not.toMatch(/chosen|flagged/);
+});
+
+test('a choice of minutes that is not 15, 30 or 45 is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const send = (body?: string, token = 'good') =>
+    app.request('/api/me', { method: 'PATCH', headers: { authorization: `Bearer ${token}` }, body });
+  for (const body of [undefined, '{', 'null', '[]', '{}', ...[0, 20, '30', null, 30.5].map((dailyMinutes) => JSON.stringify({ dailyMinutes }))]) {
+    const response = await send(body);
+    expect(response.status, body).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+  }
+  expect((await send('{"dailyMinutes":15}', 'bad')).status).toBe(401);
+  expect(withUser).not.toHaveBeenCalled();
+  for (const dailyMinutes of [15, 30, 45]) expect((await send(JSON.stringify({ dailyMinutes }))).status).toBe(204);
+  expect(withUser).toHaveBeenCalledTimes(3);
 });
 
 test('a bad mistake request is refused before the database is used', async () => {

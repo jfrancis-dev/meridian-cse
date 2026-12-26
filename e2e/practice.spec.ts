@@ -330,7 +330,7 @@ test('a miss, its reason and note, a retry without the answer, and its review wh
      where x.id = $1 and m.user_id = x.user_id and m.question_id = $2`,
     [session.id, id],
   );
-  await page.goto('/');
+  await page.goto('/mistakes');
   expect(await opensReview(/^Start reviews \(\d+ due\)$/)).toContain(id);
 });
 
@@ -376,8 +376,7 @@ test('works by keyboard', async ({ page }) => {
   await page.goto('/');
   const start = page.getByRole('button', { name: 'Mixed practice' });
   await expect(start).toBeVisible();
-  await page.keyboard.press('Tab');
-  await expect(start).toBeFocused();
+  await tabTo(page, start);
   await opensPractice(page, () => page.keyboard.press('Enter'));
   await expectNewQuestion(page, 1);
   for (const [number, key] of [[1, 'Space'], [2, 'Enter']] as const) {

@@ -23,64 +23,80 @@ export interface GradedAnswer {
   correct: boolean;
 }
 
+/** What a batch of answers does to her mistakes, as rows `a`: $2 is a list of them. */
+const savedAnswers = `jsonb_to_recordset($2) as a("questionId" uuid, version int, chosen smallint,
+  state text, streak smallint, "dueOn" date, "masteredVersion" int)`;
+
 /**
- * Step 6 of "Answering" (SPEC section 3), in the transaction that saves the attempt. Returns her schedule before
- * and after the answer. A change in the bank that it finds first is already in `before`.
+ * Step 6 of "Answering" (SPEC section 3), in the transaction that saves the attempts. Returns her schedule before
+ * and after each answer, in the order given. A change in the bank that it finds first is already in `before`.
+ * The questions are all different, so no answer here affects another one. The rules run once for each answer, and
+ * only the reading and writing is joined.
  */
-export async function recordAnswer(
+export async function recordAnswers(
   tx: pg.PoolClient,
   userId: string,
-  { questionId, version, chosen, correct }: GradedAnswer,
+  answers: GradedAnswer[],
   now: Date,
-): Promise<{ before: Schedule | null; after: Schedule | null }> {
-  // The lock keeps two answers to one question, from two sessions, in order.
-  const { rows } = await tx.query<Schedule & { version: number; liveVersion: number | null }>(
-    `select ${scheduleOf}, m.version, q.version as "liveVersion"
+): Promise<{ before: Schedule | null; after: Schedule | null }[]> {
+  // The lock keeps two answers to one question, from two sessions, in order. Several in the order of `syncWithBank`.
+  const { rows } = await tx.query<Schedule & { questionId: string; version: number; liveVersion: number | null }>(
+    `select ${scheduleOf}, m.question_id as "questionId", m.version, q.version as "liveVersion"
      from learner.mistakes m left join public.questions q on q.id = m.question_id
-     where m.user_id = $1 and m.question_id = $2 for update of m`,
-    [userId, questionId],
+     where m.user_id = $1 and m.question_id = any($2) order by m.question_id for update of m`,
+    [userId, answers.map(({ questionId }) => questionId)],
   );
-  const mistake = rows[0];
-  let before: Schedule | null = mistake ?? null;
-  if (mistake) {
-    const kind = bankChange(mistake, mistake.liveVersion);
-    if (kind) {
-      before = afterBankChange(mistake, kind, manilaToday(now));
-      await saveChanges(tx, userId, [{ questionId, kind, after: before }], now);
+  const mistakes = new Map(
+    rows.map(({ questionId, version, liveVersion, ...schedule }) => [questionId, { version, liveVersion, schedule }]),
+  );
+  const today = manilaToday(now);
+  const changes: Parameters<typeof saveChanges>[2] = [];
+  const recorded = answers.map(({ questionId, version, chosen, correct }) => {
+    const mistake = mistakes.get(questionId.toLowerCase()); // the API accepts a UUID in capitals too
+    let before: Schedule | null = mistake?.schedule ?? null;
+    const kind = mistake && bankChange(mistake.schedule, mistake.liveVersion);
+    if (mistake && kind) {
+      before = afterBankChange(mistake.schedule, kind, today);
+      changes.push({ questionId, kind, after: before });
     }
-  }
-  const after = afterAnswer(before, { correct, version }, manilaToday(now));
-  if (!after) return { before, after };
-  const schedule = [after.state, after.streak, after.dueOn, after.masteredVersion];
+    const after = afterAnswer(before, { correct, version }, today);
+    const moves = mistake !== undefined && (after !== before || version > mistake.version);
+    return { before, after, correct, moves, row: { questionId, version, chosen, ...after } };
+  });
+  if (changes.length > 0) await saveChanges(tx, userId, changes, now);
 
-  if (!correct) {
+  const misses = recorded.filter(({ correct }) => !correct);
+  if (misses.length > 0) {
     // Two first misses at once: the second waits here for the first, then counts on.
     await tx.query(
       `insert into learner.mistakes as m (user_id, question_id, version, snapshot, chosen,
          state, streak, due_on, mastered_version, first_missed_at, last_missed_at)
-       select $1, v.question_id, v.version, ${fullCopy}, $4, $5, $6, $7, $8, $9, $9
-       from ${versions} where v.question_id = $2 and v.version = $3
+       select $1, v.question_id, v.version, ${fullCopy}, a.chosen, a.state, a.streak, a."dueOn", a."masteredVersion", $3, $3
+       from ${versions} join ${savedAnswers} on v.question_id = a."questionId" and v.version = a.version
+       order by v.question_id
        on conflict (user_id, question_id) do update set
          version = excluded.version, snapshot = excluded.snapshot, chosen = excluded.chosen,
          state = excluded.state, streak = excluded.streak, due_on = excluded.due_on,
          mastered_version = excluded.mastered_version, last_missed_at = excluded.last_missed_at,
          times_missed = m.times_missed + 1`,
-      [userId, questionId, version, chosen, ...schedule, now],
-    );
-  } else if (after !== before || version > mistake!.version) {
-    // Text, version and choice change together, and never back to an older version.
-    await tx.query(
-      `update learner.mistakes m set state = $5, streak = $6, due_on = $7, mastered_version = $8,
-         version = greatest(m.version, $3),
-         chosen = case when $3 > m.version then $4 else m.chosen end,
-         snapshot = case when $3 > m.version
-           then (select ${fullCopy} from ${versions} where v.question_id = $2 and v.version = $3)
-           else m.snapshot end
-       where m.user_id = $1 and m.question_id = $2`,
-      [userId, questionId, version, chosen, ...schedule],
+      [userId, JSON.stringify(misses.map(({ row }) => row)), now],
     );
   }
-  return { before, after };
+  const right = recorded.filter(({ correct, moves }) => correct && moves);
+  if (right.length > 0) {
+    // Text, version and choice change together, and never back to an older version.
+    await tx.query(
+      `update learner.mistakes m set state = a.state, streak = a.streak, due_on = a."dueOn", mastered_version = a."masteredVersion",
+         version = greatest(m.version, a.version),
+         chosen = case when a.version > m.version then a.chosen else m.chosen end,
+         snapshot = case when a.version > m.version
+           then (select ${fullCopy} from ${versions} where v.question_id = a."questionId" and v.version = a.version)
+           else m.snapshot end
+       from ${savedAnswers} where m.user_id = $1 and m.question_id = a."questionId"`,
+      [userId, JSON.stringify(right.map(({ row }) => row))],
+    );
+  }
+  return recorded;
 }
 
 /**

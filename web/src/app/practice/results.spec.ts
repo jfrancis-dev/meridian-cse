@@ -1,11 +1,11 @@
 // The end of a practice: dots, XP, the best run, cards and one sentence.
 import { TestBed } from '@angular/core/testing';
 import type { PublicQuestion } from '../../../../shared/question';
-import type { Feedback } from '../../../../shared/quiz';
+import type { Feedback, SubtestResult } from '../../../../shared/quiz';
 import { Results } from './results';
 
 /** One letter per question: r is right (10 XP), w is wrong, and - has no answer. */
-async function show(answers: string, cards: { cracked: number; gold: number } | null = null) {
+async function show(answers: string, cards: { cracked: number; gold: number } | null = null, subtests?: SubtestResult[]) {
   const questions = [...answers].map((_, i): PublicQuestion => ({
     id: `q-${i}`, version: 1, topic: 'logic', skill: 'x', stem: 'Stem', stimulus: null, options: [],
   }));
@@ -19,7 +19,7 @@ async function show(answers: string, cards: { cracked: number; gold: number } | 
     };
   });
   const fixture = TestBed.createComponent(Results);
-  for (const [name, value] of Object.entries({ questions, feedback, cards })) fixture.componentRef.setInput(name, value);
+  for (const [name, value] of Object.entries({ questions, feedback, cards, subtests })) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
   const dots = [...element.querySelectorAll<HTMLElement>('.dots span')];
@@ -55,4 +55,14 @@ test.each([
   ['--', null, []],
 ])('%s with the cards %j says what it brought', async (answers, cards, lines) => {
   expect((await show(answers, cards)).lines).toEqual(lines);
+});
+
+test('the starting test adds "x of y" for each subtest, in the order of the server, and no percentage', async () => {
+  const subtests = ['Verbal', 'Analytical', 'Numerical', 'General'].map((name, i) => ({ id: name, name, answered: 10, correct: 7 - i }));
+  const { lines } = await show('rw', null, subtests);
+  expect(lines).toEqual([
+    '+10 XP', few, 'Verbal: 7 of 10', 'Analytical: 6 of 10', 'Numerical: 5 of 10', 'General: 4 of 10',
+    'Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.',
+  ]);
+  expect(lines.join()).not.toContain('%');
 });

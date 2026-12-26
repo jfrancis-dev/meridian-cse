@@ -1,7 +1,8 @@
 // The question page and the results: what fits on the screen, and that nothing covers what she needs. Every reply is a
 // stub, so this needs no sign-in. The questions are real, read from the development branch.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Route } from '@playwright/test';
 import pg from 'pg';
+import type { MistakeDetail } from '../shared/mistakes.js';
 import { publicQuestion, type PublicQuestion } from '../shared/question.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
 import { heading, measure, nextButton, options, pageFits, settle } from './page-checks.js';
@@ -15,6 +16,10 @@ let longestReason: string;
 let usualReason: string;
 let longestPassage: PublicQuestion;
 let widestTable: PublicQuestion;
+let figures: PublicQuestion[];
+/** One question about each chart, and those with the least room. */
+let charts: PublicQuestion[];
+let tightCharts: PublicQuestion[];
 
 test.beforeAll(async () => {
   const db = new pg.Client({ connectionString: DATABASE_URL });
@@ -32,6 +37,11 @@ test.beforeAll(async () => {
   plain = await read('q.stimulus_id is null and length(q.stem) <= 247');
   longestPassage = (await read(`s.kind = 'passage' order by length(s.data::text) desc, q.slug limit 1`))[0]!;
   widestTable = (await read(`s.kind = 'table' order by jsonb_array_length(s.data->'columns') desc, length(s.data::text) desc, q.slug limit 1`))[0]!;
+  figures = await read(`s.kind = 'figure_series' order by q.slug`);
+  const chartsWhere = (more: string) =>
+    read(`s.kind = 'chart' and q.id = (select o.id from questions o where o.stimulus_id = s.id order by o.slug limit 1) ${more} order by s.id`);
+  charts = await chartsWhere('');
+  tightCharts = await chartsWhere(`and s.id in ('market-fees-target-bars', 'egg-collection-bars', 'print-shop-profit-bars', 'cooking-fuel-pie')`);
   const { rows } = await db.query('select rationale from question_options order by length(rationale) desc, rationale');
   longestReason = rows[0].rationale;
   usualReason = rows[Math.floor(rows.length / 2)].rationale;
@@ -58,7 +68,7 @@ async function open(page: Page, questions: PublicQuestion[], replies: Feedback[]
   const left = [...replies];
   const sent: string[] = [];
   const json = {
-    '/api/auth/get-session': { token: 't' }, '/api/today': { open: null, due: 0 },
+    '/api/auth/get-session': { token: 't' }, '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
   };
   for (const [path, reply] of Object.entries(json)) await page.route(`**${path}`, (route) => route.fulfill({ json: reply }));
@@ -357,7 +367,7 @@ test('from 768px, and on a phone on its side, a passage or table stands beside t
       await expect(options(page).nth(i), what).toBeInViewport({ ratio: 1 });
     }
     await scrollTo(page, 'top');
-    await answer(page, 3);
+    await answer(page);
 
     await rightShows(page, what);
     // She also sees the result, and all of what she can do now. On a phone on its side she scrolls down for it.
@@ -426,6 +436,221 @@ test('after a miss the right option is on the screen at every size, wherever she
       }
 });
 
+test('on a phone on its side, after "Try again" by keyboard the right option is on the screen', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const [chosen, answered] of [[4, 1], [1, 4]] as const) {
+    const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+    await open(page, [longestPassage, short(2)], [reply]);
+    const address = '**/api/sessions/*/answers';
+    const cut = (route: Route) => route.abort();
+    await page.route(address, cut);
+    await options(page).nth(chosen - 1).focus();
+    await page.keyboard.press('Enter');
+    const again = button(page, 'Try again');
+    await expect(again).toBeVisible(); // after 7 seconds of trying
+    await page.unroute(address, cut);
+    await again.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel(page).locator('.status')).toHaveText(/orrect/);
+    await expect(panel(page).locator('.status')).toBeFocused();
+    await settle(page);
+    await rightShows(page, `${chosen} instead of ${answered}`);
+  }
+});
+
+/** Each figure and each option in turn can be brought whole onto the screen. */
+const allReachable = async (page: Page, what: string) => {
+  for (const part of await page.locator('app-figure-series app-figure, app-question .options button').all()) {
+    await part.evaluate((e) => e.scrollIntoView({ block: 'center', behavior: 'instant' })); // at the edge, a part of a pixel is cut off
+    await expect(part, what).toBeInViewport({ ratio: 1 });
+  }
+};
+/** The narrowest figure in the rows, and how many rows have a figure on a second line. */
+const rowsOf = (page: Page) =>
+  page.locator('app-figure-series').evaluateAll((rows) => {
+    const boxes = rows.map((row) => [...row.querySelectorAll('app-figure')].map((e) => e.getBoundingClientRect()));
+    return {
+      narrowest: Math.min(...boxes.flat().map((box) => box.width)),
+      broken: boxes.filter((row) => row.some((box) => Math.abs(box.top - row[0]!.top) > 1)).length,
+    };
+  });
+/** In how many columns the options of each question stand. */
+const columnsOf = (page: Page) =>
+  page.locator('app-question .options').evaluateAll((all) =>
+    all.map((options) => new Set([...options.querySelectorAll('button')].map((b) => Math.round(b.getBoundingClientRect().left))).size));
+
+test('all 13 figure questions fit: the row and four options at 375 x 667, and beside each other when it is wider', async ({ page }) => {
+  expect(figures).toHaveLength(13);
+  await open(page, [figures[0]!], []);
+  const start = (await boxOf(page, '.stimulus')).top;
+  await page.route('**/dev/questions.json', (route) => route.fulfill({ json: figures.map((question) => ({ question, result: null })) }));
+  await page.goto('/dev/questions');
+  await expect(page.locator('app-question')).toHaveCount(13);
+  await expect(page.locator('.options.pictures button app-figure')).toHaveCount(52);
+  const heights = await page.locator('app-question').evaluateAll((all) =>
+    all.map((q) => {
+      const bottoms = [...q.querySelectorAll('.options button')].map((b) => b.getBoundingClientRect().bottom);
+      return Math.max(...bottoms) - q.querySelector('.stimulus')!.getBoundingClientRect().top;
+    }),
+  );
+  console.log('The longest figure question ends at:', Math.round(start + Math.max(...heights)));
+  expect(start + Math.max(...heights)).toBeLessThanOrEqual(667);
+  const usual = await rowsOf(page);
+  expect(usual.broken).toBe(0);
+  expect(usual.narrowest).toBeGreaterThanOrEqual(50);
+  expect(await columnsOf(page)).toEqual(Array(13).fill(2));
+  expect(await pageFits(page)).toBe(true);
+
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  const large = await rowsOf(page);
+  expect(large.broken).toBe(0);
+  expect(large.narrowest).toBeGreaterThanOrEqual(44);
+  expect(await columnsOf(page)).toEqual(Array(13).fill(1));
+  expect(await pageFits(page)).toBe(true);
+
+  const countOf = (q: PublicQuestion) => (q.stimulus?.kind === 'figure_series' ? q.stimulus.data.figures.length : 0);
+  const longest = figures.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  const five = figures.find((q) => countOf(q) === 5 && q.id !== longest.id)!;
+  for (const [width, height] of [[768, 1024], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const question of [longest, five]) {
+      const what = `${width} x ${height}, ${question.stem.length} characters`;
+      await open(page, [question], []);
+      expect((await boxOf(page, '.stimulus')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+      expect((await rowsOf(page)).broken, what).toBe(0);
+      expect(await pageFits(page), what).toBe(true);
+      await allReachable(page, what);
+    }
+  }
+
+  // The same question in the notebook.
+  const { xp, card, review, ...explanation } = missed();
+  const mistake: MistakeDetail = {
+    questionId: five.id, topic: { id: 'logic', name: 'Logical reasoning' }, skill: { id: 'logic-figure', name: 'Figure series' },
+    stem: five.stem, state: 'learning', streak: 0, dueOn: '2027-01-09', due: false, timesMissed: 1, reason: null, note: null,
+    notice: null, question: five, explanation, canRetry: false,
+  };
+  await page.route('**/api/mistakes/*', (route) => route.fulfill({ json: mistake }));
+  for (const [width, height, text] of [[375, 667, ''], [375, 667, '200%'], [768, 1024, ''], [844, 390, '']] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/mistakes/${five.id}`);
+    await expect(heading(page)).toHaveText('Your mistake');
+    await page.getByText('Why the other options are wrong').tap();
+    await expect(page.locator('app-explanation li app-figure').first()).toBeVisible();
+    await page.evaluate((text) => (document.documentElement.style.fontSize = text), text);
+    const what = `notebook, ${width} x ${height}, text ${text || 'as usual'}`;
+    expect((await rowsOf(page)).broken, what).toBe(0);
+    expect(await columnsOf(page), what).toEqual([text ? 1 : 2]);
+    expect(await pageFits(page), what).toBe(true);
+    await allReachable(page, what);
+  }
+});
+
+test('after a miss in a figure question the right option is on the screen, and on a phone all four are', async ({ page }) => {
+  const longest = figures.reduce((a, b) => (a.stem.length > b.stem.length ? a : b));
+  for (const [width, height] of [[375, 667], [844, 390]] as const)
+    for (const [chosen, answered] of [[4, 1], [1, 4]] as const) {
+      await page.setViewportSize({ width, height });
+      const reply = { ...missed(), chosen, answer: answered, rationales: { ...right.rationales, [chosen]: usualReason } };
+      await open(page, [longest, short(2)], [reply]);
+      // The option she taps is at the top of the screen, if the page is long enough.
+      await options(page).nth(chosen - 1).evaluate((e) => window.scrollBy({ top: e.getBoundingClientRect().top - 8, behavior: 'instant' }));
+      await answer(page, chosen - 1);
+      const what = `${width} x ${height}, ${chosen} instead of ${answered}`;
+      await rightShows(page, what);
+      if (width > 375) continue;
+      const edge = (await boxOf(page, 'app-result-panel')).top;
+      const places = await options(page).evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map(({ top, bottom }) => ({ top, bottom })));
+      expect(places).toHaveLength(4);
+      for (const { top, bottom } of places) {
+        expect(top, what).toBeGreaterThanOrEqual(0);
+        expect(bottom, what).toBeLessThanOrEqual(edge);
+      }
+    }
+});
+
+/** What is wrong with the texts of the charts on the page: cut, too small, or on each other, a bar, a point or a slice. */
+const chartProblems = (page: Page) =>
+  page.locator('app-chart').evaluateAll((all) => {
+    const problems: string[] = [];
+    let numbers = 0;
+    for (const chart of all) {
+      const caption = chart.querySelector('p')!.textContent!.slice(0, 30);
+      const note = (problem: string) => problems.push(`${caption}: ${problem}`);
+      const scroll = chart.querySelector('.scroll')!;
+      const boxOf = (e: Element) => {
+        const range = document.createRange();
+        range.selectNodeContents(e); // the text itself, not the whole line
+        return (e instanceof SVGElement ? e : range).getBoundingClientRect();
+      };
+      const drawing = scroll.querySelector('[aria-hidden]')!;
+      const texts = [...drawing.querySelectorAll('p, li span, text, .labels span, .label')].map((e) => ({ e, name: e.textContent!.trim(), box: boxOf(e) }));
+      numbers += drawing.querySelectorAll('text, .label').length;
+      const meet = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.right, b.right) > Math.max(a.left, b.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+      const outer = scroll.getBoundingClientRect();
+      // Where it stands in what can be scrolled.
+      const right = outer.left + scroll.scrollWidth - scroll.scrollLeft;
+      texts.forEach(({ e, name, box }, i) => {
+        if (box.width === 0) note(`${name} is not drawn`);
+        if (parseFloat(getComputedStyle(e).fontSize) < 16) note(`${name} is small`);
+        if (box.left < outer.left - scroll.scrollLeft || box.right > right || box.top < outer.top || box.bottom > outer.bottom) note(`${name} is cut`);
+        for (const other of texts.slice(i + 1)) if (meet(box, other.box)) note(`${name} touches ${other.name}`);
+        for (const mark of drawing.querySelectorAll('.mark')) if (meet(box, mark.getBoundingClientRect())) note(`${name} is on a bar or point`);
+        const pie = drawing.querySelector('.box svg')?.getBoundingClientRect();
+        if (!pie) return;
+        const [x, y] = [pie.left + pie.width / 2, pie.top + pie.height / 2];
+        const away = Math.hypot(x - Math.min(Math.max(x, box.left), box.right), y - Math.min(Math.max(y, box.top), box.bottom));
+        if (away < (pie.width * 4) / 18 + 1) note(`${name} is on a slice`);
+      });
+    }
+    return { numbers, problems, scrolling: all.filter((c) => [...c.querySelectorAll('.scroll')].some((s) => s.scrollWidth > s.clientWidth)).length };
+  });
+
+test('all 12 charts can be read: every number and label is whole and stands alone, on a phone, beside the question and with large text', async ({ page }) => {
+  const valuesOf = (questions: PublicQuestion[]) =>
+    questions.flatMap((q) => (q.stimulus?.kind === 'chart' ? q.stimulus.data.series.flatMap((one) => one.values) : [])).length;
+  expect([charts.length, tightCharts.length]).toEqual([12, 4]);
+  await open(page, [charts[0]!], []);
+  await page.route('**/dev/questions.json', (route) => route.fulfill({ json: charts.map((question) => ({ question, result: null })) }));
+  await page.goto('/dev/questions');
+  await expect(page.locator('app-chart')).toHaveCount(12);
+  for (const [width, height] of [[375, 667], [360, 640]] as const) {
+    await page.setViewportSize({ width, height });
+    expect(await chartProblems(page), `${width}`).toEqual({ numbers: valuesOf(charts), problems: [], scrolling: 0 });
+    expect(await pageFits(page), `${width}`).toBe(true);
+  }
+
+  // With large text the drawing scrolls inside its panel, and each number can be brought into view.
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'));
+  expect(await chartProblems(page), 'large text').toEqual({ numbers: valuesOf(charts), problems: [], scrolling: 12 });
+  expect(await pageFits(page)).toBe(true);
+  const hidden = await page.locator('app-chart :is(text, .label, .labels span)').evaluateAll((all) =>
+    all.filter((e) => {
+      e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+      const [box, panel] = [e.getBoundingClientRect(), e.closest('.scroll')!.getBoundingClientRect()];
+      return box.left < panel.left || box.right > panel.right || box.top < 0 || box.bottom > innerHeight;
+    }).map((e) => e.textContent));
+  expect(hidden).toEqual([]);
+
+  for (const [width, height] of [[375, 667], [768, 1024], [844, 390]] as const) {
+    await page.setViewportSize({ width, height });
+    for (const question of tightCharts) {
+      const what = `${width} x ${height}, ${question.stem}`;
+      await open(page, [question], []);
+      expect(await chartProblems(page), what).toEqual({ numbers: valuesOf([question]), problems: [], scrolling: 0 });
+      expect(await pageFits(page), what).toBe(true);
+      if (width > 375) expect((await boxOf(page, '.stimulus')).right, what).toBeLessThan((await boxOf(page, '.stem')).left);
+      // Tab goes from the heading to the first option, without a stop at the table that nobody sees.
+      await expect(heading(page)).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(options(page).first(), what).toBeFocused();
+    }
+  }
+});
+
 test('she can hide a passage and show it again on a phone, and on a computer it always shows', async ({ page }) => {
   await open(page, [longestPassage, { ...longestPassage, id: crypto.randomUUID() }], [right]);
   const text = page.locator('app-passage p');
@@ -458,8 +683,8 @@ test('a double tap on an option never opens the next question', async ({ page })
     await answer(page);
     const { x, y, width, height } = (await nextButton(page).boundingBox())!;
     const place = [x + width / 2, y + height / 2] as const;
-    await open(page, [short(1, (p) => `Option ${p}${' and more'.repeat(9)}`), short(2)], [right]);
-    // Moves the last option to that place.
+    await open(page, [short(1, (p) => `Option ${p}${' and more'.repeat(9)}`), short(2)], [{ ...right, chosen: 4, answer: 4 }]);
+    // Moves the last option to that place. It is the right one.
     await options(page).last().evaluate((e, y) => {
       const { top, height } = e.getBoundingClientRect();
       e.style.translate = `0 ${y - top - height / 2}px`;

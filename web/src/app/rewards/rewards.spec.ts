@@ -26,7 +26,7 @@ beforeEach(() => {
       asked++;
       return reply();
     }
-    if (url === '/api/today') return Response.json({ open: null, due: 0 });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } });
     return Response.json({ token: 't' });
   });
   TestBed.configureTestingModule({ providers: [provideRouter([]), ...rewards] });
@@ -104,6 +104,35 @@ test('Today asks again when it opens, and a level that rises is reported once', 
   moments.report({ kind: 'lessonDone' });
   await settle();
   expect(heard).toHaveLength(1);
+});
+
+test('an answer that waited in the browser pays on the card as soon as it is saved, without leaving Today', async () => {
+  localStorage.setItem('unsent:s-1', JSON.stringify({ id: 'a-1', questionId: 'q-1', chosen: 1, ms: 5 }));
+  const others = globalThis.fetch;
+  let save!: () => void;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.endsWith('/answers')) return others(url);
+    await new Promise<void>((resolve) => (save = resolve));
+    reply = () => Response.json(me(10));
+    return Response.json(feedback(10));
+  });
+  const { lines } = await open(me(0));
+  expect((await lines())[1]).toBe('0 XP');
+  save();
+  await vi.waitFor(async () => expect((await lines())[1]).toBe('10 XP'));
+  expect(localStorage).toHaveLength(0);
+});
+
+test('a wrong answer that waited pays nothing, and still counts for the day on the card at once', async () => {
+  localStorage.setItem('unsent:s-1', JSON.stringify({ id: 'a-1', questionId: 'q-1', chosen: 1, ms: 5 }));
+  const others = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (!url.endsWith('/answers')) return others(url);
+    reply = () => Response.json(me(160, { days: 1, longest: 6, rested: 0 }));
+    return Response.json(feedback(0));
+  });
+  const { lines } = await open(me(160, { days: 0, longest: 6, rested: 0 }));
+  await vi.waitFor(async () => expect((await lines()).slice(4)).toEqual(['Streak: 1 day', 'Longest: 6 days']));
 });
 
 test('opening the app reports no level, however high', async () => {

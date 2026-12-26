@@ -1,10 +1,21 @@
 import type pg from 'pg';
 import { grade } from '../../shared/grading.js';
-import type { Explanation, Feedback, MissReason, NewAnswer, SessionResult } from '../../shared/quiz.js';
+import type { BossResult, Explanation, Feedback, MissReason, NewAnswer, SessionResult, SubtestResult } from '../../shared/quiz.js';
 import { earnedBy } from '../../shared/xp.js';
 import { AppError } from './errors.js';
-import { recordAnswer } from './reviews.js';
-import { award } from './xp.js';
+import { recordAnswers } from './reviews.js';
+import { awardAll } from './xp.js';
+
+/** What the core needs to know about bosses. The module `path` has the rules, and `app.ts` passes them on. */
+export interface Bosses {
+  /**
+   * The session that a start leads to: her open boss, or the last one if it is beaten or she must wait. Null if a new one
+   * may start. Refuses a boss that isn't open to her yet.
+   */
+  current(tx: pg.PoolClient, userId: string, topic: string, now: Date): Promise<string | null>;
+  /** Decides a boss that has just ended, and pays a win once. Undefined if it has no answer. */
+  end(tx: pg.PoolClient, userId: string, sessionId: string): Promise<BossResult | undefined>;
+}
 
 /** Saves an answer once and returns its feedback (SPEC section 3, "Answering"). */
 export async function saveAnswer(
@@ -29,9 +40,7 @@ export async function saveAnswer(
   if (finished) throw new AppError('session_finished');
 
   // Row-level security hides every version of a question that is no longer live, so its options are null.
-  const { rows } = await tx.query<{
-    version: number; topic: string; skill: string; difficulty: number; options: { correct: boolean }[] | null;
-  }>(
+  const { rows } = await tx.query<Omit<Gradable, 'options'> & { options: Gradable['options'] | null }>(
     `select (i->>'version')::int as version, v.snapshot->>'topic' as topic, v.snapshot->>'skill' as skill,
        (v.snapshot->>'difficulty')::int as difficulty, v.snapshot->'options' as options
      from learner.sessions x cross join lateral jsonb_array_elements(x.items) i
@@ -44,22 +53,49 @@ export async function saveAnswer(
   if (!question) throw new AppError('invalid');
   if (!question.options) throw new AppError('question_withdrawn');
 
-  const { correct } = grade(question.options, chosen);
-  const { rowCount } = await tx.query(
-    `insert into learner.attempts
-       (id, user_id, session_id, question_id, version, topic_id, skill_id, chosen, correct, ms, answered_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) on conflict (id) do nothing`,
-    [id, userId, sessionId, questionId, question.version, question.topic, question.skill, chosen, correct, ms, now],
-  );
-  if (rowCount === 0) throw new AppError('invalid'); // the id is another member's
-  const answer = { questionId, version: question.version, chosen, correct };
-  const { before, after } = await recordAnswer(tx, userId, answer, now);
-  for (const { kind, ref } of earnedBy(answer, before, after))
-    await award(tx, userId, kind, ref, now, question.difficulty);
+  await gradeAnswers(tx, userId, sessionId, [{ ...question, options: question.options, id, questionId, chosen, ms }], now);
 
   const [saved] = await findFeedback(tx, userId, 'a.id = $2', [id]);
   if (!saved?.feedback) throw new AppError('question_withdrawn'); // hidden a moment ago, so nothing is saved
   return saved.feedback;
+}
+
+/** What grading needs to know about a question, at the version of its session. */
+export interface Gradable {
+  version: number;
+  topic: string;
+  skill: string;
+  difficulty: number;
+  options: { correct: boolean }[];
+}
+
+/**
+ * The one way to grade and save answers: the attempts, her mistakes with their schedules, and the XP. The caller holds
+ * the lock of the session, and knows that these questions are all different, are in it and have no answer yet.
+ */
+export async function gradeAnswers(
+  tx: pg.PoolClient, userId: string, sessionId: string, answers: (NewAnswer & Gradable)[], now: Date,
+): Promise<void> {
+  if (answers.length === 0) return;
+  const graded = answers.map(({ options, ...answer }) => ({ ...answer, correct: grade(options, answer.chosen).correct }));
+  // One statement for all, because a mock has many.
+  const { rowCount } = await tx.query(
+    `insert into learner.attempts
+       (id, user_id, session_id, question_id, version, topic_id, skill_id, chosen, correct, ms, answered_at)
+     select id, $1, $2, "questionId", version, topic, skill, chosen, correct, ms, $4
+     from jsonb_to_recordset($3) as a(id uuid, "questionId" uuid, version int, topic text, skill text,
+       chosen smallint, correct boolean, ms int)
+     on conflict (id) do nothing`,
+    [userId, sessionId, JSON.stringify(graded), now],
+  );
+  if (rowCount !== graded.length) throw new AppError('invalid'); // an id is another member's
+  const recorded = await recordAnswers(tx, userId, graded, now);
+  const earned = graded.flatMap((answer, i) =>
+    earnedBy(answer, recorded[i]!.before, recorded[i]!.after).map((reward) => ({ ...reward, difficulty: answer.difficulty })));
+  for (const kind of ['correct', 'review', 'mastered'] as const) {
+    const rewards = earned.filter((reward) => reward.kind === kind);
+    if (rewards.length > 0) await awardAll(tx, userId, kind, rewards, now);
+  }
 }
 
 /** Closes a session and counts its answers. A second call gives the same result. */
@@ -68,8 +104,9 @@ export async function finishSession(
   userId: string,
   sessionId: string,
   now: Date,
+  bosses?: Bosses,
 ): Promise<SessionResult> {
-  await lockSession(tx, userId, sessionId);
+  const { kind } = await lockSession(tx, userId, sessionId);
   await tx.query(
     'update learner.sessions set finished_at = $3 where id = $1 and user_id = $2 and finished_at is null',
     [sessionId, userId, now],
@@ -79,7 +116,20 @@ export async function finishSession(
      from learner.attempts where session_id = $1 and user_id = $2`,
     [sessionId, userId],
   );
-  return rows[0]!;
+  const result = rows[0]!;
+  if (kind === 'boss') return { ...result, boss: await bosses?.end(tx, userId, sessionId) };
+  return kind === 'diagnostic' ? { ...result, subtests: await bySubtest(tx, userId, sessionId) } : result;
+}
+
+/** Her answers in a session for each subtest, without those that have none. */
+async function bySubtest(tx: pg.PoolClient, userId: string, sessionId: string): Promise<SubtestResult[]> {
+  const { rows } = await tx.query<SubtestResult>(
+    `select b.id, b.name, count(*)::int as answered, count(*) filter (where a.correct)::int as correct
+     from learner.attempts a join public.topics t on t.id = a.topic_id join public.subtests b on b.id = t.subtest_id
+     where a.session_id = $1 and a.user_id = $2 group by b.id order by b.sort`,
+    [sessionId, userId],
+  );
+  return rows;
 }
 
 /** The feedback of every answered question in a session, by question id. Hidden questions have none. */
@@ -93,29 +143,34 @@ export async function sessionFeedback(
 }
 
 /** Holds the session until the end of the transaction, so its answers are saved one at a time. */
-async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promise<{ finished: boolean }> {
+async function lockSession(tx: pg.PoolClient, userId: string, id: string): Promise<{ kind: string; finished: boolean }> {
   const { rows } = await tx.query<{ kind: string; finished: boolean }>(
     `select kind, finished_at is not null as finished from learner.sessions where id = $1 and user_id = $2 for update`,
     [id, userId],
   );
   if (!rows[0]) throw new AppError('not_found');
-  // A mock gives no feedback before its end, and gets its own way to answer and finish in task 12a.
+  // A mock gives no feedback before its end. Only the module `mock` saves its answers and finishes it.
   if (rows[0].kind === 'mock') throw new AppError('invalid');
   return rows[0];
 }
 
 /** What the bank says about a question once it is answered. */
 export interface Solved {
-  options: { body: string; correct: boolean; rationale: string }[];
+  options: { body: string; correct: boolean; rationale: string; visual?: unknown }[];
   solution: string;
   trap: string | null;
   source: Explanation['source'];
 }
 
-/** The only place that turns the secret part of a question into something she may see. */
-export function explain({ options, solution, trap, source }: Solved, chosen: number): Explanation {
+/**
+ * The only place that turns the secret part of a question into something she may see. `chosen` is null for one that she
+ * left blank in a mock that has ended.
+ */
+export function explain<Chosen extends number | null>(
+  { options, solution, trap, source }: Solved, chosen: Chosen,
+): Omit<Explanation, 'chosen'> & { chosen: Chosen } {
   return {
-    ...grade(options, chosen),
+    ...grade(options, chosen ?? 0), // no option has the position 0
     chosen,
     rationales: Object.fromEntries(options.map((option, index) => [index + 1, option.rationale])),
     solution,

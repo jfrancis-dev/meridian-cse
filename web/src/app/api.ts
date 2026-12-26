@@ -1,8 +1,12 @@
 import { inject, Injectable } from '@angular/core';
-import type { Me } from '../../../shared/api';
+import type { MemberChange, Me } from '../../../shared/api';
+import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
+import type { DraftChanges, MockAnswers, MockList, MockResult, MockState, NewMock } from '../../../shared/mock';
+import type { PathReply } from '../../../shared/path';
+import type { Progress } from '../../../shared/progress';
 import type {
   Feedback, NewAnswer, NewReport, NewSession, QuizSession, SessionResult, Today, TopicList,
 } from '../../../shared/quiz';
@@ -43,7 +47,32 @@ export class Api {
     return this.get<LessonList>('/api/lessons');
   }
 
+  chest(): Promise<ChestState> {
+    return this.get<ChestState>('/api/chest');
+  }
+
+  progress(): Promise<Progress> {
+    return this.get<Progress>('/api/progress');
+  }
+
+  path(): Promise<PathReply> {
+    return this.get<PathReply>('/api/path');
+  }
+
+  mocks(): Promise<MockList> {
+    return this.get<MockList>('/api/mocks');
+  }
+
+  mock(id: string): Promise<MockState> {
+    return this.get<MockState>(`/api/mocks/${encodeURIComponent(id)}`);
+  }
+
+  mockAnswers(id: string): Promise<MockAnswers> {
+    return this.get<MockAnswers>(`/api/mocks/${encodeURIComponent(id)}/answers`);
+  }
+
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
+  // And there is one chest a day.
 
   startSession(session: NewSession): Promise<QuizSession> {
     return this.request<QuizSession>('POST', '/api/sessions', session);
@@ -61,12 +90,34 @@ export class Api {
     return this.retry([1000], 'PATCH', `/api/mistakes/${encodeURIComponent(questionId)}`, change);
   }
 
+  changeMember(change: MemberChange): Promise<void> {
+    return this.retry([1000], 'PATCH', '/api/me', change);
+  }
+
   report(report: NewReport): Promise<void> {
     return this.retry([1000], 'POST', '/api/reports', report);
   }
 
   saveLesson(slug: LessonSlug, place: LessonPlace): Promise<void> {
     return this.retry([1000], 'PUT', `/api/lessons/${slug}`, place);
+  }
+
+  openChest(): Promise<ChestState> {
+    return this.retry([1000], 'POST', '/api/chest');
+  }
+
+  // A mock has no retry here, because each new try must send her newest changes. Its screen tries again.
+
+  startMock(mock: NewMock): Promise<MockState> {
+    return this.request<MockState>('POST', '/api/mocks', mock);
+  }
+
+  saveMock(id: string, changes: DraftChanges['changes']): Promise<void> {
+    return this.request<void>('PUT', `/api/mocks/${encodeURIComponent(id)}/draft`, { changes });
+  }
+
+  finishMock(id: string): Promise<MockResult> {
+    return this.request<MockResult>('POST', `/api/mocks/${encodeURIComponent(id)}/finish`);
   }
 
   private get<T>(url: string): Promise<T> {

@@ -13,7 +13,30 @@ export interface LessonInfo {
 
 /** In the order she sees them. A new lesson adds one line here, and one in `web/src/lessons/contents.ts`. */
 export const lessons = [
-  { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 6 },
+  { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 7 },
+  { slug: 'take-it-away', topic: 'assumptions', skills: ['assumption-find'], title: 'Take it away and see', minutes: 7 },
+  { slug: 'what-else', topic: 'assumptions', skills: ['assumption-causal', 'argument-evidence'], title: 'What else could explain it?', minutes: 8 },
+  { slug: 'exact-sentence', topic: 'word-analogy', skills: ['analogy-worker'], title: 'Make the sentence exact', minutes: 7 },
+  { slug: 'which-way', topic: 'word-analogy', skills: ['analogy-cause', 'analogy-degree'], title: 'Which way does it run?', minutes: 8 },
+  { slug: 'draw-it', topic: 'logic', skills: ['logic-syllogism'], title: 'Draw it before you trust it', minutes: 8 },
+  { slug: 'if-then', topic: 'logic', skills: ['logic-conditional'], title: 'Which way does “if” point?', minutes: 8 },
+  { slug: 'sure-place', topic: 'logic', skills: ['logic-ordering'], title: 'Start with the sure place', minutes: 8 },
+  { slug: 'sentence-proves', topic: 'word-meaning', skills: ['meaning-context'], title: 'Let the sentence prove it', minutes: 7 },
+  { slug: 'test-the-part', topic: 'word-meaning', skills: ['meaning-roots'], title: 'Test the word part', minutes: 8 },
+  { slug: 'praise-or-insult', topic: 'word-meaning', skills: ['meaning-connotation', 'meaning-antonym'], title: 'Praise, plain or insult?', minutes: 8 },
+  { slug: 'same-size-pieces', topic: 'basic-operations', skills: ['operations-fraction'], title: 'Same-size pieces first', minutes: 8 },
+  { slug: 'what-is-left', topic: 'word-problems', skills: ['problems-percent'], title: 'Percent of what is left', minutes: 8 },
+  { slug: 'look-at-gaps', topic: 'number-sequence', skills: ['sequence-changing'], title: 'Look at the gaps', minutes: 7 },
+  { slug: 'jump-or-percent', topic: 'data-interpretation', skills: ['data-percent'], title: 'Big jump or big percent?', minutes: 8 },
+  { slug: 'link-first', topic: 'sentence-completion', skills: ['completion-transition'], title: 'Find the link before the word', minutes: 7 },
+  { slug: 'beside-its-word', topic: 'sentence-structure', skills: ['structure-modifier'], title: 'Put it beside its word', minutes: 7 },
+  { slug: 'who-is-she', topic: 'paragraph-organization', skills: ['organize-order'], title: 'Who is “she”?', minutes: 8 },
+  { slug: 'real-subject', topic: 'error-recognition', skills: ['error-agreement'], title: 'Find the real subject', minutes: 7 },
+  { slug: 'point-to-proof', topic: 'reading-comprehension', skills: ['reading-inference'], title: 'Point to the proof', minutes: 8 },
+  { slug: 'martial-law', topic: 'constitution', skills: ['constitution-president'], title: 'What stops under martial law?', minutes: 8 },
+  { slug: 'gift-or-favor', topic: 'ra-6713', skills: ['ethics-gifts'], title: 'A gift by any other name', minutes: 8 },
+  { slug: 'every-person', topic: 'human-rights', skills: ['rights-concepts', 'rights-civil'], title: 'Every person, or only citizens?', minutes: 8 },
+  { slug: 'what-next', topic: 'environment', skills: ['environment-waste'], title: 'What happens to it next?', minutes: 7 },
 ] as const satisfies readonly LessonInfo[];
 
 export type LessonSlug = (typeof lessons)[number]['slug'];

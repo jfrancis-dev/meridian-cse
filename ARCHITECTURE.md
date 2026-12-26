@@ -129,8 +129,9 @@ Row-level security in `public` applies this. The app never reads or tests `statu
 - Nothing tells the app about a change. `syncWithBank` in `api/_lib/reviews.ts` compares before anything shows her mistakes. Call it
   first in every new read of mistakes or due reviews.
 - **Formats:** `shared/formats.ts` lists each kind the app can draw and the fields that may be sent. A question of another kind is
-  left out and logged. **Built:** `passage`, `table`. **Planned:** `figure_series` (8a), `chart` (11a). To add one: its shape in
+  left out and logged. **Built:** `passage`, `table`, `figure_series`, `chart`. To add one: its shape in
   `shared/question.ts`, one line in `shared/formats.ts`, one line in `web/src/app/question/formats.ts`. Never list a field that states the answer.
+  The picture of an option (`visual`) is drawn by `optionPicture` in that same file of `web/`.
 
 ## 5. API
 
@@ -172,7 +173,8 @@ routes.patch('/mistakes/:questionId', async (c) => {
 | `mistake_changes` | When the bank changed a mistake, for the rebuild | read, add |
 | `lesson_progress` | Her place in each lesson | read, add, change |
 | `xp_events` | Every reward, once. Totals and levels are worked out from it | read, add |
-| `surprises` | What chests contain (chests: **planned**, 9b) | read, mark as opened |
+| `surprises` | What the owner put into her chests | read, mark as opened |
+| `chests` | One chest a day, with its surprise or sticker. **Never changes** | read, add |
 | `reports` | Problems she reported | read, add |
 
 **Attempts are the truth.** Schedules can be rebuilt from them (`npm run reviews:rebuild`), and XP can be checked. Don't save a total,
@@ -194,7 +196,7 @@ level, accuracy or streak that can be worked out.
 
 ### Changing the schema
 
-1. A new file, `db/005_<name>.sql` and up, with `begin` and `commit`. **Never edit 001 to 004:** they have run on production.
+1. A new file, `db/006_<name>.sql` and up, with `begin` and `commit`. **Never edit a file that has run on a database.**
 2. A new table needs `user_id text not null references learner.members`, a primary key that stops duplicates, checks for fixed values, only the
    rights that the API needs, and row-level security with the policy `own_rows`, as in `004`. An index only for a query that needs one.
 3. Add the file to the list in `db/setup.mjs`, which sets up an empty database, and to the table in `README.md`, which says where each file ran. On a database that exists, run it by hand as the owner.
@@ -252,7 +254,8 @@ Copy `web/src/app/mistakes/mistake.ts`:
 - After an `await`, check that the screen is still there and still about the same thing.
 - `Api` already refreshes the token and retries. Don't add another retry. Only add a request to its retry list if sending it twice is safe.
 - **What she typed or answered is never lost.** Keep it in `localStorage` until the server has it, always guarded, because the browser may refuse storage.
-  Use the `storage` object in `web/src/app/storage.ts`. Something must also send it again without her: `sendUnsent` does so for answers when Today opens.
+  Use the `storage` object in `web/src/app/storage.ts`. Something must also send it again without her: when Today opens, `sendUnsent` does so for answers, and a
+  module does so through its entry (`today-entries.ts`).
 
 ### Routing
 
@@ -288,7 +291,7 @@ question page with its results, and the layout of Today, the notebook, the topic
   | `--accent`, `--on-accent` | Buttons, focus, progress | `#303030`, `#FFFFFF` | `#E8E7E1`, `#242424` |
   | `--right` | Correct | `#2F6B45` | `#9CCBA8` |
   | `--problem` | Wrong, errors | `#9A3F35` | `#E3A79E` |
-  | `--gold` | Mastered, level up | `#7A5A12` | `#DDBB6A` |
+  | `--gold` | Mastered, level up, a beaten boss | `#7A5A12` | `#DDBB6A` |
 
 - **Colour is a reward.** Black, white and grey while she reads and thinks. `--right`, `--problem` and `--gold` appear only after something
   happened, and always with a word or a shape. A miss never flashes red.
@@ -301,12 +304,16 @@ question page with its results, and the layout of Today, the notebook, the topic
   side gets it too, so below 30rem of height nothing but the buttons may stay in place while the page scrolls.
 - **After an answer,** the right option is on the screen, above what stays at the bottom, at every size. Her own option, and then the result, come
   into view only as far as that allows (`keepClear` in `result-panel.ts`).
+- **Nothing moves under her finger:** what a reply adds to a screen that she can already use stands below everything there, in the order of the
+  document too. A text that changes has the room of its longest one (`.room` in `styles.css`, and `<app-room>` for
+  several texts). A button that says "Opening…" while it works keeps its size with `<app-busy-label>`.
 - **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
-- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
-  looks like a quiet button). The rest stays in the component. No CSS library.
-- **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side.
+- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.bar`, `.steps` for the buttons at the bottom of a mock, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
+  looks like a quiet button, `.main` for a link that is the main button). The rest stays in the component. No CSS library.
+- **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
+  is also wider without `.columns`.
 - **State of a mistake:** `<app-card-art>` in `mistakes/card-art.ts` draws it, always with its words. With the class `picture` it is the drawing of a
   screen that is loading or empty.
 
@@ -317,21 +324,24 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Rule | Decided in | Code | Status |
 |---|---|---|---|
 | Grading | `SPEC.md` 3 | `shared/grading.ts` | Built |
-| Practice, reviews: picking and order | `PLAN.md` 6 | `api/_lib/pick.ts` | Built: unseen first, then longest ago, passages together. Planned: 60% weakest skills (9a, `SPEC.md` 10) |
+| Practice, reviews: picking and order | `PLAN.md` 6, `SPEC.md` 10 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: 60% weakest skills in a practice, unseen first, then longest ago, passages together |
 | Review schedule, mastery | `SPEC.md` 4 | `shared/schedule.ts` | Built |
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
-| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons. Planned: boss, mock |
+| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons, bosses, mocks |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
-| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and one lesson |
-| Diagnostic, daily plan, chest | `PLAN.md` 6, 8, `SPEC.md` 10 | | Planned (9a, 9b) |
-| Progress, path, bosses | `PLAN.md` 6, 8 | | Planned (10a, 10b) |
-| Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |
+| Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and twenty-four lessons |
+| Diagnostic, in the app "starting test" | `SPEC.md` 2 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: once, 40 questions |
+| Daily plan | `PLAN.md` 6, `SPEC.md` 10 | `shared/plan.ts`, `api/_lib/today.ts`, `web/src/app/day-plan.ts` | Built |
+| Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
+| Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
+| Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
+| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 and 150 questions, with the results of each subtest, all answers and older mocks |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
 
 ## 11. Modules
 
-A **module** is one feature: rewards, lessons, figures, charts, picking, today and chest, progress, path and bosses, mock.
+A **module** is one feature: rewards, lessons, figures, charts, today and chest, progress, path and bosses, mock.
 The **core** is sign-in, sessions, answers, reviews, the notebook, the question component, and the connection points below.
 
 **A module may use the core, never another module, and the core uses no module.** Any module can then be built, moved, parked or left out, and the
@@ -344,7 +354,8 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 |---|---|
 | **API routes** | Has its own `routes.ts`. `api/_lib/app.ts` gets one line. |
 | **Screens** | Has its own route list. `app.routes.ts` gets one line. |
-| **Today** | Registers an entry (`today-entries.ts`) in its list of providers. `app.config.ts` gets one line. |
+| **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward after it. `app.config.ts` gets one line. |
+| **Sessions** | A boss is a session of the core. The module's `Bosses` (`answers.ts`) says which one a start leads to, and who wins at the end. `app.ts` passes it to `startSession` and `finishSession`. A mock differs in every step, so it has its own routes, and the core refuses to start, answer or finish one. Both save answers with `gradeAnswers` (`answers.ts`). |
 | **XP** | Calls `award(tx, userId, kind, ref, now)`. All kinds and amounts are in `shared/xp.ts`. |
 | **Moments** | Reports what happened to `Moments`. Effects and sounds listen. If nothing listens, nothing happens. |
 | **Question formats** | Adds its kind to the lists in section 4. |
@@ -353,8 +364,9 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 **When a module is missing,** its part is left out, without an error or an empty space:
 
 - Today and the daily plan skip the lesson part if there is no unfinished lesson, and the diagnostic if it isn't built.
-- A boss unlocks after 20 answers if its topic has no lesson.
+- A boss unlocks after 20 answers if its topic has no lesson. Without the module `path`, a start with `kind: 'boss'` is refused.
 - Without rewards, answers still save and pay XP. Only the display is missing.
+- Without the module `mock` there is no tile and no route to start one, and the rest works.
 - A mock and a lesson's `practice` step use only the formats in the list.
 
 ## 12. Conventions
@@ -365,8 +377,8 @@ what it means to her or the bank: `dueReviews`, not `getData`. The learner is "s
 **TypeScript.** Strict, with `noUncheckedIndexedAccess`. No `any`. `unknown` for what is not checked yet. A cast or `!` only where a line nearby proves it.
 Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` and `shared/`, and have no ending in `web/`.
 
-**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`formats.ts`, `lessons.ts`,
-`schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
+**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`, `mock-rules.ts`,
+`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
 
 **Functions.** Small, one job. Return early. Comments say why, not what. Follow the formatting of the file you are in: there is no formatter.
 

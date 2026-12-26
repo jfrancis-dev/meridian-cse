@@ -1,6 +1,7 @@
 import {
   afterNextRender, Component, DestroyRef, ElementRef, inject, Injector, input, signal, viewChild,
 } from '@angular/core';
+import { BusyLabel } from '../busy-label';
 import type { NewReport } from '../../../../shared/quiz';
 import { Api } from '../api';
 import type { Failure } from '../failure';
@@ -16,7 +17,7 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
 
 /** "Report a problem" for one question. Give each question its own, so that nothing carries over. */
 @Component({
-  imports: [Problem],
+  imports: [BusyLabel, Problem],
   selector: 'app-report-problem',
   template: `
     @switch (state()) {
@@ -47,7 +48,9 @@ const reasons: { value: NewReport['reason']; label: string }[] = [
           @if (failure(); as failure) {
             <app-problem [failure]="failure" />
           }
-          <button type="submit" [attr.aria-disabled]="busy()">{{ busy() ? 'Sending…' : 'Send' }}</button>
+          <button type="submit" [attr.aria-disabled]="busy()">
+            <app-busy-label label="Send" busyLabel="Sending…" [busy]="busy()" />
+          </button>
           <button type="button" class="quiet" [attr.aria-disabled]="busy()" (click)="cancel()">Cancel</button>
         </form>
       }

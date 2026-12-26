@@ -65,10 +65,8 @@ async function saved(items: { question_id: string; version: number; order: numbe
 }
 const refusal = async (response: Response) => [response.status, ((await response.json()) as { error: string }).error];
 
-// Written apart from the code: charts and figures by their stimulus or their option pictures.
-const allowed = `from public.questions q where q.status in ('checked', 'verified')
-  and not exists (select 1 from public.stimuli s where s.id = q.stimulus_id and s.kind in ('chart', 'figure_series'))
-  and (select count(o.visual) from public.question_options o where o.question_id = q.id) = 0`;
+// Written apart from the code: every live question.
+const allowed = `from public.questions q where q.status in ('checked', 'verified')`;
 
 /** Every key in a value, at any depth. */
 const keysOf = (value: unknown): string[] =>
@@ -77,9 +75,9 @@ const keysOf = (value: unknown): string[] =>
     : [];
 
 describe('questions', () => {
-  test('all allowed questions load, with the text and option order of their version, and no chart or figure', async () => {
+  test('all allowed questions load, with the text and option order of their version', async () => {
     const { rows } = await owner.query(`select q.id, q.version, q.slug ${allowed} order by q.slug`);
-    expect(rows).toHaveLength(1641);
+    expect(rows).toHaveLength(1700);
     const id = await saved(rows.map((r) => ({ question_id: r.id, version: r.version, order: [3, 1, 4, 2] })));
     logs = [];
     const { questions } = await opened(id);
@@ -98,14 +96,18 @@ describe('questions', () => {
       expect(publicQuestion.parse(question)).toEqual(question);
       const { topic, skill, stem, stimulus_data, options } = bank.get(question.id);
       expect(question).toMatchObject({ topic, skill, stem });
-      expect(question.stimulus?.data ?? null).toEqual(stimulus_data);
-      expect(question.options).toEqual(
-        [3, 1, 4, 2].map((position) => ({ position, body: options[position - 1].body, visual: null })),
-      );
       const kind = question.stimulus?.kind ?? 'none';
+      // The words of a figure or chart may state the answer, so they are not sent.
+      const { alt, ...data } = stimulus_data ?? {};
+      const drawn = kind === 'figure_series' || kind === 'chart';
+      if (drawn) expect(alt).toEqual(expect.any(String));
+      expect(question.stimulus?.data ?? null).toEqual(drawn ? data : stimulus_data);
+      expect(question.options).toEqual(
+        [3, 1, 4, 2].map((position) => ({ position, body: options[position - 1].body, visual: options[position - 1].visual ?? null })),
+      );
       kinds[kind] = (kinds[kind] ?? 0) + 1;
     }
-    expect(Object.keys(kinds).sort()).toEqual(['none', 'passage', 'table']);
+    expect(Object.keys(kinds).sort()).toEqual(['chart', 'figure_series', 'none', 'passage', 'table']);
   });
 
   test('each topic gives 10 questions of that topic only, and a skill gives only that skill', async () => {
@@ -123,18 +125,13 @@ describe('questions', () => {
     expect(new Set(questions.map((q) => q.skill))).toEqual(new Set([skill.id]));
   });
 
-  test('charts and figures are never picked: these topics have them, and give every other question', async () => {
-    const forbidden = await owner.query(
-      `select id from public.questions where id not in (select q.id ${allowed})`,
-    );
-    const ids = new Set(forbidden.rows.map((r) => r.id));
-    expect(ids.size).toBe(59);
-    for (const topic of ['data-interpretation', 'logic']) {
-      const { questions } = await started(practice({ topic, count: 50 }));
-      expect(questions).toHaveLength(50);
-      expect(questions.filter((q) => ids.has(q.id))).toEqual([]);
-    }
-    expect(await refusal(await post(practice({ skill: 'logic-figure' })))).toEqual([404, 'not_found']);
+  test('charts and figures are picked: their skills give all their live questions', async () => {
+    const kindsOf = async (skill: string) =>
+      (await started(practice({ skill, count: 50 }))).questions.map((q) => q.stimulus?.kind);
+    const claims = await kindsOf('data-claims');
+    expect(claims).toHaveLength(13);
+    expect(claims.filter((kind) => kind === 'chart')).toHaveLength(8);
+    expect(await kindsOf('logic-figure')).toEqual(Array(13).fill('figure_series'));
   });
 
   test('questions she answered come after the new ones, oldest first', async () => {
@@ -205,13 +202,37 @@ describe('a session', () => {
   test('leaves out a question the app cannot show, and logs which one without its text', async () => {
     const { rows } = await owner.query(
       `select q.id, q.version from public.questions q join public.stimuli s on s.id = q.stimulus_id
-       where s.kind in ('chart', 'figure_series') and q.status in ('checked', 'verified') order by s.kind, q.slug limit 1`,
+       where s.kind = 'chart' and q.status in ('checked', 'verified') order by q.slug limit 1`,
     );
     const { id: questionId, version } = rows[0];
-    logs = [];
-    const { questions } = await opened(await saved([{ question_id: questionId, version, order: [1, 2, 3, 4] }]));
-    expect(questions).toEqual([]);
-    expect(logs.map((line) => JSON.parse(line))).toContainEqual({
+    // The bank has no such kind now. So the query no longer knows charts, and the database gives what it gives for an unknown kind.
+    let changed = 0;
+    const unknownKind: Db = {
+      ...db,
+      withUser: (userId, fn) =>
+        db.withUser(userId, (tx, member) =>
+          fn(
+            new Proxy(tx, {
+              get: (target, key) =>
+                key === 'query'
+                  ? (sql: string, values: unknown[]) =>
+                      target.query(sql.replaceAll("s.kind = 'chart'", () => (changed++, "s.kind = 'no such kind'")), values)
+                  : Reflect.get(target, key),
+            }),
+            member,
+          ),
+        ),
+    };
+    const own: string[] = [];
+    const other = createApp({
+      db: unknownKind, verifyToken: async (header) => header!, signIn: new Hono(), clock: systemClock, log: (line) => own.push(line),
+    });
+    const id = await saved([{ question_id: questionId, version, order: [1, 2, 3, 4] }]);
+    const response = await other.request(`/api/sessions/${id}`, { headers: { authorization: her } });
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as QuizSession).questions).toEqual([]);
+    expect(changed).toBe(1);
+    expect(own.map((line) => JSON.parse(line))).toContainEqual({
       requestId: expect.any(String), skipped: 'format', questionId, version,
     });
   });
@@ -280,7 +301,8 @@ test('no reply has a key or a text that reveals an answer', async () => {
   const texts = await Promise.all(replies.map((r) => r.text()));
   const publicKeys = [
     'id', 'kind', 'finishedAt', 'questions', 'feedback', 'version', 'topic', 'skill', 'stem', 'stimulus', 'options', 'position',
-    'body', 'visual', 'data', 'title', 'paragraphs', 'caption', 'columns', 'rows',
+    'body', 'visual', 'data', 'title', 'paragraphs', 'caption', 'columns', 'rows', 'renderer', 'figures', 'dot', 'bars',
+    'type', 'xLabel', 'yLabel', 'unit', 'labels', 'series', 'name', 'values',
   ];
   const topicKeys = ['topics', 'id', 'name', 'subtest', 'live', 'attempts', 'accuracy', 'skills'];
   for (const [index, text] of texts.entries())
@@ -334,6 +356,6 @@ test('the topic list equals a separate count, with her own attempts only', async
     expect(numbers(topic)).toEqual(topicCount(topic.id));
     for (const skill of topic.skills) expect(numbers(skill)).toEqual(skillCount(skill.id));
   }
-  expect(list.topics.reduce((sum, t) => sum + t.live, 0)).toBe(1641);
+  expect(list.topics.reduce((sum, t) => sum + t.live, 0)).toBe(1700);
   expect(list.topics.reduce((sum, t) => sum + t.attempts, 0)).toBe(7);
 });

@@ -51,7 +51,7 @@ beforeEach(() => {
   };
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url === '/api/auth/get-session') return Response.json({ token });
-    if (url === '/api/today') return Response.json({ open: null, due: 0 });
+    if (url === '/api/today') return Response.json({ open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } });
     sent.push({ method: init!.method!, url, body: init!.body ? JSON.parse(init!.body as string) : null });
     if (init!.method === 'PATCH') return replies.change(url);
     if (url === '/api/sessions') return replies.start(url);
@@ -276,6 +276,47 @@ describe('one mistake', () => {
     button('Retry')!.click();
     await vi.waitFor(() => expect(element.textContent).toContain('There is nothing to review here any more.'));
     expect(sentBy('POST').map((s) => s.body)).toEqual([{ id: expect.any(String), kind: 'review', question: 'q-1', count: 1 }]);
+  });
+
+  test.each([
+    ['assumption-find', 'Lesson: Take it away and see', '/lessons/take-it-away'],
+    ['conclusion-must', 'Lesson: Must it be true?', '/lessons/must-be-true'],
+    ['analogy-worker', 'Lesson: Make the sentence exact', '/lessons/exact-sentence'],
+    ['analogy-cause', 'Lesson: Which way does it run?', '/lessons/which-way'],
+    ['analogy-degree', 'Lesson: Which way does it run?', '/lessons/which-way'],
+    ['logic-syllogism', 'Lesson: Draw it before you trust it', '/lessons/draw-it'],
+    ['logic-conditional', 'Lesson: Which way does “if” point?', '/lessons/if-then'],
+    ['operations-fraction', 'Lesson: Same-size pieces first', '/lessons/same-size-pieces'],
+    ['problems-percent', 'Lesson: Percent of what is left', '/lessons/what-is-left'],
+    ['sequence-changing', 'Lesson: Look at the gaps', '/lessons/look-at-gaps'],
+    ['data-percent', 'Lesson: Big jump or big percent?', '/lessons/jump-or-percent'],
+    ['completion-transition', 'Lesson: Find the link before the word', '/lessons/link-first'],
+    ['structure-modifier', 'Lesson: Put it beside its word', '/lessons/beside-its-word'],
+    ['organize-order', 'Lesson: Who is “she”?', '/lessons/who-is-she'],
+    ['meaning-context', 'Lesson: Let the sentence prove it', '/lessons/sentence-proves'],
+    ['error-agreement', 'Lesson: Find the real subject', '/lessons/real-subject'],
+    ['reading-inference', 'Lesson: Point to the proof', '/lessons/point-to-proof'],
+    ['constitution-president', 'Lesson: What stops under martial law?', '/lessons/martial-law'],
+    ['ethics-gifts', 'Lesson: A gift by any other name', '/lessons/gift-or-favor'],
+    ['rights-concepts', 'Lesson: Every person, or only citizens?', '/lessons/every-person'],
+    ['rights-civil', 'Lesson: Every person, or only citizens?', '/lessons/every-person'],
+    ['environment-waste', 'Lesson: What happens to it next?', '/lessons/what-next'],
+    ['meaning-roots', 'Lesson: Test the word part', '/lessons/test-the-part'],
+    ['meaning-connotation', 'Lesson: Praise, plain or insult?', '/lessons/praise-or-insult'],
+    ['meaning-antonym', 'Lesson: Praise, plain or insult?', '/lessons/praise-or-insult'],
+    ['logic-ordering', 'Lesson: Start with the sure place', '/lessons/sure-place'],
+    ['assumption-causal', 'Lesson: What else could explain it?', '/lessons/what-else'],
+    ['argument-evidence', 'Lesson: What else could explain it?', '/lessons/what-else'],
+  ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
+    const { element } = await show({ skill: { id, name: 'X' } });
+    const link = element.querySelector('app-explanation + a')!;
+    expect([text(link), link.getAttribute('href')]).toEqual([name, address]);
+  });
+
+  test('a mistake whose skill has no lesson shows no link to one', async () => {
+    const { element } = await show();
+    expect(element.querySelector('app-explanation')!.nextElementSibling!.tagName).toBe('APP-MISS-REASON');
+    expect(element.textContent).not.toContain('Lesson:');
   });
 
   test('its state is drawn, and shows in words', async () => {

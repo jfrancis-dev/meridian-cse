@@ -9,8 +9,9 @@ let me: Me;
 test.beforeEach(async ({ page }) => {
   me = { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 160, streak: { days: 0, longest: 0, rested: 0 } };
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token: 't' } }));
-  await page.route('**/api/today', (route) => route.fulfill({ json: { open: null, due: 0 } }));
+  await page.route('**/api/today', (route) => route.fulfill({ json: { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } } }));
   await page.route('**/api/me', (route) => route.fulfill({ json: me }));
+  await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: null, older: [], full: true } }));
 });
 
 const card = (page: Page) => page.getByRole('region', { name: 'Your level' });
@@ -47,14 +48,16 @@ for (const colorScheme of ['light', 'dark'] as const)
 test('the level card is never in the way of the keyboard', async ({ page }) => {
   await page.goto('/');
   await expect(card(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Practise 20 questions' })).toBeVisible();
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   const reached: string[] = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab');
-    reached.push(await page.evaluate(() => document.activeElement!.textContent!.trim()));
+    reached.push(await page.evaluate(() => (document.activeElement!.closest('label') ?? document.activeElement!).textContent!.trim()));
   }
   expect(reached).toEqual([
-    'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'My cards', 'Sounds and vibration On', 'Sign out',
+    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'Mock exam', 'My cards',
+    'Sounds and vibration On', '30', 'Sign out',
   ]);
 });
 

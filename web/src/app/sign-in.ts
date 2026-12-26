@@ -1,9 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import type { ErrorCode } from '../../../shared/api';
+import { BusyLabel } from './busy-label';
 import { explain, Failure } from './failure';
 import { Session } from './session';
 
 @Component({
+  imports: [BusyLabel],
   selector: 'app-sign-in',
   template: `
     <main class="screen">
@@ -34,7 +36,7 @@ import { Session } from './session';
           <p class="soft code">If it keeps happening, send this code: {{ id }}</p>
         }
         <button type="submit" [attr.aria-disabled]="busy()">
-          {{ busy() ? 'Signing in…' : 'Sign in' }}
+          <app-busy-label label="Sign in" busyLabel="Signing in…" [busy]="busy()" />
         </button>
       </form>
       <p class="soft">This app is by invitation only.</p>
@@ -49,6 +51,8 @@ import { Session } from './session';
       font-weight: 600;
     }
     input {
+      width: 100%; /* its own width would be wider than a small screen with very large text */
+      min-width: 0;
       margin-bottom: 0.5rem;
     }
     .code {

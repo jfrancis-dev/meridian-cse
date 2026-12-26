@@ -3,6 +3,7 @@ import {
   untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { BusyLabel } from '../busy-label';
 import type { Feedback, NewAnswer, QuizSession, SessionResult } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { Failure } from '../failure';
@@ -23,25 +24,30 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
+  imports: [BusyLabel, Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
   selector: 'app-player',
   template: `
     <main class="screen" [class.asking]="!results() && question()" [class.wide]="!results() && question()?.stimulus">
       @if (results(); as results) {
         <!-- A lesson is not finished yet, so it puts its way out here. -->
         <ng-content select="app-today-link" />
-        <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null">{{
-          results.answered ? 'You got ' + results.correct + ' of ' + results.answered : 'Nothing left to practise here'
-        }}</h1>
+        <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null">{{ titleOf(results) }}</h1>
         @if (skipped()) {
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
         }
         @if (results.answered) {
-          <app-results [questions]="questions()" [feedback]="quiz()?.feedback ?? {}" [cards]="cards()" />
+          <app-results
+            [questions]="questions()" [feedback]="quiz()?.feedback ?? {}" [cards]="cards()" [subtests]="results.subtests"
+            [boss]="results.boss && results"
+          />
         }
         <!-- A lesson puts its own button here instead. -->
         <ng-content>
-          <a class="main" routerLink="/">Back to Today</a>
+          @if (isBoss()) {
+            <a class="main" routerLink="/path">Back to the Path</a>
+          } @else {
+            <a class="main" routerLink="/">Back to Today</a>
+          }
           <a routerLink="/mistakes">Mistake Notebook</a>
         </ng-content>
       } @else {
@@ -50,7 +56,11 @@ const oneHour = 3_600_000;
           @if (question()) {
             <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
               >Question {{ index() + 1 }} of {{ questions().length }}</h1>
-            <div class="bar" aria-hidden="true"><div [style.width.%]="((index() + 1) / questions().length) * 100"></div></div>
+            @if (isBoss()) {
+              <p class="hits">Hits: {{ hits() }}</p>
+            } @else {
+              <div class="bar" aria-hidden="true"><div [style.width.%]="((index() + 1) / questions().length) * 100"></div></div>
+            }
           }
         </div>
         @if (question(); as current) {
@@ -75,7 +85,7 @@ const oneHour = 3_600_000;
                     <button type="button" (click)="next()">Next question</button>
                   } @else {
                     <button type="button" [attr.aria-disabled]="finishing()" (click)="seeResults()">
-                      {{ finishing() ? 'Opening…' : 'See results' }}
+                      <app-busy-label label="See results" [busy]="finishing()" />
                     </button>
                   }
                 } @else if (saving()?.again) {
@@ -119,14 +129,14 @@ const oneHour = 3_600_000;
     .bar {
       flex: 1 1 2rem;
       height: 0.5rem;
-      border: 1px solid var(--control-line);
-      border-radius: 1rem;
-      background: var(--muted);
-      overflow: hidden;
     }
-    .bar div {
-      height: 100%;
-      background: var(--accent);
+    /* Wide enough for 10, so that a hit moves nothing. */
+    .hits {
+      min-width: 4.5rem;
+      margin-left: auto;
+      text-align: right;
+      font-weight: 650;
+      font-variant-numeric: tabular-nums;
     }
     app-result-panel app-problem {
       scroll-margin-block: 0.5rem;
@@ -142,18 +152,6 @@ const oneHour = 3_600_000;
     }
     app-result-panel button {
       flex: 1 1 auto;
-    }
-    .main {
-      --edge: var(--control-line);
-      justify-self: stretch;
-      padding: 0.75rem 1.25rem;
-      border: 2px solid var(--accent);
-      border-radius: 0.75rem;
-      background: var(--accent);
-      box-shadow: 0 3px 0 var(--edge);
-      color: var(--on-accent);
-      text-align: center;
-      text-decoration: none;
     }
     @media (min-width: 48rem) {
       .asking {
@@ -200,6 +198,8 @@ export class Player {
   protected readonly feedback = computed(() => this.quiz()?.feedback[this.place() ?? '']);
   /** The first question without an answer. */
   protected readonly nextId = computed(() => this.questions().find((q) => !this.quiz()?.feedback[q.id])?.id);
+  protected readonly isBoss = computed(() => this.quiz()?.kind === 'boss');
+  protected readonly hits = computed(() => Object.values(this.quiz()?.feedback ?? {}).filter((f) => f.correct).length);
   /** The questions she answered since the practice loaded. */
   private readonly answeredNow = signal<string[]>([]);
   /** Only the reply to an answer says exactly what it did to a card, a practice opened again does not. */
@@ -346,6 +346,11 @@ export class Player {
     void this.finish();
   }
 
+  protected titleOf({ answered, correct, boss }: SessionResult): string {
+    if (!answered) return 'Nothing left to practise here';
+    return boss?.won ? 'You beat the boss' : `You got ${correct} of ${answered}`;
+  }
+
   /** Closes the practice and shows the score. Doing it twice changes nothing. */
   private async finish(): Promise<void> {
     if (this.finishing()) return;
@@ -356,6 +361,8 @@ export class Player {
       const results = await this.api.finish(id);
       if (this.isGone(id)) return;
       this.results.set(results);
+      // Only when it ends now, not when she opens an old one again.
+      if (results.boss?.won && !this.quiz()?.finishedAt) this.moments.report({ kind: 'bossBeaten' });
       this.focusHeading();
     } catch (error) {
       if (!this.isGone(id)) await this.fail(error);

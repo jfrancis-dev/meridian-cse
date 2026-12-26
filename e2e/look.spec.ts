@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import type { MistakeCard, MistakeDetail, MistakeList } from '../shared/mistakes.js';
 import type { Feedback, QuizSession } from '../shared/quiz.js';
-import { heading, measure, nextButton, options, pageFits, settle } from './page-checks.js';
+import { heading, measure, nextButton, options, pageFits, path, progress, settle } from './page-checks.js';
 
 const right: Feedback = {
   correct: true, chosen: 1, answer: 1, solution: 'Read each line once more.', trap: 'likely-not-proven', xp: 10, card: null, review: null,
@@ -35,6 +35,8 @@ interface Stub {
   /** Answers one tap on an option. */
   answer: () => Promise<{ status?: number; json: unknown }>;
   mistakes: MistakeList;
+  /** The lesson that she has begun, and its step. */
+  lesson: string;
   step: number;
 }
 async function stub(page: Page): Promise<Stub> {
@@ -44,15 +46,19 @@ async function stub(page: Page): Promise<Stub> {
     quiz: { id: crypto.randomUUID(), kind: 'practice', finishedAt: null, feedback: {}, questions: [questionOf(passage), questionOf(table), questionOf(null)] },
     answer: async () => ({ json: right }),
     mistakes: { due: 5, topics: [{ id: 'logic', name: 'Logic', skills: [{ id: 'x', name: 'Assumptions' }] }], mistakes },
+    lesson: 'must-be-true',
     step: 0,
   };
   const topic = { id: 'assumptions', name: 'Assumptions', subtest: { id: 's', name: 'Analytical' }, live: 100, attempts: 0, accuracy: null };
   const replies: [string, () => { status?: number; json: unknown }][] = [
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
-    ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5 } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: [{ id: 'conclusion-must', live: 10 }] }] } })],
-    ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
+    ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference', 'constitution-president', 'ethics-gifts', 'rights-concepts', 'rights-civil', 'environment-waste'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/progress', () => ({ json: progress })],
+    ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true } })],
+    ['/api/path', () => ({ json: path })],
+    ['/api/lessons', () => ({ json: { lessons: [{ slug: server.lesson, step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
     ['/api/mistakes/*', () => ({ json: detail })],
     ['/api/sessions', () => ({ json: server.quiz })],
@@ -119,7 +125,7 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
 
   await page.goto('/');
   await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
-  await expect(button(page, 'Start reviews (5 due)')).toBeVisible();
+  await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await check('today');
   expect((await measure(page)).borders).toBeGreaterThan(2);
   await page.goto('/practice');
@@ -180,19 +186,97 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   await expect(page.getByText('Your gold cards will appear here.')).toBeVisible();
   await check('cards-empty');
 
+  await page.goto('/progress');
+  await page.locator('summary').first().tap();
+  await expect(button(page, 'Practise this topic').first()).toBeVisible();
+  await check('progress');
+  await showsFocus('progress');
+  await page.goto('/path');
+  await expect(page.getByRole('listitem')).toHaveCount(9);
+  await check('path');
+  await showsFocus('path');
+  await page.goto('/mock');
+  await expect(button(page, 'Start the mock exam')).toBeVisible();
+  await check('mock');
+  await showsFocus('mock');
+
   server.step = 2;
   await page.goto('/lessons');
-  await expect(page.getByRole('listitem')).toContainText('Step 3 of 6');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Must it be true?' })).toContainText('Step 3 of 7');
   await check('lessons');
   await showsFocus('lessons');
-  await show('/lessons/must-be-true', 'Step 3 of 6', 'lesson-sorter');
+  await show('/lessons/must-be-true', 'Step 3 of 7', 'lesson-sorter');
   server.step = 3;
-  await show('/lessons/must-be-true', 'Step 4 of 6', 'lesson-rule');
+  await show('/lessons/must-be-true', 'Step 4 of 7', 'lesson-rule');
   server.quiz = { ...server.quiz, id: crypto.randomUUID(), finishedAt: null };
   server.step = 4;
   await show('/lessons/must-be-true', 'Question 1 of 3', 'lesson-practice');
   server.step = 5;
-  await show('/lessons/must-be-true', 'Step 6 of 6', 'lesson-recap');
+  await page.goto('/lessons/must-be-true');
+  for (const name of ['Make it false', 'Yes, it stands', 'Next idea', 'Make it false', 'No, it falls']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-argument .fallen')).toHaveCSS('transform', 'none'); // with reduced motion nothing tilts
+  await check('lesson-argument');
+  await page.goto('/lessons/exact-sentence');
+  for (const name of ['A baker makes things out of flour.', 'Test the pairs', 'It does not fit']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(button(page, 'Next pair')).toBeVisible();
+  await check('lesson-relation');
+  await page.goto('/lessons/draw-it');
+  for (const name of [/^Place 1:/, /^Place 2:/, /^Place 3:/, 'Test the conclusions', 'Could be false']) {
+    await page.getByRole('button', { name }).tap();
+    await look(page);
+  }
+  await expect(button(page, 'Next conclusion')).toBeVisible();
+  await check('lesson-venn');
+  await page.goto('/lessons/if-then');
+  for (const name of ['Siren: off', 'Gate: open', 'Siren: on', 'Gate: closed', 'Test the rule', 'Gate: closed']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(button(page, 'Next sighting')).toBeVisible();
+  await check('lesson-switch');
+  await page.goto('/lessons/same-size-pieces');
+  for (const name of ['No', 'Next part', '5 pieces']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-bars [role=status]')).toContainText('✗');
+  await check('lesson-bars');
+  await page.goto('/lessons/look-at-gaps');
+  await button(page, '+16').tap();
+  await expect(page.locator('app-gaps [role=status]')).toContainText('✗');
+  await look(page);
+  await check('lesson-gaps');
+  await page.goto('/lessons/who-is-she');
+  await button(page, 'Sentence 4').tap();
+  await expect(page.locator('app-order [role=status]')).toContainText('✗');
+  await look(page);
+  await check('lesson-order');
+  await page.goto('/lessons/sentence-proves');
+  for (const name of ['only two words long,', 'Next part']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-highlight .marked')).toHaveText(/Marked:/);
+  await check('lesson-highlight');
+  [server.lesson, server.step] = ['martial-law', 2];
+  await page.goto('/lessons/martial-law');
+  for (const name of ['No', 'Next part']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-scenario .changed .fact')).toHaveText('What happened (changed): Armed rebels took two towns');
+  await check('lesson-scenario');
+  [server.lesson, server.step] = ['every-person', 9];
+  await show('/lessons/every-person', 'Step 10 of 10', 'lesson-sources');
+  await expect(page.locator('app-recap a')).toHaveCount(3);
+  [server.lesson, server.step] = ['must-be-true', 6];
+  await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();
   await expect(heading(page)).toHaveText('Lesson finished');
   await check('lesson-finished');
@@ -285,7 +369,7 @@ for (const colorScheme of ['light', 'dark'] as const)
 test('the theme switch is one stop for the keyboard, and the arrows choose', async ({ page }) => {
   await stub(page);
   await page.goto('/');
-  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: 'Appearance' }).getByRole('radio')).toHaveCount(3);
   await button(page, 'Sign out').focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('radio', { name: 'Automatic' })).toBeFocused();

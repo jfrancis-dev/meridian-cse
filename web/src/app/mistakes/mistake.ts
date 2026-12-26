@@ -1,7 +1,9 @@
 import {
-  afterNextRender, Component, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
+  afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { BusyLabel } from '../busy-label';
+import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import type { MistakeDetail } from '../../../../shared/mistakes';
 import { Api } from '../api';
 import type { Failure } from '../failure';
@@ -17,7 +19,7 @@ import { UnsavedNotes } from './unsaved-notes';
 
 /** One mistake in full, with her reason and note. It shows the saved copy, so it stays when the question is withdrawn. */
 @Component({
-  imports: [CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
+  imports: [BusyLabel, CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
   selector: 'app-mistake',
   template: `
     <main class="screen columns">
@@ -32,6 +34,9 @@ import { UnsavedNotes } from './unsaved-notes';
           </div>
           <div>
             <app-explanation [question]="mistake.question" [explanation]="mistake.explanation" />
+            @if (lesson(); as lesson) {
+              <a [routerLink]="['/lessons', lesson.slug]">Lesson: {{ lesson.title }}</a>
+            }
             <app-miss-reason [questionId]="mistake.questionId" [reason]="mistake.reason" />
             <form (submit)="saveNote($event, note)" novalidate>
               <label>
@@ -44,7 +49,7 @@ import { UnsavedNotes } from './unsaved-notes';
                 <app-problem [failure]="failure" />
               }
               <button type="submit" class="quiet" [attr.aria-disabled]="saving()">
-                {{ saving() ? 'Saving…' : 'Save note' }}
+                <app-busy-label label="Save note" busyLabel="Saving…" [busy]="saving()" />
               </button>
               <p role="status">{{ saved() ? 'Saved' : '' }}</p>
             </form>
@@ -99,6 +104,10 @@ export class Mistake {
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   protected readonly mistake = signal<MistakeDetail | null>(null);
+  /** The first lesson that teaches the skill of this mistake. */
+  protected readonly lesson = computed(() =>
+    lessons.find(({ skills }: LessonInfo) => skills.includes(this.mistake()?.skill.id ?? '')),
+  );
   protected readonly failure = signal<Failure | null>(null);
   protected readonly noteFailure = signal<Failure | null>(null);
   protected readonly saving = signal(false);

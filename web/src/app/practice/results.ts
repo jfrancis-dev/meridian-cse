@@ -1,8 +1,12 @@
 import { Component, computed, input } from '@angular/core';
+import { bossHits, bossSize } from '../../../../shared/path';
 import type { PublicQuestion } from '../../../../shared/question';
-import type { Feedback } from '../../../../shared/quiz';
+import type { Feedback, SessionResult, SubtestResult } from '../../../../shared/quiz';
 
-/** What a practice brought: a dot for each question, XP, the best run, cards and one sentence. */
+/**
+ * What a practice brought: a dot for each question, XP, the best run, cards and one sentence. The starting test adds
+ * her score in each subtest, and a boss says whether she won.
+ */
 @Component({
   selector: 'app-results',
   host: { class: 'panel' },
@@ -20,6 +24,12 @@ import type { Feedback } from '../../../../shared/quiz';
     }
     @if (sentence(); as sentence) {
       <p>{{ sentence }}</p>
+    }
+    @if (subtests(); as subtests) {
+      @for (subtest of subtests; track subtest.id) {
+        <p class="line">{{ subtest.name }}: {{ subtest.correct }} of {{ subtest.answered }}</p>
+      }
+      <p>Mixed practice now gives you more of your weakest skills. This is not a prediction of your exam score.</p>
     }
   `,
   styles: `
@@ -70,6 +80,10 @@ export class Results {
   readonly feedback = input.required<Record<string, Feedback>>();
   /** What happened to her cards, or null if that is not known exactly. */
   readonly cards = input<{ cracked: number; gold: number } | null>(null);
+  /** Only for the starting test. */
+  readonly subtests = input<SubtestResult[]>();
+  /** Only for a boss. */
+  readonly boss = input<SessionResult>();
 
   /** In the order of the questions. */
   private readonly answers = computed(() => this.questions().map((q) => this.feedback()[q.id]));
@@ -79,7 +93,7 @@ export class Results {
 
   protected readonly lines = computed(() => {
     const lines: string[] = [];
-    const xp = this.answers().reduce((sum, a) => sum + (a?.xp ?? 0), 0);
+    const xp = this.answers().reduce((sum, a) => sum + (a?.xp ?? 0), this.boss()?.boss?.xp ?? 0);
     if (xp > 0) lines.push(`+${xp} XP`);
     let [run, best] = [0, 0];
     for (const answer of this.answers()) {
@@ -93,6 +107,11 @@ export class Results {
   });
 
   protected readonly sentence = computed(() => {
+    const score = this.boss();
+    if (score?.boss?.won) return `${score.correct} of ${score.answered} right. ${score.boss.topic.name} now shines on your Path.`;
+    if (score && score.answered < bossSize) return "A question was withdrawn, so this try doesn't count. You can start again now.";
+    if (score)
+      return `${bossHits} right answers beat this boss. You lost nothing: your misses are cards now, and you can try again from the next day on.`;
     const answered = this.answers().filter((a) => a !== undefined);
     if (!answered.length) return null;
     const share = answered.filter((a) => a.correct).length / answered.length;

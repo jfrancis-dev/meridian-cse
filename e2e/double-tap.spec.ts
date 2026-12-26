@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   const replies = {
     '/api/auth/get-session': { token: 't' },
     '/api/me': { examDate: '2027-03-14', dailyMinutes: 30, daysLeft: 79, xp: 0 },
-    '/api/today': { open: null },
+    '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
   };
   for (const [path, json] of Object.entries(replies)) await page.route(`**${path}`, (route) => route.fulfill({ json }));
 });
@@ -160,7 +160,7 @@ test('double taps on "Back to Today" do nothing on Today', async ({ page }) => {
     sent.length = 0;
     const place = await doubleTap(page, 'Back to Today', gap);
     await expect(heading(page)).toHaveText('Today');
-    expect(await controlAt(page, place)).toMatch(/^(Mixed practice|Choose a topic|Sign out)$/);
+    expect(await controlAt(page, place)).toBe('Practise 20 questions');
     expect(page.url(), `${gap} ms`).toMatch(/:\d+\/$/);
     expect(sent, `${gap} ms`).toEqual([]);
   }
