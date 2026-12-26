@@ -30,6 +30,10 @@ import { StartPractice } from './start-practice';
       grid-template-columns: minmax(0, 1fr);
       gap: 0.75rem;
     }
+    /* Or one word stands alone on the last line. */
+    p {
+      text-wrap: balance;
+    }
     .gold {
       color: var(--gold);
       font-weight: 600;

@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import type { MockList } from '../../../../shared/mock';
 import { mockMinutes, mockSizes } from '../../../../shared/mock-rules';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import { BusyLabel } from '../busy-label';
 import { explain, explanations, type Failure } from '../failure';
 import { Problem } from '../practice/problem';
@@ -15,50 +16,54 @@ const tooFew = (count: number) => `There are not enough questions for a mock of 
 
 /** What a mock is, and the way into it: a new one, or the one that is open. */
 @Component({
-  imports: [BusyLabel, DatePipe, Problem, Room, RouterLink],
+  imports: [BackLink, BusyLabel, DatePipe, Problem, Room, RouterLink],
   providers: [MockClock],
   selector: 'app-start-mock',
   host: { '(document:visibilitychange)': 'look()' },
   template: `
     <main class="screen">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Mock exam</h1>
-      <a routerLink="/">Back to Today</a>
       @if (list(); as list) {
         @if (!offersAll()) {
           <p><strong>{{ size() }} questions in {{ timeOf(size()) }}</strong>, the pace of the real exam.</p>
         }
         <p>You can change answers, flag questions and go back. Nothing is graded before the end.</p>
-        <p>The clock keeps running if you leave or close the app. When it ends, your answers are graded.</p>
         <p class="soft">
           Each subtest gets an equal part. That is our estimate: the CSC publishes no numbers. The real exam also has questions in
           Filipino, and this one doesn't.
         </p>
         @if (list.open; as open) {
           <a class="main" [routerLink]="['/mock', open.id]">Continue the mock exam</a>
-          <p>{{ timeLeft() }}</p>
+          <p><strong>{{ timeLeft() }}</strong></p>
+          <p class="soft">{{ clockLine }}</p>
         } @else {
           @if (offersAll()) {
-            <fieldset>
+            <fieldset class="choices">
               <legend>How many questions?</legend>
-              @for (count of sizes; track count) {
-                <label>
-                  <input type="radio" name="size" [value]="count" [checked]="size() === count" (change)="wanted.set(count)" />
-                  <span>{{ count }} questions in {{ timeOf(count) }}{{ count === largest ? ', as long as the real exam' : '' }}</span>
-                </label>
-              }
+              <div>
+                @for (count of sizes; track count) {
+                  <label>
+                    <input type="radio" name="size" [value]="count" [checked]="size() === count" (change)="wanted.set(count)" />
+                    <span><strong>{{ count }} questions</strong> in {{ timeOf(count) }}{{ count === largest ? ', as long as the real exam' : '' }}</span>
+                  </label>
+                }
+              </div>
             </fieldset>
           }
           <button type="button" [attr.aria-disabled]="opening()" (click)="start()">
             <app-busy-label label="Start the mock exam" [busy]="opening()" />
           </button>
-          <app-room [problems]="problems">
+          <app-room [texts]="[clockLine]" [problems]="problems">
             @if (problem(); as failure) {
               <p class="problem" role="alert">{{ reason(failure) }}</p>
+            } @else {
+              <p class="soft">{{ clockLine }}</p>
             }
           </app-room>
         }
         @if (list.last; as last) {
-          <a [routerLink]="['/mock', last.id]">Your last mock: {{ last.correct }} of {{ last.total }}</a>
+          <a class="tile" [routerLink]="['/mock', last.id]">Your last mock: {{ last.correct }} of {{ last.total }}</a>
         }
         @if (list.older.length > 0) {
           <details>
@@ -85,22 +90,14 @@ const tooFew = (count: number) => `There are not enough questions for a mock of 
     </main>
   `,
   styles: `
-    fieldset {
-      min-width: 0;
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: 650;
-    }
     label {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      min-height: 3rem;
-      padding-block: 0.25rem;
+      padding: 0.75rem 0.5rem;
+      font-weight: 400;
+      line-height: 1.375;
+    }
+    label strong {
+      display: block;
+      font-weight: 650;
     }
     summary {
       padding-block: 0.75rem;
@@ -157,6 +154,8 @@ export class StartMock {
     const minutes = this.clock.minutes();
     return minutes === 0 ? 'The time is over. See how it went.' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
   });
+  /** Below the button. The reason of a start that failed takes its place. */
+  protected readonly clockLine = 'The clock keeps running if you leave or close the app. When it ends, your answers are graded.';
   protected readonly problems = [...explanations, ...mockSizes.map(tooFew)];
 
   constructor() {

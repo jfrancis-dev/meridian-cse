@@ -63,7 +63,7 @@ test('it opens with the misses, by the numbers of the exam, with a sign and word
   expect(page.names('.groups button')).toEqual(['Misses 3', 'Blank 1', 'All 6']);
   expect(page.pressed()).toEqual(['Misses 3']);
   expect(page.names('ol button')).toEqual(['Question 2, wrong', 'Question 4, wrong', 'Question 6, wrong']);
-  expect(page.all('a').map((a) => [text(a), a.getAttribute('href')])).toEqual([['Back to your result', '/mock/m-1']]);
+  expect(page.all('a').map((a) => [text(a), a.getAttribute('href')])).toEqual([['← Your result', '/mock/m-1']]);
   await page.tap('All 6');
   expect(page.pressed()).toEqual(['All 6']);
   expect(page.all('ol button').map(text)).toEqual(['1✓', '2✗', '3–', '4✗', '5✓', '6✗']);

@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import { type Counted, enoughAnswers, type Progress as Numbers, recentAnswers } from '../../../../shared/progress';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { PractiseTopic } from '../practice/practise-topic';
 import { Problem } from '../practice/problem';
@@ -11,12 +12,12 @@ import { Session } from '../session';
 
 /** How her newest answers went, in each topic and skill, and one practice to go on with. Never a percentage or a score. */
 @Component({
-  imports: [DecimalPipe, PractiseTopic, Problem, RouterLink],
+  imports: [BackLink, DecimalPipe, PractiseTopic, Problem, RouterLink],
   selector: 'app-progress',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Progress</h1>
-      <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
@@ -207,12 +208,11 @@ export class Progress {
     return answers > recentAnswers ? `${lately.right} of your last ${lately.of} right` : `${lately.right} of ${lately.of} right`;
   }
 
-  /** The dot never starts a line. */
   protected textOf(counted: Counted): string {
     const { answers, lately } = counted;
     if (answers === 0) return 'No answers yet';
     if (!lately) return `Not enough answers yet (${answers} of ${enoughAnswers})`;
-    return `${this.resultOf(counted)}\u00a0· usually ${lately.seconds} ${lately.seconds === 1 ? 'second' : 'seconds'}`;
+    return `${this.resultOf(counted)}, usually ${lately.seconds} ${lately.seconds === 1 ? 'second' : 'seconds'}`;
   }
 
   protected lessonsOn(topic: string): LessonInfo[] {

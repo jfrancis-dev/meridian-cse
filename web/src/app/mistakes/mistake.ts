@@ -6,6 +6,7 @@ import { BusyLabel } from '../busy-label';
 import { type LessonInfo, lessons } from '../../../../shared/lessons';
 import type { MistakeDetail } from '../../../../shared/mistakes';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { Explanation } from '../practice/explanation';
 import { Problem } from '../practice/problem';
@@ -19,13 +20,13 @@ import { UnsavedNotes } from './unsaved-notes';
 
 /** One mistake in full, with her reason and note. It shows the saved copy, so it stays when the question is withdrawn. */
 @Component({
-  imports: [BusyLabel, CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
+  imports: [BackLink, BusyLabel, CardArt, Explanation, MissReason, MistakeState, Problem, Question, RouterLink, StartPractice],
   selector: 'app-mistake',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link to="/mistakes" name="Mistake Notebook" [keepQuery]="true" /></div>
       @if (mistake(); as mistake) {
         <h1 #heading tabindex="-1">Your mistake</h1>
-        <a routerLink="/mistakes" queryParamsHandling="preserve">Back to Mistake Notebook</a>
         <div class="halves">
           <div>
             <p class="soft">{{ mistake.topic.name }} · {{ mistake.skill.name }}</p>
@@ -60,7 +61,6 @@ import { UnsavedNotes } from './unsaved-notes';
         </div>
       } @else if (failure(); as failure) {
         <h1>The question could not load</h1>
-        <a routerLink="/mistakes" queryParamsHandling="preserve">Back to Mistake Notebook</a>
         <app-problem [failure]="failure" />
         <button type="button" (click)="load(questionId())">Try again</button>
       } @else {
@@ -82,9 +82,14 @@ import { UnsavedNotes } from './unsaved-notes';
     textarea {
       resize: vertical;
     }
-    /* Keeps its line while it is empty, so that "Retry" does not move. */
+    /* "Saved" stands beside "Your note", so it needs no line of its own. */
+    form label,
     form [role='status'] {
-      min-height: 1.5em;
+      grid-area: 1 / 1;
+    }
+    form [role='status'] {
+      place-self: start end;
+      pointer-events: none;
     }
     /* "Saving…" already says that it is busy, so the text stays easy to read. */
     button[aria-disabled='true'] {

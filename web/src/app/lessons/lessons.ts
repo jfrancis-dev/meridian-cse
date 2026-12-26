@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import type { LessonList } from '../../../../shared/lesson-progress';
 import { lessons, topicNames, type LessonSlug } from '../../../../shared/lessons';
 import { contents } from '../../lessons/contents';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { Problem } from '../practice/problem';
 import { Session } from '../session';
@@ -10,25 +11,30 @@ import { LessonProgress } from './progress';
 
 /** All lessons, with how far she is in each. The links don't wait for that. */
 @Component({
-  imports: [Problem, RouterLink],
+  imports: [BackLink, Problem, RouterLink],
   selector: 'app-lessons',
   template: `
-    <main class="screen">
+    <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Lessons</h1>
-      <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
       }
-      <ul>
+      <ul class="cards">
         @for (lesson of lessons; track lesson.slug) {
           <li>
-            <a class="panel" [routerLink]="['/lessons', lesson.slug]">
+            <a [routerLink]="['/lessons', lesson.slug]">
               <span class="title">{{ lesson.title }}</span>
-              <span class="soft">{{ topicNames[lesson.topic] }} · {{ lesson.minutes }} minutes</span>
-              @if (stateOf(lesson.slug); as state) {
-                <span>{{ state }}</span>
-              }
+              <span class="soft">{{ topicNames[lesson.topic] }}</span>
+              <span class="last">
+                <span class="soft">{{ lesson.minutes }} minutes</span>
+                <span class="room" data-longest="Step 8 of 8">
+                  @if (stateOf(lesson.slug); as state) {
+                    <span>{{ state }}</span>
+                  }
+                </span>
+              </span>
             </a>
           </li>
         }
@@ -36,30 +42,27 @@ import { LessonProgress } from './progress';
     </main>
   `,
   styles: `
-    ul {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.75rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
     li a {
-      display: grid;
-      justify-self: stretch;
+      grid-template-rows: auto 1fr; /* the last line stands at the bottom, also beside a longer card */
       gap: 0.25rem;
-      padding: 1rem;
-      border-color: var(--control-line);
-      color: var(--ink);
-      font-weight: 400;
-      overflow-wrap: anywhere;
-      text-decoration: none;
+      padding-right: 1.25rem;
     }
     .title {
+      padding-right: 1.25rem; /* the arrow */
       font-weight: 650;
-      text-decoration: underline;
-      text-decoration-color: var(--accent);
-      text-underline-offset: 0.2em;
+    }
+    /* It has room for her progress before that arrives, so no card grows. */
+    .last {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 1rem;
+      margin-top: 0.25rem;
+      white-space: nowrap;
+    }
+    .last .room {
+      font-weight: 600;
+      text-align: end;
     }
   `,
 })

@@ -13,7 +13,7 @@ import { Problem } from '../practice/problem';
 import { Question } from '../question/question';
 import { Room } from '../room';
 import { Session } from '../session';
-import { TodayLink } from '../today-link';
+import { BackLink } from '../back-link';
 import { AllQuestions } from './all-questions';
 import { MockClock } from './clock';
 import { Grading } from './grading';
@@ -30,7 +30,7 @@ const notAccepted = 'Not saved. Please choose again.';
  * browser until the server has it. Only the server's time ends a mock. Nothing here says right or wrong before the end.
  */
 @Component({
-  imports: [AllQuestions, BusyLabel, Grading, Problem, Question, Result, Room, TodayLink],
+  imports: [AllQuestions, BusyLabel, Grading, Problem, Question, Result, Room, BackLink],
   providers: [MockClock],
   selector: 'app-exam',
   host: { '(document:visibilitychange)': 'look()', '(window:online)': 'look()' },
@@ -51,7 +51,7 @@ const notAccepted = 'Not saved. Please choose again.';
         }
       } @else if (view(); as view) {
         <div class="top">
-          <app-today-link />
+          <app-back-link />
           <h1 #heading tabindex="-1">{{ title() }}</h1>
           <p class="clock"><span class="visually-hidden">Time left: </span>{{ clock.minutes() }} min</p>
         </div>

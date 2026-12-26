@@ -90,16 +90,16 @@ test('each topic and skill says in words how the newest answers went, with the s
   expect(page.all('summary > .counted').map(seen)).toEqual([
     ['Word meaning', 'No answers yet', null],
     ['Sentences', 'Not enough answers yet (3 of 10)', null],
-    ['Word analogy', '9 of your last 20 right · usually 42 seconds', 45],
-    ['Logic', '9 of 12 right · usually 42 seconds', 75],
+    ['Word analogy', '9 of your last 20 right, usually 42 seconds', 45],
+    ['Logic', '9 of 12 right, usually 42 seconds', 75],
   ]);
   expect(page.all('li', page.topicOf('Word analogy')).map(seen)).toEqual([
     ['Cause', 'No answers yet', null],
     ['Degree', 'Not enough answers yet (9 of 10)', null],
-    ['Worker', '0 of 10 right · usually 1 second', 0],
-    ['Tool', '9 of 12 right · usually 42 seconds', 75],
-    ['Part', '20 of 20 right · usually 42 seconds', 100],
-    ['Use', '14 of your last 20 right · usually 42 seconds', 70],
+    ['Worker', '0 of 10 right, usually 1 second', 0],
+    ['Tool', '9 of 12 right, usually 42 seconds', 75],
+    ['Part', '20 of 20 right, usually 42 seconds', 100],
+    ['Use', '14 of your last 20 right, usually 42 seconds', 70],
   ]);
   expect(text(page.element)).toContain('1,412 answers so far. These numbers show your practice here, not an exam score.');
   expect(page.element.textContent).not.toMatch(/%|weak|bad|slow/i);
@@ -211,11 +211,11 @@ test('before the reply there is only the way back, and after a failure "Try agai
   const page = await open();
   const controls = () => page.all('main :is(a, button, summary)').map(text);
   expect(text(page.element.querySelector('[role=status]'))).toBe('Getting things ready…');
-  expect(controls()).toEqual(['Back to Today']);
+  expect(controls()).toEqual(['← Today']);
   expect(document.activeElement).toBe(page.element.querySelector('h1'));
   await vi.advanceTimersByTimeAsync(1100);
   expect(page.element.querySelector('[role=alert]')).not.toBeNull();
-  expect(controls()).toEqual(['Back to Today', 'Try again']);
+  expect(controls()).toEqual(['← Today', 'Try again']);
   expect(text(page.element)).not.toMatch(/answers|right/);
   reply = () => Response.json(full);
   page.button('Try again').click();

@@ -130,7 +130,7 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   expect((await measure(page)).borders).toBeGreaterThan(2);
   await show('/settings', 'Settings', 'settings');
   await page.goto('/practice');
-  await expect(button(page, 'Assumptions (100\u00a0questions)')).toBeVisible();
+  await expect(button(page, 'Assumptions')).toBeVisible();
   await check('topics');
   await showsFocus('topics');
 

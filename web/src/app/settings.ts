@@ -5,15 +5,15 @@ import type { Failure } from './failure';
 import { SignOutButton } from './sign-out-button';
 import { ThemeSwitch } from './theme-switch';
 import { TODAY_ENTRY } from './today-entries';
-import { TodayLink } from './today-link';
+import { BackLink } from './back-link';
 
 /** What she sets once and then forgets, away from the practice on Today. A module adds its own with `setting`. */
 @Component({
-  imports: [DailyMinutes, NgComponentOutlet, SignOutButton, ThemeSwitch, TodayLink],
+  imports: [DailyMinutes, NgComponentOutlet, SignOutButton, ThemeSwitch, BackLink],
   selector: 'app-settings',
   template: `
     <main class="screen">
-      <div class="top"><app-today-link /></div>
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Settings</h1>
       <app-daily-minutes (failed)="keepCode($event)" />
       <app-theme-switch />

@@ -2,6 +2,7 @@ import { afterNextRender, Component, DestroyRef, ElementRef, inject, signal, vie
 import { RouterLink } from '@angular/router';
 import { bossAnswers, bossHits, bossSize, type PathReply, type PathTopic } from '../../../../shared/path';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { PractiseTopic } from '../practice/practise-topic';
 import { Problem } from '../practice/problem';
@@ -9,12 +10,12 @@ import { Session } from '../session';
 
 /** All topics in a good order. Each has one next step: its lesson, a practice or its boss. A beaten boss lights it up. */
 @Component({
-  imports: [PractiseTopic, Problem, RouterLink],
+  imports: [BackLink, PractiseTopic, Problem, RouterLink],
   selector: 'app-path',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Path</h1>
-      <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
@@ -129,6 +130,10 @@ import { Session } from '../session';
     }
     .topic a {
       text-align: center; /* as in a button */
+    }
+    /* Or one word stands alone on the last line. */
+    .topic p {
+      text-wrap: balance;
     }
     .gold {
       color: var(--gold);

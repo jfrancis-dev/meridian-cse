@@ -267,7 +267,7 @@ describe('one mistake', () => {
   test('opens at its top with both answers marked and explained, and goes back to the same filters', async () => {
     const { element, button } = await show({}, '/mistakes/q-1?topic=logic&state=learning');
     await vi.waitFor(() => expect(document.activeElement).toBe(element.querySelector('h1')));
-    expect(element.querySelector('h1 + a')!.getAttribute('href')).toBe('/mistakes?topic=logic&state=learning');
+    expect(element.querySelector('.top a')!.getAttribute('href')).toBe('/mistakes?topic=logic&state=learning');
     expect([...element.querySelectorAll('.verdict')].map((v) => `${text(v.closest('button'))}`)).toEqual([
       expect.stringMatching(/^Option 1 ?✗ Your answer$/), expect.stringMatching(/^Option 3 ?✓ Correct answer$/),
     ]);

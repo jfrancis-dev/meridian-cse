@@ -4,6 +4,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import type { MistakeFilter, MistakeList, MistakeState as State } from '../../../../shared/mistakes';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { Problem } from '../practice/problem';
 import { StartPractice } from '../practice/start-practice';
@@ -24,12 +25,12 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
 
 /** The Mistake Notebook: every question she missed. The filters are in the address, so a refresh keeps them. */
 @Component({
-  imports: [CardArt, MistakeState, Problem, RichText, RouterLink, StartPractice],
+  imports: [BackLink, CardArt, MistakeState, Problem, RichText, RouterLink, StartPractice],
   selector: 'app-notebook',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">Mistake Notebook</h1>
-      <a routerLink="/">Back to Today</a>
       @let all = list();
       @if (all && all.due > 0) {
         <app-start-practice kind="review" [quiet]="failure() !== null" [label]="'Start reviews (' + all.due + ' due)'" />
@@ -85,18 +86,23 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
           <a routerLink="/mistakes" (click)="heading.focus()">Show all</a>
         }
         @if (all && all.mistakes.length > 0) {
-          <ul>
+          <ul class="cards">
             @for (mistake of all.mistakes; track mistake.questionId) {
               <li>
-                <a class="panel" [routerLink]="['/mistakes', mistake.questionId]" queryParamsHandling="preserve">
+                <a [routerLink]="['/mistakes', mistake.questionId]" queryParamsHandling="preserve">
                   <p class="soft">{{ mistake.topic.name }} · {{ mistake.skill.name }}</p>
                   <p class="stem"><app-rich-text [text]="mistake.stem" /></p>
                   <app-mistake-state [mistake]="mistake" />
-                  @if (labelOf(mistake.reason); as reason) {
-                    <p class="soft">Reason: {{ reason }}</p>
-                  }
-                  @if (mistake.timesMissed > 1) {
-                    <p class="soft">Missed {{ mistake.timesMissed }} times</p>
+                  @let reason = labelOf(mistake.reason);
+                  @if (reason || mistake.timesMissed > 1) {
+                    <p class="soft facts">
+                      @if (reason) {
+                        <span>Reason: {{ reason }}</span>
+                      }
+                      @if (mistake.timesMissed > 1) {
+                        <span>Missed {{ mistake.timesMissed }} times</span>
+                      }
+                    </p>
                   }
                 </a>
               </li>
@@ -114,9 +120,21 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
     }
+    /* Three of them: "Topic" has the longest names. */
+    .filters label:first-child:nth-last-child(3) {
+      grid-column: 1 / -1;
+    }
     @media (min-width: 48rem) {
       .filters {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: none;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+      }
+      .filters label:first-child:nth-last-child(3) {
+        grid-column: auto;
+      }
+      .facts {
+        padding-left: 3.625rem; /* below the words of the state */
       }
     }
     label {
@@ -129,36 +147,17 @@ const known = <T>(all: { value: T }[], value: unknown) => all.find((item) => ite
       width: 100%;
       text-overflow: ellipsis;
     }
-    ul {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.75rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    li a {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      justify-self: stretch; /* newer browsers use it here too, and links are at the start */
-      gap: 0.5rem;
-      height: 100%;
-      padding: 1rem;
-      border-color: var(--control-line);
-      color: var(--ink);
-      font-weight: 400;
-      overflow-wrap: anywhere;
-      text-decoration: none;
+    .facts {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 1rem;
     }
     .stem {
       display: -webkit-box;
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
-      text-decoration: underline;
-      text-decoration-color: var(--accent);
-      text-underline-offset: 0.2em;
     }
   `,
 })

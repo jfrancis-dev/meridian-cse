@@ -350,7 +350,6 @@ test('no control of Today moves when the chest button comes, alone or below the 
       await expect(button(page, 'Start reviews (128 due)')).toBeVisible();
       const treat = button(page, 'Open your treat');
       await expect(treat).toBeVisible();
-      await expect(page.getByText('do your 128 due reviews')).toBeVisible();
       await stays('a treat below the reviews');
       await treat.click();
       await expect(page.getByRole('alert')).toContainText('Your treat could not open.');

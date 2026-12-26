@@ -4,6 +4,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import type { MockAnswers } from '../../../../shared/mock';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { Explanation } from '../practice/explanation';
 import { Problem } from '../practice/problem';
@@ -20,7 +21,7 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
  * one question, so that 150 passages and charts don't fill the memory of a phone.
  */
 @Component({
-  imports: [Explanation, Numbers, Problem, Question, RouterLink],
+  imports: [BackLink, Explanation, Numbers, Problem, Question, RouterLink],
   selector: 'app-mock-answers',
   template: `
     <main class="screen">
@@ -57,8 +58,8 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
             }
           </nav>
         } @else {
+          <div class="top"><app-back-link [to]="['/mock', id()]" name="Your result" /></div>
           <h1 #heading tabindex="-1">Your answers</h1>
-          <a [routerLink]="['/mock', id()]">Back to your result</a>
           <div class="groups" role="group" aria-label="Which questions">
             @for (one of groups; track one.id) {
               @let count = of(one.id).length;
@@ -71,8 +72,8 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
           <app-numbers [numbers]="shown()" [legend]="legend" (picked)="show($event)" />
         }
       } @else if (failure(); as failure) {
+        <div class="top"><app-back-link [to]="['/mock', id()]" name="Your result" /></div>
         <h1>Your answers could not load</h1>
-        <a [routerLink]="['/mock', id()]">Back to your result</a>
         <app-problem [failure]="failure" />
         <button type="button" (click)="load(id())">Try again</button>
       } @else {
