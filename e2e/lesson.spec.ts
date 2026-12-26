@@ -49,7 +49,7 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'sentence-completion', skills: [{ id: 'completion-transition', live: 10 }] },
         { id: 'sentence-structure', skills: [{ id: 'structure-modifier', live: 10 }] },
         { id: 'paragraph-organization', skills: [{ id: 'organize-order', live: 10 }] },
-        { id: 'word-meaning', skills: [{ id: 'meaning-context', live: 10 }] },
+        { id: 'word-meaning', skills: ['meaning-context', 'meaning-roots', 'meaning-connotation', 'meaning-antonym'].map((id) => ({ id, live: 10 })) },
         { id: 'error-recognition', skills: [{ id: 'error-agreement', live: 10 }] },
         { id: 'reading-comprehension', skills: [{ id: 'reading-inference', live: 10 }] },
         { id: 'constitution', skills: [{ id: 'constitution-president', live: 10 }] },

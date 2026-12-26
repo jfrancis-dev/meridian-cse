@@ -18,7 +18,9 @@ import { linkFirst } from './sentence-completion/link-first';
 import { besideItsWord } from './sentence-structure/beside-its-word';
 import { exactSentence } from './word-analogy/exact-sentence';
 import { whichWay } from './word-analogy/which-way';
+import { praiseOrInsult } from './word-meaning/praise-or-insult';
 import { sentenceProves } from './word-meaning/sentence-proves';
+import { testThePart } from './word-meaning/test-the-part';
 import { whatIsLeft } from './word-problems/what-is-left';
 
 /** The steps of each lesson in `shared/lessons.ts`. A lesson without a line here does not compile. */
@@ -29,6 +31,9 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'which-way': whichWay,
   'draw-it': drawIt,
   'if-then': ifThen,
+  'sentence-proves': sentenceProves,
+  'test-the-part': testThePart,
+  'praise-or-insult': praiseOrInsult,
   'same-size-pieces': sameSizePieces,
   'what-is-left': whatIsLeft,
   'look-at-gaps': lookAtGaps,
@@ -36,7 +41,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'link-first': linkFirst,
   'beside-its-word': besideItsWord,
   'who-is-she': whoIsShe,
-  'sentence-proves': sentenceProves,
   'real-subject': realSubject,
   'point-to-proof': pointToProof,
   'martial-law': martialLaw,

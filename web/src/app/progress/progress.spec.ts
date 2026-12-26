@@ -137,7 +137,12 @@ test('without enough answers the next step is a mixed practice, and every topic 
 test('a topic leads to its practice, its lessons and its mistakes, if there are any', async () => {
   const page = await loaded();
   const waysOut = (name: string) => page.all('a, button', page.topicOf(name)).map((e) => [text(e), e.getAttribute('href')]);
-  expect(waysOut('Word meaning')).toEqual([['Practise this topic', null], ['Lesson: Let the sentence prove it', '/lessons/sentence-proves']]);
+  expect(waysOut('Word meaning')).toEqual([
+    ['Practise this topic', null],
+    ['Lesson: Let the sentence prove it', '/lessons/sentence-proves'],
+    ['Lesson: Test the word part', '/lessons/test-the-part'],
+    ['Lesson: Praise, plain or insult?', '/lessons/praise-or-insult'],
+  ]);
   expect(waysOut('Sentences')).toEqual([['Practise this topic', null], ['Your mistakes in this topic', '/mistakes?topic=sentences']]);
   expect(waysOut('Word analogy')).toEqual([
     ['Practise this topic', null],
@@ -160,7 +165,6 @@ test.each([
   ['Sentence completion', 'Lesson: Find the link before the word', '/lessons/link-first'],
   ['Sentence structure', 'Lesson: Put it beside its word', '/lessons/beside-its-word'],
   ['Paragraph organization', 'Lesson: Who is “she”?', '/lessons/who-is-she'],
-  ['Word meaning', 'Lesson: Let the sentence prove it', '/lessons/sentence-proves'],
   ['Error recognition', 'Lesson: Find the real subject', '/lessons/real-subject'],
   ['Reading comprehension', 'Lesson: Point to the proof', '/lessons/point-to-proof'],
   ['Constitution', 'Lesson: What stops under martial law?', '/lessons/martial-law'],

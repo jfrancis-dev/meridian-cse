@@ -16,9 +16,9 @@ const { NEON_BRANCH, DATABASE_URL, OWNER_DATABASE_URL } = process.env;
 if (NEON_BRANCH !== 'development') throw new Error('Database tests run on the development branch only.');
 
 const run = randomUUID().slice(0, 8);
-const [opener, other, winner, loser] = ['opener', 'other', 'winner', 'loser'].map((name) => `test-${run}-boss-${name}`) as
-  [string, string, string, string];
-const members = [opener, other, winner, loser];
+const [opener, other, winner, loser, reader] = ['opener', 'other', 'winner', 'loser', 'reader'].map((name) => `test-${run}-boss-${name}`) as
+  [string, string, string, string, string];
+const members = [opener, other, winner, loser, reader];
 
 let db: Db;
 const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 3 });
@@ -169,6 +169,14 @@ test.concurrent('a boss opens after 20 answers and one lesson, and five starts a
   const stranger = appFor(`test-${run}-boss-stranger`, '2027-01-05T10:00:00+08:00');
   expect(await refusal(await stranger.ask('/path'))).toEqual([403, 'not_member']);
   expect(await refusal(await stranger.ask('/sessions', bossOf('word-meaning')))).toEqual([403, 'not_member']);
+});
+
+test.concurrent('any one finished lesson of a topic opens its boss, also a later one alone', async () => {
+  const app = appFor(reader, '2027-01-05T10:00:00+08:00');
+  await practised(reader, 'word-meaning', 20, '2027-01-05T09:00:00+08:00');
+  expect((await app.look()).of('word-meaning')).toMatchObject({ boss: 'closed', lesson: { slug: 'sentence-proves' } });
+  await owner.query(`insert into learner.lesson_progress (user_id, lesson_slug, completed_at) values ($1, 'praise-or-insult', '2027-01-05')`, [reader]);
+  expect((await app.look()).of('word-meaning')).toMatchObject({ boss: 'ready', lesson: null });
 });
 
 test.concurrent('8 of 10 win and pay once, also for five requests at once, and a failure halfway saves nothing', async () => {

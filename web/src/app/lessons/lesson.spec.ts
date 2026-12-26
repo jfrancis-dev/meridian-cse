@@ -8,6 +8,7 @@ import { routes } from '../app.routes';
 import { contents } from '../../lessons/contents';
 import { asksOf } from './steps/gaps';
 import type { HighlightStep } from './steps/highlight';
+import type { Step } from './step-kinds';
 import { Moments, type Moment } from '../moments';
 
 const slug = 'must-be-true';
@@ -49,7 +50,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'], constitution: ['constitution-president'], 'ra-6713': ['ethics-gifts'], 'human-rights': ['rights-concepts', 'rights-civil'], environment: ['environment-waste'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context', 'meaning-roots', 'meaning-connotation', 'meaning-antonym'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'], constitution: ['constitution-president'], 'ra-6713': ['ethics-gifts'], 'human-rights': ['rights-concepts', 'rights-civil'], environment: ['environment-waste'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -620,7 +621,22 @@ test('"Find the link before the word" is finished by clicks, and a refresh retur
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
 });
 
-test.each(['martial-law', 'gift-or-favor', 'every-person', 'what-next'] as const)('%s is finished by clicks, a refresh returns to the same step, and it ends with its sources', async (slug) => {
+/** For each part of a puzzle its name, the buttons of the right answer and the one to the next part. Empty for a rule or a recap. */
+function partsOf(step: Step): { name: string; taps: string[]; next: string }[] {
+  if (step.kind === 'sorter') {
+    const { item = 'Conclusion', items, buckets } = step;
+    return items.map(({ bucket }) => ({ name: item, taps: [buckets[bucket]!], next: `Next ${item.toLowerCase()}` }));
+  }
+  if (step.kind === 'argument')
+    return step.ideas.map(({ falls }) => ({ name: 'Idea', taps: ['Make it false', falls ? 'No, it falls' : 'Yes, it stands'], next: 'Next idea' }));
+  if (step.kind !== 'scenario' && step.kind !== 'order' && step.kind !== 'highlight') return [];
+  return step.asks.map(({ choices }) => {
+    const right = choices.find(({ right }) => right)!;
+    return { name: 'Part', taps: ['at' in right ? (step as HighlightStep).text[right.at]! : right.text], next: 'Next part' };
+  });
+}
+
+test.each(['martial-law', 'gift-or-favor', 'every-person', 'what-next', 'test-the-part', 'praise-or-insult'] as const)('%s is finished by clicks, a refresh returns to the same step, and it ends with its sources, if it has any', async (slug) => {
   const address = `/lessons/${slug}`;
   const steps = contents[slug];
   const page = await open(address);
@@ -643,28 +659,25 @@ test.each(['martial-law', 'gift-or-favor', 'every-person', 'what-next'] as const
     }
     const title = `Step ${index + 1} of ${steps.length}`;
     await page.shows(title);
-    if (step.kind === 'scenario' || step.kind === 'sorter') {
-      /** For each part its name, the right answer and the button to the next one. */
-      const parts = step.kind === 'sorter'
-        ? step.items.map(({ bucket }) => [step.item!, step.buckets[bucket]!, `Next ${step.item!.toLowerCase()}`] as const)
-        : step.asks.map(({ choices }) => ['Part', choices.find(({ right }) => right)!.text, 'Next part'] as const);
+    const parts = partsOf(step);
+    if (parts.length > 0) {
       const answer = async (n: number) => {
-        const [name, right, next] = parts[n]!;
+        const { name, taps, next } = parts[n]!;
         await says(`${name} ${n + 1} of ${parts.length}`);
-        await page.press(right);
+        for (const tap of taps) await page.press(tap);
         await page.press(n < parts.length - 1 ? next : 'Continue');
       };
       await answer(0);
-      await says(`${parts[1]![0]} 2 of ${parts.length}`);
+      await says(`${parts[1]!.name} 2 of ${parts.length}`);
       await refresh();
       await page.shows(title);
       for (const n of parts.keys()) await answer(n);
     } else if (step.kind === 'recap') {
       const links = [...page.element.querySelectorAll<HTMLAnchorElement>('app-recap a')];
       expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.target, a.rel])).toEqual(
-        step.sources!.map(({ title, url }) => [title, url, '_blank', 'noopener']),
+        (step.sources ?? []).map(({ title, url }) => [title, url, '_blank', 'noopener']),
       );
-      expect(links.map((a) => a.parentElement!.textContent.trim())).toEqual(step.sources!.map(({ title, locator }) => `Source: ${title}, ${locator}`));
+      expect(links.map((a) => a.parentElement!.textContent.trim())).toEqual((step.sources ?? []).map(({ title, locator }) => `Source: ${title}, ${locator}`));
       await page.press('Finish lesson');
     } else await page.press('Continue');
   }

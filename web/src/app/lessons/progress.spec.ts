@@ -200,6 +200,12 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'draw-it', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Which way does “if” point?', link: '/lessons/if-then', minutes: 8, started: false });
   saved.push({ slug: 'if-then', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Let the sentence prove it', link: '/lessons/sentence-proves', minutes: 7, started: false });
+  saved.push({ slug: 'sentence-proves', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Test the word part', link: '/lessons/test-the-part', minutes: 8, started: false });
+  saved.push({ slug: 'test-the-part', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Praise, plain or insult?', link: '/lessons/praise-or-insult', minutes: 8, started: false });
+  saved.push({ slug: 'praise-or-insult', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Same-size pieces first', link: '/lessons/same-size-pieces', minutes: 8, started: false });
   saved.push({ slug: 'same-size-pieces', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Percent of what is left', link: '/lessons/what-is-left', minutes: 8, started: false });
@@ -214,8 +220,6 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'beside-its-word', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Who is “she”?', link: '/lessons/who-is-she', minutes: 8, started: false });
   saved.push({ slug: 'who-is-she', ...at(0, true) });
-  expect(await next!()).toEqual({ label: 'Lesson: Let the sentence prove it', link: '/lessons/sentence-proves', minutes: 7, started: false });
-  saved.push({ slug: 'sentence-proves', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Find the real subject', link: '/lessons/real-subject', minutes: 7, started: false });
   saved.push({ slug: 'real-subject', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Point to the proof', link: '/lessons/point-to-proof', minutes: 8, started: false });
@@ -229,6 +233,15 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   expect(await next!()).toEqual({ label: 'Lesson: What happens to it next?', link: '/lessons/what-next', minutes: 7, started: false });
   saved.push({ slug: 'what-next', ...at(0, true) });
   expect(await next!()).toBeNull();
+});
+
+test('the daily plan gets the first unfinished lesson, also when she has begun a later one, which keeps its place', async () => {
+  start();
+  const { next } = TestBed.inject(TODAY_ENTRY)[0]!;
+  saved = [['must-be-true', 'take-it-away', 'exact-sentence', 'which-way', 'draw-it', 'if-then', 'sentence-proves'].map((slug) => ({ slug, ...at(0, true) })), { slug: 'same-size-pieces', ...at(3) }].flat();
+  expect(await next!()).toEqual({ label: 'Lesson: Test the word part', link: '/lessons/test-the-part', minutes: 8, started: false });
+  saved.push({ slug: 'test-the-part', ...at(0, true) }, { slug: 'praise-or-insult', ...at(0, true) });
+  expect(await next!()).toMatchObject({ link: '/lessons/same-size-pieces', started: true });
 });
 
 describe('the end of a lesson that is still kept when Today opens', () => {
