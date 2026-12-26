@@ -1,21 +1,32 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, DestroyRef, inject } from '@angular/core';
 import { BusyLabel } from '../busy-label';
 import { Chest } from './chest';
 
-/** Stands in the place of the main button when the plan is done. Two jobs, so two buttons. */
+/** Opens her chest, or the treat that waits. Each job has its own button, and so has each treat, or a double tap would open two. */
 @Component({
-  imports: [BusyLabel],
+  imports: [BusyLabel, NgTemplateOutlet],
   selector: 'app-chest-button',
   template: `
+    <ng-template #box>
+      <svg viewBox="0 0 48 48" preserveAspectRatio="xMinYMid" aria-hidden="true">
+        <path d="M9 22h30v20H9z" />
+        <g class="lid"><path d="M6 14h36v8H6zM24 14c-4-9-13-9-12-3 1 3 6 3 12 3zm0 0c4-9 13-9 12-3-1 3-6 3-12 3z" /></g>
+        <path d="M24 22v20" />
+      </svg>
+    </ng-template>
     @if (chest.offers() === 'open') {
       <button type="button" class="open" [attr.aria-disabled]="chest.busy()" (click)="chest.open()">
-        <svg viewBox="0 0 48 48" preserveAspectRatio="xMinYMid" aria-hidden="true">
-          <path d="M9 22h30v20H9z" />
-          <g class="lid"><path d="M6 14h36v8H6zM24 14c-4-9-13-9-12-3 1 3 6 3 12 3zm0 0c4-9 13-9 12-3-1 3-6 3-12 3z" /></g>
-          <path d="M24 22v20" />
-        </svg>
+        <ng-container [ngTemplateOutlet]="box" />
         <app-busy-label label="Open your chest" [busy]="chest.busy()" />
       </button>
+    } @else if (chest.offers() === 'treat') {
+      @for (id of [chest.treat()]; track id) {
+        <button type="button" class="open" [attr.aria-disabled]="chest.busy()" (click)="chest.openTreat()">
+          <ng-container [ngTemplateOutlet]="box" />
+          <app-busy-label label="Open your treat" [busy]="chest.busy()" />
+        </button>
+      }
     } @else if (chest.offers() === 'load') {
       <button type="button" class="quiet" [attr.aria-disabled]="chest.busy()" (click)="chest.tryAgain()">
         <app-busy-label label="Try again" busyLabel="Loading…" [busy]="chest.busy()" />

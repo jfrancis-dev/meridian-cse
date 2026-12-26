@@ -53,6 +53,18 @@ export interface ChestState {
     /** What she did that day: the titles of the lessons she finished, due reviews answered right, mistakes mastered. */
     recap: { lessons: string[]; reviews: number; mastered: number };
   } | null;
+  /** The id of a treat that she has reached and not opened. Left out if there is none. */
+  treat?: string;
+  /** Every treat that she has opened, the newest first. Left out if there is none. */
+  treats?: Treat[];
+}
+
+/** A present of its own beside the daily chest. It waits from its milestone on until she opens it. */
+export interface Treat {
+  title: string;
+  body: string | null;
+  /** In Manila, as YYYY-MM-DD. */
+  openedOn: string;
 }
 
 /** How far she is. `streak` is her longest. */
@@ -61,11 +73,19 @@ export interface Reached {
   streak: number;
   /** Topic ids. */
   bosses: readonly string[];
+  /** How many mocks she has finished. */
+  mocks: number;
 }
 
-/** `level:10`, `streak:7` or `boss:logic`. Any other text is never reached. */
-export function isReached(milestone: string, { level, streak, bosses }: Reached): boolean {
-  const [, kind, wanted] = /^(level|streak):([1-9]\d{0,3})$/.exec(milestone) ?? [];
-  if (kind) return (kind === 'level' ? level : streak) >= Number(wanted);
+/** `level:10`, `streak:7`, `mock:1` or `boss:logic`. Any other text is never reached, also not that of `onlyOn`. */
+export function isReached(milestone: string, { level, streak, mocks, bosses }: Reached): boolean {
+  const [, kind, wanted] = /^(level|streak|mock):([1-9]\d{0,3})$/.exec(milestone) ?? [];
+  if (kind) return (kind === 'level' ? level : kind === 'streak' ? streak : mocks) >= Number(wanted);
   return milestone.startsWith('boss:') && bosses.includes(milestone.slice('boss:'.length));
 }
+
+/** What a surprise has in the place of a milestone if only the chest of this day may hold it. */
+export const onlyOn = (day: string) => `day:${day}`;
+
+/** A chest holds a note if none of this many before it did. */
+export const chestsBetweenNotes = 3;

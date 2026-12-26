@@ -8,7 +8,7 @@ export type Moment =
   /** She left a practice, so nothing about its answers may follow her. */
   | { kind: 'left' }
   | { kind: 'correct' | 'missed'; feedback: Feedback }
-  | { kind: 'cracked' | 'mastered' | 'levelUp' | 'lessonDone' | 'bossBeaten' | 'planDone' | 'mockDone' };
+  | { kind: 'cracked' | 'mastered' | 'levelUp' | 'lessonDone' | 'bossBeaten' | 'planDone' | 'opened' | 'mockDone' };
 
 /** Passes on what happened. Nothing is kept, so a listener hears only what comes after it. */
 @Injectable({ providedIn: 'root' })

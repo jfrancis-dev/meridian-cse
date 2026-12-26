@@ -47,7 +47,7 @@ async function open() {
     asked.push(`${init?.method ?? 'GET'} ${url}`);
     if (url === '/api/today') return Response.json(plan);
     if (url.endsWith('/answers')) await new Promise<void>((resolve) => (save = resolve));
-    if (url !== '/api/chest') return Response.json({ id: 'any' });
+    if (url !== '/api/chest' && !url.startsWith('/api/treats/')) return Response.json({ id: 'any' });
     const reply = await (init?.method === 'POST' ? tap() : look());
     return reply instanceof Response ? reply : Response.json(reply);
   });
@@ -62,6 +62,7 @@ async function open() {
   return {
     element, moments, textsOf,
     posts: () => asked.filter((request) => request === 'POST /api/chest').length,
+    treatsSent: () => asked.filter((request) => request.startsWith('POST /api/treats/')),
     asks: () => asked.filter((request) => request === 'GET /api/chest').length,
     button: () => element.querySelector<HTMLButtonElement>('app-chest-button button'),
     label: () => element.querySelector('app-chest-button button')?.textContent!.trim(),
@@ -348,5 +349,58 @@ describe('a message about a tap on the chest', () => {
     expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
     page.element.querySelector<HTMLButtonElement>('app-start-plan button')!.click();
     await vi.waitFor(() => expect(page.problem()).toBeUndefined());
+  });
+});
+
+describe('a treat', () => {
+  const treatOf = (title: string) => ({ title, body: `About ${title}`, openedOn: '2027-01-05' });
+
+  test('opens after the chest and before the next treat, each by its own button, and a double tap opens one', async () => {
+    look = () => ({ ready: true, last: null, treat: 't-1' });
+    tap = () => ({ ready: false, last: lastOf(), treat: 't-1' });
+    const page = await open();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your treat'));
+    const first = page.button()!;
+    tap = () => ({ ready: false, last: lastOf(), treat: 't-2', treats: [treatOf('One')] });
+    first.click();
+    first.click();
+    await vi.waitFor(() => expect(page.textsOf('li .title')).toEqual(['One']));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('treats'));
+    expect([page.label(), page.button() === first]).toEqual(['Open your treat', false]);
+    expect(page.textsOf('app-chest-content h2')).toEqual(['A note for you', 'Your treats']);
+    tap = () => ({ ready: false, last: lastOf(), treats: [treatOf('Two'), treatOf('One')] });
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.button()).toBeNull());
+    expect(page.textsOf('li p')).toEqual(['Two', 'About Two', 'Opened on January 5', 'One', 'About One', 'Opened on January 5']);
+    expect(page.treatsSent()).toEqual(['POST /api/treats/t-1', 'POST /api/treats/t-2']);
+    expect([page.posts(), page.moments]).toEqual([1, ['planDone', 'opened', 'opened']]);
+  });
+
+  test('is there again after a reload, also without a chest, and nothing is celebrated', async () => {
+    look = () => ({ ready: false, last: null, treats: [treatOf('One')] });
+    const page = await open();
+    await vi.waitFor(() => expect(page.textsOf('app-chest-content :is(h2, .title)')).toEqual(['Your treats', 'One']));
+    await pause();
+    expect([page.button(), page.moments, document.activeElement]).toEqual([null, [], document.body]);
+  });
+
+  test('that fails to open says so, keeps its button, and the message stays while it waits', async () => {
+    look = () => ({ ready: false, last: null, treat: 't-1' });
+    tap = () => refused('invalid', 400);
+    const page = await open();
+    await vi.waitFor(() => expect(page.label()).toBe('Open your treat'));
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.problem()).toMatch(/^Your treat could not open\. Something went wrong/));
+    expect(page.rooms()).toContain(page.problem());
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(page.asks()).toBe(2));
+    await pause();
+    expect([page.problem() !== undefined, page.label()]).toEqual([true, 'Open your treat']);
+    look = () => ({ ready: false, last: null, treats: [treatOf('One')] }); // opened on another phone
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(page.problem()).toBeUndefined());
+    expect([page.button(), page.moments]).toEqual([null, []]);
   });
 });

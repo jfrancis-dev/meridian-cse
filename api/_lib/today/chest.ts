@@ -1,56 +1,121 @@
 import type pg from 'pg';
-import { isReached, stickers, type ChestState, type Reached } from '../../../shared/chest.js';
+import { chestsBetweenNotes, isReached, onlyOn, stickers, type ChestState, type Reached, type Treat } from '../../../shared/chest.js';
 import { manilaToday } from '../../../shared/dates.js';
 import { lessons } from '../../../shared/lessons.js';
+import { AppError } from '../errors.js';
 import { planOf } from '../today.js';
 
-export type LoadReached = (tx: pg.PoolClient, userId: string, now: Date) => Promise<Omit<Reached, 'bosses'>>;
+export type LoadReached = (tx: pg.PoolClient, userId: string, now: Date) => Promise<Pick<Reached, 'level' | 'streak'>>;
 
 type Last = NonNullable<ChestState['last']>;
+
+/** A surprise that opens at a milestone, and never in a chest of the day. */
+const isTreat = `milestone is not null and milestone not like '${onlyOn('%')}'`;
 
 /** What earns the chest of the day: her finished plan. */
 const isEarned = async (tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date) =>
   (await planOf(tx, userId, dailyMinutes, now)).left === 0;
 
-/** Nothing in it tells that an unopened surprise exists. */
-export async function loadChest(tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date): Promise<ChestState> {
+/** Nothing in it tells of a surprise that she can't open yet. */
+export async function loadChest(
+  tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date, load?: LoadReached,
+): Promise<ChestState> {
   const last = await newestChest(tx, userId);
-  return { ready: last?.day !== manilaToday(now) && (await isEarned(tx, userId, dailyMinutes, now)), last };
+  const [treat] = await reachedTreats(tx, userId, now, load);
+  const treats = await openedTreats(tx, userId);
+  return {
+    ready: last?.day !== manilaToday(now) && (await isEarned(tx, userId, dailyMinutes, now)),
+    last,
+    ...(treat && { treat }),
+    ...(treats.length > 0 && { treats }),
+  };
 }
 
 /** Opens the chest of today if she earned it. A repeat changes nothing and returns the same chest. */
 export async function openChest(
   tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date, load?: LoadReached,
 ): Promise<ChestState> {
-  // One request at a time, whichever device sends it. The queries below see what the one before has saved.
-  await tx.query('select 1 from learner.members where user_id = $1 for no key update', [userId]);
-  const state = await loadChest(tx, userId, dailyMinutes, now);
+  await oneAtATime(tx, userId);
+  const state = await loadChest(tx, userId, dailyMinutes, now, load);
   if (!state.ready) return state;
 
-  const surprise = await chooseSurprise(tx, userId, now, load);
-  if (surprise) await tx.query('update learner.surprises set opened_at = $3 where user_id = $1 and id = $2', [userId, surprise, now]);
+  const today = manilaToday(now);
+  const surprise = await chooseSurprise(tx, userId, today);
+  if (surprise) await markOpened(tx, userId, surprise, now);
   await tx.query('insert into learner.chests (user_id, day, surprise_id, sticker, opened_at) values ($1, $2, $3, $4, $5)', [
-    userId, manilaToday(now), surprise, surprise ? null : await nextSticker(tx, userId), now,
+    userId, today, surprise, surprise ? null : await nextSticker(tx, userId), now,
   ]);
-  return { ready: false, last: await newestChest(tx, userId) };
+  return { ...state, ready: false, last: await newestChest(tx, userId) };
 }
 
-/** One whose milestone she has reached, or else one without a milestone. The ids are random, so the order is too. */
-async function chooseSurprise(tx: pg.PoolClient, userId: string, now: Date, load?: LoadReached): Promise<string | null> {
-  const { rows } = await tx.query<{ id: string; milestone: string | null }>(
-    'select id, milestone from learner.surprises where user_id = $1 and opened_at is null order by id',
+/** Opens a treat that she has reached. It uses up no chest. A repeat changes nothing. */
+export async function openTreat(
+  tx: pg.PoolClient, userId: string, dailyMinutes: number, id: string, now: Date, load?: LoadReached,
+): Promise<ChestState> {
+  await oneAtATime(tx, userId);
+  const { rowCount: opened } = await tx.query(
+    `select 1 from learner.surprises where user_id = $1 and id = $2 and opened_at is not null and ${isTreat}`,
+    [userId, id],
+  );
+  if (!opened) {
+    // Whether it doesn't exist or isn't reached: the reply is the same.
+    if (!(await reachedTreats(tx, userId, now, load)).includes(id.toLowerCase())) throw new AppError('not_found');
+    await markOpened(tx, userId, id, now);
+  }
+  return loadChest(tx, userId, dailyMinutes, now, load);
+}
+
+/** One request at a time, whichever device sends it. The queries after it see what the one before has saved. */
+const oneAtATime = (tx: pg.PoolClient, userId: string) =>
+  tx.query('select 1 from learner.members where user_id = $1 for no key update', [userId]);
+
+const markOpened = (tx: pg.PoolClient, userId: string, id: string, now: Date) =>
+  tx.query('update learner.surprises set opened_at = $3 where user_id = $1 and id = $2', [userId, id, now]);
+
+/** The treats that wait for her, in the order of their ids. */
+async function reachedTreats(tx: pg.PoolClient, userId: string, now: Date, load?: LoadReached): Promise<string[]> {
+  const { rows } = await tx.query<{ id: string; milestone: string }>(
+    `select id, milestone from learner.surprises where user_id = $1 and opened_at is null and ${isTreat} order by id`,
     [userId],
   );
-  if (rows.some(({ milestone }) => milestone !== null)) {
-    const { rows: beaten } = await tx.query<{ ref: string }>(
-      `select ref from learner.xp_events where user_id = $1 and kind = 'boss'`,
-      [userId],
-    );
-    const reached = { ...((await load?.(tx, userId, now)) ?? { level: 0, streak: 0 }), bosses: beaten.map(({ ref }) => ref) };
-    const special = rows.find(({ milestone }) => milestone !== null && isReached(milestone, reached));
-    if (special) return special.id;
-  }
-  return rows.find(({ milestone }) => milestone === null)?.id ?? null;
+  if (rows.length === 0) return [];
+  const { rows: won } = await tx.query<Pick<Reached, 'bosses' | 'mocks'>>(
+    `select coalesce(array_agg(ref) filter (where kind = 'boss'), '{}') as bosses, count(*) filter (where kind = 'mock')::int as mocks
+       from learner.xp_events where user_id = $1 and kind in ('boss', 'mock')`,
+    [userId],
+  );
+  const reached: Reached = { ...((await load?.(tx, userId, now)) ?? { level: 0, streak: 0 }), ...won[0]! };
+  return rows.filter(({ milestone }) => isReached(milestone, reached)).map(({ id }) => id);
+}
+
+/** With those from the time when a treat came in a chest. */
+async function openedTreats(tx: pg.PoolClient, userId: string): Promise<Treat[]> {
+  const { rows } = await tx.query<Treat>(
+    `select title, body, (opened_at at time zone 'Asia/Manila')::date as "openedOn" from learner.surprises
+      where user_id = $1 and opened_at is not null and (kind = 'treat' or ${isTreat}) order by opened_at desc, id desc`,
+    [userId],
+  );
+  return rows;
+}
+
+/** What the chest of today holds: what is only for this day, a note if it is the turn of one, or a theme or sticker. */
+async function chooseSurprise(tx: pg.PoolClient, userId: string, today: string): Promise<string | null> {
+  const { rows } = await tx.query<{ id: string; kind: Last['kind']; special: boolean }>(
+    `select id, kind, milestone is not null as special from learner.surprises
+      where user_id = $1 and opened_at is null and (milestone is null or milestone = $2) order by id`,
+    [userId, onlyOn(today)],
+  );
+  const { rows: recent } = await tx.query<{ kind: Last['kind'] | null }>(
+    `select s.kind from learner.chests c left join learner.surprises s on s.id = c.surprise_id and s.user_id = $1
+      where c.user_id = $1 order by c.day desc limit $2`,
+    [userId, chestsBetweenNotes],
+  );
+  const noteIsDue = !recent.some(({ kind }) => kind === 'note');
+  const chosen =
+    rows.find(({ special }) => special) ??
+    (noteIsDue ? rows.find(({ kind }) => kind === 'note') : undefined) ??
+    rows.find(({ kind }) => kind === 'theme' || kind === 'sticker');
+  return chosen?.id ?? null;
 }
 
 /** No sticker comes twice before she has them all. */
