@@ -11,8 +11,8 @@ export interface RewardState {
   readonly hint: Signal<string | null>;
   /** The longest form of every hint, so that the room is high enough. */
   readonly hints: readonly string[];
-  /** It needs all the reviews that are due, so none of them can wait until tomorrow. */
-  readonly needsReviews: Signal<boolean>;
+  /** It doesn't need the reviews that are due, so some can wait until tomorrow. False while that is not known. */
+  readonly reviewsCanWait: Signal<boolean>;
   /** Why a tap or a load didn't work, with the code of the request. Today shows the text in the room below the main button. */
   readonly problem: Signal<{ text: string; code?: string | null } | null>;
   /** Every text that `problem` can have, so that the room is high enough for each. */

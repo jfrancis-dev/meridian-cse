@@ -154,7 +154,7 @@ test('a chest that fails to open says so above the same button, and the next tap
   expect([page.problem(), page.moments]).toEqual([undefined, ['planDone']]);
 });
 
-test('after midnight it says that the surprise waits, and the plan of the new day stands there', async () => {
+test('after midnight it says that a new day has started, and the plan of the new day stands there', async () => {
   const page = await open();
   await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
   plan = planOf(20);
@@ -163,7 +163,7 @@ test('after midnight it says that the surprise waits, and the plan of the new da
   await vi.waitFor(() => expect(page.textsOf('app-start-plan button')).toEqual(['Practise 20 questions']));
   await vi.waitFor(() => expect(page.asks()).toBe(2));
   await pause();
-  expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
+  expect(page.problem()).toBe('A new day has started, with a new chest to earn.');
   expect(page.rooms()).toContain(page.problem());
   expect([page.moments, page.textsOf('.title')]).toEqual([[], ['Yesterday']]);
 });
@@ -348,7 +348,7 @@ describe('a message about a tap on the chest', () => {
     again();
     await vi.waitFor(() => expect(page.asks()).toBe(3));
     await pause();
-    expect(page.problem()).toBe('A new day has started. Your surprise waits in the next chest.');
+    expect(page.problem()).toBe('A new day has started, with a new chest to earn.');
     page.element.querySelector<HTMLButtonElement>('app-start-plan button')!.click();
     await vi.waitFor(() => expect(page.problem()).toBeUndefined());
   });
@@ -427,6 +427,28 @@ describe('what earns the chest', () => {
     const page = await open();
     await vi.waitFor(() => expect(page.line()).toBe(line));
     expect(page.button()).toBeNull();
+  });
+
+  test('no review is said to wait until tomorrow before the server says what the chest needs, also if that fails', async () => {
+    const short = "About 18 minutes left in today's plan.";
+    const wait = `${short} The other 28 can wait until tomorrow.`;
+    let arrive!: (response: Response) => void;
+    plan = planOf(12, { due: 40 });
+    look = () => new Promise((resolve) => (arrive = resolve));
+    const page = await open();
+    await vi.waitFor(() => expect(page.asks()).toBe(1));
+    await pause();
+    expect(page.line()).toBe(short);
+    arrive(refused('invalid', 400));
+    await pause();
+    expect(page.line()).toBe(short);
+    // Before March 1 the plan opens it, and an open chest needs nothing.
+    look = () => ({ ready: false, last: null, need: { kind: 'plan' } });
+    again();
+    await vi.waitFor(() => expect(page.line()).toBe(`${wait} Today's plan opens your chest.`));
+    look = () => ({ ready: false, last: lastOf() });
+    again();
+    await vi.waitFor(() => expect(page.line()).toBe(wait));
   });
 
   test('is never said with the numbers of an older plan', async () => {

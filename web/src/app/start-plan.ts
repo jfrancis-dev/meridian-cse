@@ -132,7 +132,7 @@ export class StartPlan {
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
-    const line = lineOf(step, reply, !!this.offer(), !this.reward?.state.needsReviews());
+    const line = lineOf(step, reply, !!this.offer(), this.reward?.state.reviewsCanWait() ?? true);
     const hint = this.reward?.state.hint();
     return hint ? `${line} ${hint}` : line;
   });

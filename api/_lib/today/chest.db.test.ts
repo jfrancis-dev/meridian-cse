@@ -242,9 +242,10 @@ test.concurrent('a chest or a treat that fails halfway saves nothing', async () 
   });
   const at = '2027-01-02T12:00:00+08:00';
   expect((await appFor(loser, at, failing('insert into learner.chests')).ask('POST')).status).toBe(503);
+  expect(await saved(loser)).toEqual({ chests: 0, opened: [] });
   // After the treat is marked: the list of her treats.
   expect((await appFor(loser, at, failing('select title, body')).ask('POST', `/treats/${treat}`)).status).toBe(503);
-  expect(await saved(other)).toEqual({ chests: 0, opened: [] });
+  expect(await saved(loser)).toEqual({ chests: 0, opened: [] });
 });
 
 test.concurrent('fewer minutes finish the plan of today, more go on with it without a second chest, and only her own row changes', async () => {

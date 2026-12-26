@@ -11,7 +11,7 @@ import type { RewardState } from '../today-entries';
 const patience = 2500;
 
 const notLoaded = 'Done for today. Your chest could not load.';
-const newDay = 'A new day has started. Your surprise waits in the next chest.';
+const newDay = 'A new day has started, with a new chest to earn.';
 const notOpened = { chest: 'Your chest could not open.', treat: 'Your treat could not open.' };
 
 /** What earns the chest, in her words. */
@@ -93,17 +93,21 @@ export class Chest implements RewardState {
     if (this.treat()) return 'treat';
     return step.kind === 'done' && this.loadFailure() ? 'load' : null;
   });
+  /** Undefined while the server has not said it for this plan, and null if the chest needs nothing more. */
   private readonly need = computed(() =>
-    this.loadFailure() || this.knownFor() !== this.plan.reply() ? null : (this.state()?.need ?? null),
+    this.loadFailure() || this.knownFor() !== this.plan.reply() ? undefined : (this.state()?.need ?? null),
   );
   readonly hint = computed(() => {
     const need = this.need();
-    return need && hintFor(need);
+    return need ? hintFor(need) : null;
   });
   readonly hints = [
     hintFor({ kind: 'plan' }), hintFor({ kind: 'reviews', left: 888 }), hintFor({ kind: 'mixed', left: mixedNeeded - 1 }),
   ];
-  readonly needsReviews = computed(() => this.need()?.kind === 'reviews');
+  readonly reviewsCanWait = computed(() => {
+    const need = this.need();
+    return need !== undefined && need?.kind !== 'reviews';
+  });
   readonly problem = computed(() => {
     const tap = this.tapProblem();
     if (tap || this.offers() !== 'load') return tap;
