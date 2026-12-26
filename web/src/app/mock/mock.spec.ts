@@ -456,6 +456,25 @@ describe('saving', () => {
     expect([page.said()[1], page.pressed()]).toEqual(['', ['Option 3']]);
   });
 
+  test.each(['is saved', 'is not saved yet'])('a refused change is told also if she taps meanwhile and that tap %s', async (then) => {
+    const page = await open('/mock/m-1?q=q-1');
+    server.before.PUT = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      if (of('PUT').length === 1) return refusal('invalid', 400);
+      return then !== 'is saved' && of('PUT').length === 2 ? refusal('unavailable', 503) : undefined;
+    };
+    await page.tap('Option 3');
+    await page.tap('Next');
+    await page.tap('Option 4');
+    await wait(1000);
+    expect(of('PUT').map(({ body }) => body.map(({ questionId }) => questionId))).toEqual([['q-1'], ['q-2']]);
+    expect([page.said()[1], page.pressed()]).toEqual(['Not saved. Please choose again.', ['Option 4']]);
+    await wait(2000);
+    expect(server.draft).toEqual({ 'q-2': expect.objectContaining({ chosen: 4 }) });
+    await page.tap('Previous');
+    expect(page.pressed()).toEqual([]);
+  });
+
   test('without a sign-in the changes stay kept', async () => {
     const page = await open();
     server.before.PUT = () => refusal('signed_out', 401);

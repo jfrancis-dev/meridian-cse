@@ -418,13 +418,16 @@ export class Exam {
     this.saving = true;
     const id = this.id();
     let failure: Failure | null = null;
+    let refused = false; // also if a later request went well
     while (this.again && !this.isGone(id)) {
       this.again = false;
       failure = await this.saver.send(id);
+      refused ||= failure?.code === 'invalid';
     }
     this.saving = false;
     if (this.isGone(id) || this.over() || this.result()) return;
-    if (!failure) {
+    if (refused) void this.showRefused(id);
+    if (!failure || failure.code === 'invalid') {
       this.tries = 0;
       this.waiting.set(false);
       return;
@@ -432,13 +435,6 @@ export class Exam {
     switch (failure.code) {
       case 'session_finished':
         void this.end();
-        return;
-      case 'invalid':
-        this.waiting.set(false);
-        this.refused.set(true);
-        // Or the screen would show what the server doesn't have. A load that began before may still count the change as kept.
-        await this.loading?.catch(() => {});
-        if (!this.isGone(id)) await this.load().catch(() => {});
         return;
       case 'unavailable':
         this.timer = setTimeout(() => void this.save(), this.nextDelay());
@@ -448,6 +444,14 @@ export class Exam {
         this.waiting.set(true);
         this.session.checkAccess(failure);
     }
+  }
+
+  /** Loads again, or the screen would show what the server doesn't have. */
+  private async showRefused(id: string): Promise<void> {
+    this.refused.set(true);
+    // A load that began before may still count the change as kept.
+    await this.loading?.catch(() => {});
+    if (!this.isGone(id)) await this.load().catch(() => {});
   }
 
   private nextDelay(): number {
