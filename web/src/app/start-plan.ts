@@ -3,7 +3,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 import { Router } from '@angular/router';
 import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
-import type { NewSession } from '../../../shared/quiz';
+import type { NewSession, Today } from '../../../shared/quiz';
 import { BusyLabel } from './busy-label';
 import { DayPlan } from './day-plan';
 import { explain, explanations, Failure, nothingToReview } from './failure';
@@ -70,10 +70,8 @@ export class StartPlan {
   protected readonly opening = inject(Opening);
   protected readonly step = this.plan.step;
   protected readonly busy = computed(() => this.opening.id() === this.id);
-  /** The button of the reward, once the plan is done and the reward waits. */
-  protected readonly offer = computed(() =>
-    this.step()?.kind === 'done' && this.reward?.state.offers() ? this.reward.button : null,
-  );
+  /** The button of the reward while it waits. Not while the start of the plan is running, because she has chosen that. */
+  protected readonly offer = computed(() => (this.reward?.state.offers() && !this.busy() ? this.reward.button : null));
   private readonly failure = signal<Failure | null>(null);
   private readonly nothingDue = signal(false);
   /** Why the last tap started nothing. It takes the place of the line until the next tap. */
@@ -87,7 +85,7 @@ export class StartPlan {
     () => (this.failure() ?? this.plan.failure())?.requestId ?? this.reward?.state.problem()?.code,
   );
   /** The longest line, and every message that can take its place. */
-  protected readonly lines = [noPlan];
+  protected readonly lines = [noPlan, ...(this.reward?.state.hints ?? ['']).map((hint) => `${longestLine} ${hint}`)];
   protected readonly problems = [nothingToReview, ...explanations, ...(this.reward?.state.problems ?? [])];
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
   protected readonly label = computed(() => labelOf(this.step()));
@@ -96,12 +94,9 @@ export class StartPlan {
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
-    if (step.kind === 'done') return `${this.offer() ? 'Done for today. ' : ''}More practice is here if you want it.`;
-    const left = `About ${minutesFor(reply.plan.left)} minutes left in today's plan.`;
-    if (step.kind === 'diagnostic' && !step.open)
-      return `${left} The test has ${diagnosticSize} questions. You can stop at any time and continue later.`;
-    const others = step.kind === 'reviews' ? reply.due - step.count : 0;
-    return others > 0 ? `${left} The other ${others === 1 ? 'one' : others} can wait until tomorrow.` : left;
+    const line = lineOf(step, reply, !!this.offer(), !this.reward?.state.needsReviews());
+    const hint = this.reward?.state.hint();
+    return hint ? `${line} ${hint}` : line;
   });
 
   constructor() {
@@ -179,6 +174,19 @@ export class StartPlan {
 /** The longest line below the button. */
 const noPlan =
   "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
+
+/** What stands below the button for this part of the plan. */
+function lineOf(step: Step, { plan, due }: Pick<Today, 'plan' | 'due'>, offered: boolean, othersCanWait: boolean): string {
+  if (step.kind === 'done') return `${offered ? 'Done for today. ' : ''}More practice is here if you want it.`;
+  const left = `About ${minutesFor(plan.left)} minutes left in today's plan.`;
+  if (step.kind === 'diagnostic' && !step.open)
+    return `${left} The test has ${diagnosticSize} questions. You can stop at any time and continue later.`;
+  const others = step.kind === 'reviews' && othersCanWait ? due - step.count : 0;
+  return others > 0 ? `${left} The other ${others === 1 ? 'one' : others} can wait until tomorrow.` : left;
+}
+
+/** The longest of these. */
+const longestLine = lineOf({ kind: 'diagnostic', open: null }, { plan: { size: 50, left: 50, lessonDone: true }, due: 0 }, false, true);
 
 const progressOf = ({ answered, total }: { answered: number; total: number }) => `(${answered} of ${total} answered)`;
 

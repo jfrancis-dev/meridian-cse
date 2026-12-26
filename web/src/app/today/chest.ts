@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
-import type { ChestState, Treat } from '../../../../shared/chest';
+import { mixedNeeded, type ChestNeed, type ChestState, type Treat } from '../../../../shared/chest';
 import type { Today } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { DayPlan } from '../day-plan';
@@ -13,6 +13,18 @@ const patience = 2500;
 const notLoaded = 'Done for today. Your chest could not load.';
 const newDay = 'A new day has started. Your surprise waits in the next chest.';
 const notOpened = { chest: 'Your chest could not open.', treat: 'Your treat could not open.' };
+
+/** What earns the chest, in her words. */
+function hintFor(need: ChestNeed): string {
+  switch (need.kind) {
+    case 'plan':
+      return "Today's plan opens your chest.";
+    case 'reviews':
+      return `To open your chest, do your ${need.left === 1 ? 'last due review' : `${need.left} due reviews`} or finish a mock.`;
+    case 'mixed':
+      return `To open your chest, answer ${need.left < mixedNeeded ? `${need.left} more` : need.left} mixed ${need.left === 1 ? 'question' : 'questions'} or finish a mock.`;
+  }
+}
 
 /** What a tap on its button didn't do. */
 interface TapProblem {
@@ -65,6 +77,8 @@ export class Chest implements RewardState {
   private readonly tapProblem = signal<TapProblem | null>(null);
   /** The plan that Today draws the chest with. */
   private readonly settledFor = signal<Today | null>(null);
+  /** The plan that `state` belongs to. Its numbers would be wrong beside another one. */
+  private readonly knownFor = signal<Today | null>(null);
   /** Counts the replies that count, because an older one may come late. */
   private newest = 0;
 
@@ -79,6 +93,17 @@ export class Chest implements RewardState {
     if (this.treat()) return 'treat';
     return step.kind === 'done' && this.loadFailure() ? 'load' : null;
   });
+  private readonly need = computed(() =>
+    this.loadFailure() || this.knownFor() !== this.plan.reply() ? null : (this.state()?.need ?? null),
+  );
+  readonly hint = computed(() => {
+    const need = this.need();
+    return need && hintFor(need);
+  });
+  readonly hints = [
+    hintFor({ kind: 'plan' }), hintFor({ kind: 'reviews', left: 888 }), hintFor({ kind: 'mixed', left: mixedNeeded - 1 }),
+  ];
+  readonly needsReviews = computed(() => this.need()?.kind === 'reviews');
   readonly problem = computed(() => {
     const tap = this.tapProblem();
     if (tap || this.offers() !== 'load') return tap;
@@ -182,6 +207,7 @@ export class Chest implements RewardState {
 
   private settle(state: ChestState): void {
     this.state.set(state);
+    this.knownFor.set(this.plan.reply());
     this.loadFailure.set(null);
   }
 

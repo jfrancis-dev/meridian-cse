@@ -87,10 +87,11 @@ async function saved(user: string) {
 
 test.concurrent('one chest a day: closed before the plan is done, the same for five requests at once, and a new one the next day', async () => {
   const app = appFor(her, '2027-01-04T20:00:00+08:00');
+  const closed = { ready: false, last: null, need: { kind: 'plan' } };
   await addSurprise(her, 'One');
   await addSurprise(her, 'Two');
   await insertAnswers(her, 19, '2027-01-04T19:00:00+08:00');
-  expect([await app.look(), await app.open()]).toEqual([{ ready: false, last: null }, { ready: false, last: null }]);
+  expect([await app.look(), await app.open()]).toEqual([closed, closed]);
   expect(await saved(her)).toEqual({ chests: 0, opened: [] });
 
   await insertAnswers(her, 1, '2027-01-04T19:30:00+08:00');
@@ -117,7 +118,7 @@ test.concurrent('one chest a day: closed before the plan is done, the same for f
   expect(await saved(her)).toEqual({ chests: 1, opened });
 
   app.setTime('2027-01-05T00:00:00+08:00');
-  expect(await app.open()).toEqual(replies[0]); // the day is new, and its plan isn't done
+  expect(await app.open()).toEqual({ ...replies[0], need: { kind: 'plan' } }); // the day is new, and its plan isn't done
   await insertAnswers(her, 20, '2027-01-05T00:00:00+08:00');
   expect(await app.look()).toEqual({ ...replies[0], ready: true });
   const next = await app.open();
@@ -249,7 +250,7 @@ test.concurrent('a chest or a treat that fails halfway saves nothing', async () 
 test.concurrent('fewer minutes finish the plan of today, more go on with it without a second chest, and only her own row changes', async () => {
   const app = appFor(chooser, '2027-01-04T20:00:00+08:00');
   await insertAnswers(chooser, 12, '2027-01-04T19:00:00+08:00');
-  expect(await app.look()).toEqual({ ready: false, last: null });
+  expect(await app.look()).toEqual({ ready: false, last: null, need: { kind: 'plan' } });
   expect(await app.choose(15)).toBe(0);
   expect(await app.look()).toEqual({ ready: true, last: null });
   const opened = await app.open();

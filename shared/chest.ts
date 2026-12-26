@@ -41,6 +41,8 @@ export type SurpriseKind = 'note' | 'treat' | 'theme' | 'sticker';
 export interface ChestState {
   /** The chest of today waits for her. */
   ready: boolean;
+  /** What she still has to do for the chest of today. Left out if it is ready or already open. */
+  need?: ChestNeed;
   /** Her newest open chest, or null if she never had one. */
   last: {
     /** In Manila, as YYYY-MM-DD. */
@@ -65,6 +67,37 @@ export interface Treat {
   body: string | null;
   /** In Manila, as YYYY-MM-DD. */
   openedOn: string;
+}
+
+/** From this day on, reviews, a mock or mixed questions earn the chest, and no longer the plan of the day. */
+export const newRuleFrom = '2027-03-01';
+/** The day before the exam. Its chest is free. */
+export const examEve = '2027-03-13';
+/** So many mixed answers earn the chest if no review was due that day. */
+export const mixedNeeded = 10;
+
+/** What still has to be done for the chest of the day. `left` counts the reviews or the mixed answers. */
+export type ChestNeed = { kind: 'plan' } | { kind: 'reviews'; left: number } | { kind: 'mixed'; left: number };
+
+/** What she did on a day, in Manila. */
+export interface DayFacts {
+  planDone: boolean;
+  /** She finished a mock, whatever the score. */
+  mock: boolean;
+  /** Reviews that she can still do, also those left from earlier days. */
+  due: number;
+  /** She answered a review that was due. */
+  cleared: boolean;
+  /** Answers in mixed sessions. */
+  mixed: number;
+}
+
+/** What the chest of this day still needs, or null if she has earned it. */
+export function needFor(day: string, { planDone, mock, due, cleared, mixed }: DayFacts): ChestNeed | null {
+  if (day < newRuleFrom) return planDone ? null : { kind: 'plan' };
+  if (day === examEve || mock) return null;
+  if (due > 0) return { kind: 'reviews', left: due };
+  return cleared || mixed >= mixedNeeded ? null : { kind: 'mixed', left: mixedNeeded - mixed };
 }
 
 /** How far she is. `streak` is her longest. */

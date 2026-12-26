@@ -3,7 +3,7 @@ import { chestsBetweenNotes, isReached, onlyOn, stickers, type ChestState, type 
 import { manilaToday } from '../../../shared/dates.js';
 import { lessons } from '../../../shared/lessons.js';
 import { AppError } from '../errors.js';
-import { planOf } from '../today.js';
+import { chestNeed } from './earned.js';
 
 export type LoadReached = (tx: pg.PoolClient, userId: string, now: Date) => Promise<Pick<Reached, 'level' | 'streak'>>;
 
@@ -12,20 +12,19 @@ type Last = NonNullable<ChestState['last']>;
 /** A surprise that opens at a milestone, and never in a chest of the day. */
 const isTreat = `milestone is not null and milestone not like '${onlyOn('%')}'`;
 
-/** What earns the chest of the day: her finished plan. */
-const isEarned = async (tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date) =>
-  (await planOf(tx, userId, dailyMinutes, now)).left === 0;
-
 /** Nothing in it tells of a surprise that she can't open yet. */
 export async function loadChest(
   tx: pg.PoolClient, userId: string, dailyMinutes: number, now: Date, load?: LoadReached,
 ): Promise<ChestState> {
   const last = await newestChest(tx, userId);
+  const open = last?.day === manilaToday(now);
+  const need = open ? null : await chestNeed(tx, userId, dailyMinutes, now);
   const [treat] = await reachedTreats(tx, userId, now, load);
   const treats = await openedTreats(tx, userId);
   return {
-    ready: last?.day !== manilaToday(now) && (await isEarned(tx, userId, dailyMinutes, now)),
+    ready: !open && !need,
     last,
+    ...(need && { need }),
     ...(treat && { treat }),
     ...(treats.length > 0 && { treats }),
   };

@@ -84,18 +84,23 @@ export async function checkXp(tx: pg.PoolClient, userId: string): Promise<XpDiff
 
 type SavedEvent = ReviewEvent & { version: number | null; difficulty: number | null };
 
-/** Everything that happened to each question she answered, in order, by question id. */
-async function eventsOf(tx: pg.PoolClient, userId: string): Promise<Map<string, SavedEvent[]>> {
+/**
+ * Everything that happened to each question she answered, in order, by question id. With a `day` (in Manila) only for
+ * the questions she answered on it.
+ */
+export async function eventsOf(tx: pg.PoolClient, userId: string, day?: string): Promise<Map<string, SavedEvent[]>> {
+  const ofThatDay = `(select question_id from learner.attempts
+    where user_id = $1 and (answered_at at time zone 'Asia/Manila')::date = $2)`;
   const { rows } = await tx.query<SavedEvent & { questionId: string }>(
     `select a.question_id as "questionId", a.answered_at as at, 'answer' as kind, a.correct, a.version, a.id::text,
          (v.snapshot->>'difficulty')::int as difficulty
        from learner.attempts a
        left join public.question_versions v on v.question_id = a.question_id and v.version = a.version
-       where a.user_id = $1
+       where a.user_id = $1 and ($2::date is null or a.question_id in ${ofThatDay})
      union all select question_id, changed_at, kind, null, null, null, null
-       from learner.mistake_changes where user_id = $1
+       from learner.mistake_changes where user_id = $1 and ($2::date is null or question_id in ${ofThatDay})
      order by at, id`,
-    [userId],
+    [userId, day ?? null],
   );
   const events = new Map<string, SavedEvent[]>();
   for (const event of rows) events.set(event.questionId, [...(events.get(event.questionId) ?? []), event]);

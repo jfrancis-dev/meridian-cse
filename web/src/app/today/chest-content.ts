@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, untracked, viewChild } from '@angular/core';
-import type { SurpriseKind } from '../../../../shared/chest';
+import { newRuleFrom, type SurpriseKind } from '../../../../shared/chest';
 import { Moments } from '../moments';
 import { Chest } from './chest';
 import { StickerArt } from './stickers';
@@ -136,14 +136,16 @@ export class ChestContent {
   private readonly treatsHeading = viewChild<ElementRef<HTMLElement>>('treats');
   protected readonly headings = headings;
   protected readonly recap = computed(() => {
-    const recap = this.chest.last()?.recap;
-    if (!recap) return [];
+    const last = this.chest.last();
+    if (!last) return [];
+    const { recap } = last;
     const lines = [
       ...recap.lessons.map((title) => `Lesson finished: ${title}`),
       ...counted(recap.reviews, 'old mistake answered right', 'old mistakes answered right'),
       ...counted(recap.mastered, 'mistake mastered', 'mistakes mastered'),
     ];
-    return lines.length > 0 ? lines : ["That was a full day's work."];
+    // From then on she can earn a chest with less than the plan of a day.
+    return lines.length > 0 || last.day >= newRuleFrom ? lines : ["That was a full day's work."];
   });
 
   constructor() {

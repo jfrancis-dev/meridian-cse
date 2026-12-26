@@ -404,3 +404,71 @@ describe('a treat', () => {
     expect([page.button(), page.moments]).toEqual([null, []]);
   });
 });
+
+describe('what earns the chest', () => {
+  const again = () => document.dispatchEvent(new Event('visibilitychange'));
+  const left = "About 30 minutes left in today's plan.";
+
+  test.each<[string, TodayReply, ChestState['need'], string]>([
+    ['the plan', planOf(20), { kind: 'plan' }, `${left} Today's plan opens your chest.`],
+    ['reviews', planOf(20, { due: 4 }), { kind: 'reviews', left: 4 }, `${left} To open your chest, do your 4 due reviews or finish a mock.`],
+    ['more reviews than fit', planOf(12, { due: 40 }), { kind: 'reviews', left: 40 },
+      "About 18 minutes left in today's plan. To open your chest, do your 40 due reviews or finish a mock."],
+    ['the last review', planOf(20, { due: 1 }), { kind: 'reviews', left: 1 }, `${left} To open your chest, do your last due review or finish a mock.`],
+    ['mixed questions', planOf(20), { kind: 'mixed', left: 10 }, `${left} To open your chest, answer 10 mixed questions or finish a mock.`],
+    ['some more of them', planOf(20), { kind: 'mixed', left: 3 }, `${left} To open your chest, answer 3 more mixed questions or finish a mock.`],
+    ['one more, after the plan', planOf(0), { kind: 'mixed', left: 1 },
+      'More practice is here if you want it. To open your chest, answer 1 more mixed question or finish a mock.'],
+  ])('is said below the button: %s', async (_name, reply, need, line) => {
+    plan = reply;
+    look = () => ({ ready: false, last: null, need });
+    const page = await open();
+    await vi.waitFor(() => expect(page.line()).toBe(line));
+    expect(page.button()).toBeNull();
+  });
+
+  test('is never said with the numbers of an older plan', async () => {
+    plan = planOf(20, { due: 4 });
+    look = () => ({ ready: false, last: null, need: { kind: 'reviews', left: 4 } });
+    const page = await open();
+    await vi.waitFor(() => expect(page.line()).toContain('your 4 due reviews'));
+    plan = planOf(18, { due: 2 });
+    look = () => refused('invalid', 400);
+    again();
+    await vi.waitFor(() => expect(page.asks()).toBe(2));
+    await pause();
+    expect(page.line()).toBe("About 27 minutes left in today's plan.");
+  });
+
+  test.each<[string, Partial<ChestState>, string]>([
+    ['a chest', { ready: true }, 'Open your chest'], ['a treat', { treat: 't-1' }, 'Open your treat'],
+  ])('%s that waits before the plan is done stands first, and then the plan is back', async (_name, state, label) => {
+    plan = planOf(20, { due: 5 });
+    look = () => ({ ready: false, last: null, ...state });
+    tap = () => ({ ready: false, last: lastOf({ day: '2027-03-01' }), treats: [{ title: 'One', body: null, openedOn: '2027-03-01' }] });
+    const page = await open();
+    await vi.waitFor(() => expect(page.label()).toBe(label));
+    expect([page.filled(), page.line()]).toEqual([[label], left]);
+    page.button()!.click();
+    await vi.waitFor(() => expect(page.filled()).toEqual(['Start 5 reviews']));
+    await pause();
+    // The plan isn't done, so nothing says it is.
+    expect(page.moments).toEqual(['opened']);
+    expect(page.element.textContent).not.toMatch(/plan is done|full day's work|Done for today/);
+  });
+
+  test('a chest that comes while her own start is running does not take the place of the button', async () => {
+    plan = planOf(20);
+    let arrive!: (response: Response) => void;
+    look = () => new Promise((resolve) => (arrive = resolve));
+    const page = await open();
+    await vi.waitFor(() => expect(page.filled()).toEqual(['Practise 20 questions']));
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url === '/api/sessions' ? new Promise(() => {}) : fetched(url, init)));
+    page.element.querySelector<HTMLButtonElement>('app-start-plan button')!.click();
+    await vi.waitFor(() => expect(page.filled()).toEqual(['Opening…']));
+    arrive(Response.json({ ready: true, last: null }));
+    await pause();
+    expect(page.filled()).toEqual(['Opening…']);
+  });
+});
