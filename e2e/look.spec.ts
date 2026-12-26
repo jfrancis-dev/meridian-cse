@@ -51,7 +51,7 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
     ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true } })],
     ['/api/path', () => ({ json: path })],

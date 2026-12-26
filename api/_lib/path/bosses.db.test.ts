@@ -116,6 +116,8 @@ test.concurrent('a boss opens after 20 answers and one lesson, and five starts a
   await practised(opener, 'word-analogy', seen, '2027-01-05T09:00:00+08:00');
   await practised(opener, 'reading-comprehension', 19, '2027-01-05T09:00:00+08:00');
 
+  await owner.query(`insert into learner.lesson_progress (user_id, lesson_slug, completed_at) values ($1, 'point-to-proof', '2027-01-05')`, [opener]);
+
   let look = await app.look();
   expect(look.path.next).toBe('word-meaning'); // the first topic, still far from its boss
   expect(look.of('number-sequence')).toMatchObject({ boss: 'closed', answers: 0 });

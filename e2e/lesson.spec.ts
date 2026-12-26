@@ -47,6 +47,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'sentence-structure', skills: [{ id: 'structure-modifier', live: 10 }] },
         { id: 'paragraph-organization', skills: [{ id: 'organize-order', live: 10 }] },
         { id: 'word-meaning', skills: [{ id: 'meaning-context', live: 10 }] },
+        { id: 'error-recognition', skills: [{ id: 'error-agreement', live: 10 }] },
+        { id: 'reading-comprehension', skills: [{ id: 'reading-inference', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -1281,6 +1283,87 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390
       expect((await barsParts(page)).isBeside).toBe(width >= 768);
       const { faint, small, faintBorders } = await measure(page, 'app-order');
       expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+    }
+  });
+
+/** The first step of two lessons with a text to tap in. The right choice of each question is the last here. */
+const texts: Record<string, string[][]> = {
+  'real-subject': [['documents', 'morning.', 'list'], ['were sent', 'was sent']],
+  'point-to-proof': [
+    ['The bus should reach the city at noon.', 'In heavy fog, the driver slows down.', 'Passengers can buy snacks on board.', 'No sentence shows it'],
+    ['The bus should reach the city at noon.', 'Passengers can buy snacks on board.', 'No sentence shows it', 'In heavy fog, the driver slows down.'],
+  ],
+};
+/** Where the parts of such a step are. `boxes`: the card, the text, its places and the choices on the page. `words`: every word in the text. */
+const textParts = (page: Page) =>
+  page.locator('app-highlight').evaluate((root) => {
+    const at = ({ left, top, width, height }: DOMRect, x: number, y: number) => [left - x, top - y, width, height].map((n) => Math.round(n)).join(' ');
+    const box = (selector: string) => root.querySelector(selector)!.getBoundingClientRect();
+    const [card, text, after] = [box('.card'), box('.panel'), box('.after')];
+    const places = [...root.querySelectorAll('.place')].map((e) => e.getBoundingClientRect());
+    const all = [card, text, ...places, ...[...root.querySelectorAll('.answers button')].map((e) => e.getBoundingClientRect())];
+    const words: string[] = [];
+    const walker = document.createTreeWalker(root.querySelector('.panel')!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode as Text;
+      if (node.parentElement!.closest('.visually-hidden')) continue;
+      for (const { index, 0: word } of node.data.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, index);
+        range.setEnd(node, index + word.length);
+        words.push(`${word} ${at(range.getBoundingClientRect(), text.left, text.top)}`);
+      }
+    }
+    return {
+      all: Math.max(...all.map(({ bottom }) => bottom)) - Math.min(...all.map(({ top }) => top)),
+      isBeside: text.right <= after.left,
+      after: { top: after.top, bottom: after.bottom },
+      boxes: all.map((box) => at(box, -scrollX, -scrollY)),
+      words,
+      faults: {
+        small: places.filter(({ width, height }) => width < 44 || height < 44).length,
+        overlapping: places.filter((a, i) => places.some((b, j) => i !== j && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom)).length,
+        cut: [...root.querySelectorAll('p, button, div, .place')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.textContent),
+      },
+    };
+  });
+
+for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390, 100]] as const)
+  test(`words and sentences are tapped in the text and nothing moves, at ${width}px, with text at ${size}%`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    for (const [lesson, asks] of Object.entries(texts)) {
+      await stub(page, 0, lesson); // the newest stub answers
+      await open(page, 'Step 1 of 7', `/lessons/${lesson}`);
+      await page.addStyleTag({ content: `:root { font-size: ${size}% !important }` });
+      const { words } = await textParts(page);
+      for (const [index, choices] of asks.entries()) {
+        await expect(page.getByText(`Part ${index + 1} of 2`)).toBeVisible();
+        const { boxes } = await textParts(page);
+        for (const name of choices) {
+          await button(page, name).tap();
+          await expect(page.locator('app-highlight').getByRole('status')).toContainText(name === choices.at(-1) ? '✓' : '✗');
+          await look(page);
+          // It may take a moment, because a button that was tapped moves back. The words are the same as in the first part too.
+          await expect.poll(async () => {
+            const { boxes, words } = await textParts(page);
+            return { boxes, words };
+          }, { message: name, timeout: 3000 }).toEqual({ boxes, words });
+          const now = await textParts(page);
+          expect(now.faults, name).toEqual({ small: 0, overlapping: 0, cut: [] });
+          expect(await pageFits(page)).toBe(true);
+          expect(now.isBeside).toBe(width >= 768);
+          expect(now.after.top).toBeGreaterThanOrEqual(0);
+          if (size === 200) expect(now.after.top).toBeLessThan(height - 48); // its first line
+          else expect(Math.max(now.after.bottom, now.all)).toBeLessThanOrEqual(height);
+        }
+        const { faint, small, faintBorders } = await measure(page, 'app-highlight');
+        expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+        if (index === 0) {
+          await button(page, 'Next part').tap();
+          await look(page);
+        }
+      }
     }
   });
 

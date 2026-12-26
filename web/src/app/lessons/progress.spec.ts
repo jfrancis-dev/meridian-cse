@@ -216,6 +216,10 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'who-is-she', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Let the sentence prove it', link: '/lessons/sentence-proves', minutes: 7, started: false });
   saved.push({ slug: 'sentence-proves', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Find the real subject', link: '/lessons/real-subject', minutes: 7, started: false });
+  saved.push({ slug: 'real-subject', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Point to the proof', link: '/lessons/point-to-proof', minutes: 8, started: false });
+  saved.push({ slug: 'point-to-proof', ...at(0, true) });
   expect(await next!()).toBeNull();
 });
 

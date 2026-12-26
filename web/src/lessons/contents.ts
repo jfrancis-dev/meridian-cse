@@ -4,10 +4,12 @@ import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
 import { sameSizePieces } from './basic-operations/same-size-pieces';
 import { jumpOrPercent } from './data-interpretation/jump-or-percent';
+import { realSubject } from './error-recognition/real-subject';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
 import { lookAtGaps } from './number-sequence/look-at-gaps';
 import { whoIsShe } from './paragraph-organization/who-is-she';
+import { pointToProof } from './reading-comprehension/point-to-proof';
 import { linkFirst } from './sentence-completion/link-first';
 import { besideItsWord } from './sentence-structure/beside-its-word';
 import { exactSentence } from './word-analogy/exact-sentence';
@@ -31,4 +33,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'beside-its-word': besideItsWord,
   'who-is-she': whoIsShe,
   'sentence-proves': sentenceProves,
+  'real-subject': realSubject,
+  'point-to-proof': pointToProof,
 };
