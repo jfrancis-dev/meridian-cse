@@ -148,11 +148,11 @@ test('before the reply there is only the way back, and after a failure "Try agai
   const page = await show();
   const controls = () => page.all('main :is(a, button)').map(text);
   expect(text(page.element.querySelector('[role=status]'))).toBe('Getting things ready…');
-  expect(controls()).toEqual(['Back to Today']);
+  expect(controls()).toEqual(['← Today']);
   expect(document.activeElement).toBe(page.element.querySelector('h1'));
   await vi.advanceTimersByTimeAsync(1100);
   expect(page.element.querySelector('[role=alert]')).not.toBeNull();
-  expect(controls()).toEqual(['Back to Today', 'Try again']);
+  expect(controls()).toEqual(['← Today', 'Try again']);
   reply = () => Response.json(full);
   page.button('Try again').click();
   expect(document.activeElement).toBe(page.element.querySelector('h1'));

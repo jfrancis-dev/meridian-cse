@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { MistakeCard } from '../../../../../shared/mistakes';
 import { routes } from '../../app.routes';
@@ -119,14 +119,17 @@ test('the link on Today is a tile', async () => {
   expect(text(page.element.querySelector('a.tile[href="/cards"]'))).toBe('My cards');
 });
 
-test('Today shows the link and the switch between "Mistake Notebook" and "Sign out"', async () => {
+test('Today shows the link, and the settings have the switch', async () => {
   await TestBed.inject(Session).load();
   const page = await open('/');
   await vi.waitFor(() => expect(page.button('Practise')).toBeDefined());
   const names = [...page.element.querySelectorAll('main a, main button')].map(text);
   expect(names).toEqual([
-    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'My cards', 'Sounds and vibration On', 'Sign out',
+    'Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'My cards', 'Settings',
   ]);
+  await TestBed.inject(Router).navigateByUrl('/settings');
+  await vi.waitFor(() =>
+    expect([...page.element.querySelectorAll('main a, main button')].map(text)).toEqual(['← Today', 'Sounds and vibration On', 'Sign out']));
   const toggle = page.button('Sounds')!;
   expect(toggle.getAttribute('role')).toBe('switch');
   expect(toggle.getAttribute('aria-checked')).toBe('true');

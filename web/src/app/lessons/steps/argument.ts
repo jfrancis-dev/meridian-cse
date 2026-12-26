@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
@@ -46,7 +47,7 @@ export interface ArgumentStep {
           <p>Does the reason still support the conclusion?</p>
           <div class="answers">
             @for (answer of answers; track answer.name) {
-              <button type="button" class="quiet" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
+              <button type="button" class="quiet" [class]="marks.of(answer.name)" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
             }
           </div>
         } @else {
@@ -70,7 +71,8 @@ export interface ArgumentStep {
     `
       .conclusion {
         border-width: 2px;
-        transition: transform 200ms;
+        transform-origin: 0 0;
+        transition: transform 300ms cubic-bezier(0.3, 1.8, 0.6, 1);
       }
       /* A fall is what she looked for and not a mistake, so it has no colour. */
       .fallen {
@@ -111,6 +113,7 @@ export class Argument {
   protected readonly madeFalse = signal(false);
   /** True once she has said rightly what happens without the current idea. */
   protected readonly judged = signal(false);
+  protected readonly marks = new Marks<string>();
   protected readonly reply = signal<Reply>([]);
 
   protected makeFalse(): void {
@@ -122,6 +125,7 @@ export class Argument {
     if (this.judged()) return;
     const right = falls === this.current().falls;
     this.judged.set(right);
+    this.marks.set(name, right);
     this.reply.set([{ verdict: right ? `✓ ${name}.` : `✗ Not “${name}”.`, why: this.current().feedback }]);
     showAfter(this.after, this.injector);
   }
@@ -131,6 +135,7 @@ export class Argument {
     this.index.update((index) => index + 1);
     this.madeFalse.set(false);
     this.judged.set(false);
+    this.marks.clear();
     this.reply.set([]);
     this.focusCard();
   }

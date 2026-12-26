@@ -80,10 +80,59 @@ h1 {
   gap: 0.75rem;
 }
 
+/* A screen with a heading below that row. */
+.top + h1 {
+  margin-top: -0.625rem;
+}
+
+/* "← Today". It can be tapped in the space around its row too, and that adds no height: 0.75rem above and below a line of
+   1.25rem are 44px. */
+.back {
+  flex: none;
+  margin: -0.75rem -0.5rem;
+  padding: 0.75rem 0.5rem;
+  line-height: 1.25rem;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
 .panel {
   border: 1px solid var(--line);
   border-radius: 1rem;
   background: var(--card);
+}
+
+/* How something ended, in one card: bold lines, sentences, and what she got in each part. */
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 1.25rem;
+}
+
+.result .line {
+  font-size: 1.125rem;
+  font-weight: 650;
+}
+
+.result ul {
+  margin: 0.25rem 0 -0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.result li {
+  display: flex;
+  flex-wrap: wrap; /* only with very large text */
+  gap: 0 1rem;
+  padding-block: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.result li span:last-child {
+  margin-left: auto;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
 }
 
 .soft {
@@ -164,6 +213,67 @@ input[type='radio'] {
   accent-color: var(--accent);
 }
 
+/* A few choices beside each other, one of them hers: a `fieldset` with a `legend` and a `div` of labels. The radio button lies
+   over its whole label, where nobody sees it, so the keyboard and screen readers use it as always. */
+.choices {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choices legend {
+  margin-bottom: 0.625rem;
+  padding: 0;
+  font-weight: 650;
+}
+
+.choices > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 5.25rem), 1fr));
+  gap: 0.5rem;
+}
+
+.choices label {
+  position: relative;
+  display: grid;
+  place-content: center;
+  min-height: 3rem;
+  padding: 0.5rem 0.125rem;
+  border: 2px solid var(--control-line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  font-weight: 600;
+  text-align: center;
+  transition:
+    background-color 120ms ease-out,
+    border-color 120ms ease-out,
+    transform 80ms ease-out;
+}
+
+.choices label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--muted);
+}
+
+.choices label:active {
+  transform: scale(0.97);
+}
+
+.choices label:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.choices input[type='radio'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
 /* A tile is a link that looks like a quiet button.
    The edge is a shadow, because a border would move the page when the button sinks. */
 button,
@@ -201,14 +311,14 @@ button[aria-disabled='true'] {
 }
 
 button:not([aria-disabled='true']):active,
-a.tile:active {
+:is(a.tile, .cards a):active {
   box-shadow: none;
   transform: translateY(3px);
 }
 
 /* Covers the place that the button has just left, or a tap on its top edge would be lost. */
 button:active::before,
-a.tile:active::before {
+:is(a.tile, .cards a):active::before {
   content: '';
   position: absolute;
   inset: -5px 0 0;
@@ -229,6 +339,86 @@ a.tile {
   min-height: 3.5rem;
   padding: 0.75rem 1rem;
   text-decoration: none;
+}
+
+/* With a line drawing before its words. */
+a.tile:has(> svg) {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 4rem;
+  padding: 0.5rem 0.75rem;
+  line-height: 1.25;
+}
+
+a.tile > svg {
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* A list of cards that each open a page. The edge and the arrow say so, and it sinks like a tile. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cards a {
+  --edge: var(--control-line);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-self: stretch; /* newer browsers use it here too, and links are at the start */
+  gap: 0.5rem;
+  height: 100%;
+  padding: 1rem 2.5rem 1rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--edge);
+  color: var(--ink);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 80ms ease-out,
+    box-shadow 80ms ease-out,
+    border-color 80ms ease-out;
+}
+
+.cards a::after {
+  content: '';
+  position: absolute;
+  top: 1.4rem;
+  right: 1.25rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border: solid var(--accent);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: transform 150ms ease-out;
+}
+
+@media (hover: hover) {
+  .cards a:hover {
+    border-color: var(--accent);
+  }
+
+  .cards a:hover::after {
+    transform: translateX(3px) rotate(45deg);
+  }
 }
 
 /* A link that is the main button of its screen. */
@@ -261,6 +451,34 @@ a.tile {
   animation: show-picture 200ms ease-out 400ms backwards;
 }
 
+.picture + .message {
+  margin-top: -0.25rem;
+}
+
+/* Words below that drawing. */
+.message {
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* On a list the drawing stands below the heading. */
+.top ~ .picture {
+  margin-top: min(2rem, 6vh);
+}
+
+/* A whole screen with one message. On a phone it stands near the top, where a keyboard leaves room. */
+main.message {
+  align-content: start;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding-top: max(1rem, 12vh);
+}
+
+/* It has not just begun to load, so the drawing comes with the words. */
+main.message:has(h1) > .picture {
+  animation: none;
+}
+
 @keyframes show-picture {
   from {
     opacity: 0;
@@ -273,6 +491,11 @@ a.tile {
     width: min(100%, 60rem);
   }
 
+  /* A question by itself. Beside a passage it is wider, and the screen says so. */
+  .screen:has(app-question):not(:has(.halves), .wide) {
+    width: min(100%, 36rem);
+  }
+
   .halves {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 2rem;
@@ -282,12 +505,23 @@ a.tile {
     flex-basis: 40%; /* two in a row */
   }
 
+  main.message {
+    align-content: center;
+    padding-block: 2rem;
+  }
+
   .screen.columns > ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .screen.columns > :is(button, app-start-practice) {
     justify-self: start;
+  }
+}
+
+@media (min-width: 48rem) and (min-height: 45rem) {
+  .screen {
+    padding-top: 3rem;
   }
 }
 
@@ -354,15 +588,19 @@ h1[tabindex='-1'] {
     transition: none !important;
   }
 
+  .choices label:active {
+    transform: none;
+  }
+
   button:not([aria-disabled='true']):active,
-  a.tile:active {
+  :is(a.tile, .cards a):active {
     border-color: var(--control-line);
     box-shadow: 0 3px 0 var(--edge);
     transform: none;
   }
 
   button.quiet:not([aria-disabled='true']):active,
-  a.tile:active {
+  :is(a.tile, .cards a):active {
     border-color: var(--accent);
   }
 }

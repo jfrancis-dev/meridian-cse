@@ -258,7 +258,7 @@ describe('the player', () => {
       ? { answered: 3, correct: 2, subtests } : { ...quiz, kind: 'diagnostic', finishedAt: '2027-01-05T00:00:00.000Z' }));
     const { element, heading } = await open('/practice/s-1');
     await vi.waitFor(() => expect(heading()).toBe('You got 2 of 3'));
-    expect(element.textContent).toContain('Verbal Ability: 2 of 3');
+    expect(element.textContent).toContain('Verbal Ability 2 of 3');
   });
 
   describe('of a boss', () => {
@@ -300,7 +300,7 @@ describe('the player', () => {
       expect(page.lines()).toEqual(['+155 XP', 'Best run: 4 in a row', '8 of 10 right. Logic now shines on your Path.']);
       expect(page.beaten()).toBe(1);
       const links = [...page.element.querySelectorAll('main > a')].map((a) => [a.textContent, a.getAttribute('href'), a.className]);
-      expect(links).toEqual([['Back to the Path', '/path', 'main'], ['Mistake Notebook', '/mistakes', '']]);
+      expect(links).toEqual([['Back to the Path', '/path', 'main'], ['Mistake Notebook', '/mistakes', 'tile']]);
     });
 
     test('that she beat before reports nothing when it is opened again', async () => {
@@ -391,8 +391,8 @@ test('the topic list groups topics by subtest, and leaves out those without ques
   fakeServer(() => Response.json({ topics }));
   const { element } = await open('/practice');
   await vi.waitFor(() => expect(element.querySelector('h2')).not.toBeNull());
-  expect(element.querySelector('h1 + a')!.getAttribute('href')).toBe('/');
+  expect(element.querySelector('.top a')!.getAttribute('href')).toBe('/');
   expect([...element.querySelectorAll('h2, button')].map((e) => e.textContent!.trim())).toEqual([
-    'Subtest 1', 'Topic a (100\u00a0questions)', 'Subtest 2', 'Topic c (1\u00a0question)',
+    'Subtest 1', 'Topic a', 'Subtest 2', 'Topic c1 question',
   ]);
 });

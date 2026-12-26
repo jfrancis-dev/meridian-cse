@@ -4,6 +4,8 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import type { MockAnswers } from '../../../../shared/mock';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
+import { CardArt } from '../mistakes/card-art';
 import type { Failure } from '../failure';
 import { Explanation } from '../practice/explanation';
 import { Problem } from '../practice/problem';
@@ -20,7 +22,7 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
  * one question, so that 150 passages and charts don't fill the memory of a phone.
  */
 @Component({
-  imports: [Explanation, Numbers, Problem, Question, RouterLink],
+  imports: [BackLink, CardArt, Explanation, Numbers, Problem, Question, RouterLink],
   selector: 'app-mock-answers',
   template: `
     <main class="screen">
@@ -28,10 +30,10 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
         @if (question(); as one) {
           @let solved = one.solved;
           <div class="top">
-            <h1 #heading tabindex="-1">Question {{ one.number }}</h1>
-            <button type="button" class="quiet" (click)="show(null)">All answers</button>
-            <p>{{ place() }}</p>
+            <button type="button" class="back" (click)="show(null)"><span aria-hidden="true">← </span>All answers</button>
+            <p class="soft place">{{ place() }}</p>
           </div>
+          <h1 #heading tabindex="-1">Question {{ one.number }}</h1>
           @for (item of [one.question]; track item.id) {
             <div class="halves">
               <div>
@@ -57,8 +59,8 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
             }
           </nav>
         } @else {
+          <div class="top"><app-back-link [to]="['/mock', id()]" name="Your result" /></div>
           <h1 #heading tabindex="-1">Your answers</h1>
-          <a [routerLink]="['/mock', id()]">Back to your result</a>
           <div class="groups" role="group" aria-label="Which questions">
             @for (one of groups; track one.id) {
               @let count = of(one.id).length;
@@ -71,18 +73,30 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
           <app-numbers [numbers]="shown()" [legend]="legend" (picked)="show($event)" />
         }
       } @else if (failure(); as failure) {
+        <div class="top"><app-back-link [to]="['/mock', id()]" name="Your result" /></div>
         <h1>Your answers could not load</h1>
-        <a [routerLink]="['/mock', id()]">Back to your result</a>
         <app-problem [failure]="failure" />
         <button type="button" (click)="load(id())">Try again</button>
       } @else {
-        <p role="status">Getting things ready…</p>
+        <app-card-art class="picture" />
+        <p class="message" role="status">Getting things ready…</p>
       }
     </main>
   `,
   styles: `
     .halves {
       flex: 1;
+    }
+    /* It changes only what this screen shows, so it is a button that looks like the way back. */
+    button.back {
+      min-height: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--accent);
+    }
+    .place {
+      margin-left: auto;
     }
     .groups {
       display: flex;

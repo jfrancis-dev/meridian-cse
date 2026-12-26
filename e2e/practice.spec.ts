@@ -222,7 +222,7 @@ test('without a connection the answer waits, also through a closed tab, and is s
 test('she can leave before an answer and while one is being saved, and goes on where she was', async ({ page }) => {
   await page.goto('/');
   const session = await opensPractice(page, () => page.getByRole('button', { name: 'Mixed practice' }).tap());
-  const leave = () => page.getByRole('link', { name: 'Today', exact: true }).tap();
+  const leave = () => page.getByRole('link', { name: 'Back to Today', exact: true }).tap();
   const goOn = page.getByRole('link', { name: 'Continue your practice (0 of 10 answered)' });
   await leave();
   await look(page);

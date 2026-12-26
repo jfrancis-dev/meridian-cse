@@ -12,17 +12,22 @@ export class Failure extends Error {
   }
 }
 
+/** What she can do about a failure. It is enough where another sentence already says what did not work. */
+export const whatNow = (failure: Failure): string =>
+  failure.noReply ? 'Check your connection and try again.' : 'Try again in a minute.';
+
 /** What to tell her about a failure that she cannot put right herself. */
 export const explain = (failure: Failure): string =>
-  failure.noReply
-    ? 'Could not reach the app. Check your connection and try again.'
-    : 'Something went wrong in the app, not on your side. Try again in a minute.';
+  `${failure.noReply ? 'Could not reach the app.' : 'Something went wrong in the app, not on your side.'} ${whatNow(failure)}`;
 
 /** For a review that finds none, because an answer that was sent late has just done the last one. */
 export const nothingToReview = 'There is nothing to review here any more.';
 
+const both = [new Failure('unavailable'), new Failure('unavailable', null, true)];
 /** Every text of `explain`, for a room. */
-export const explanations = [explain(new Failure('unavailable')), explain(new Failure('unavailable', null, true))];
+export const explanations = both.map(explain);
+/** Every text of `whatNow`. */
+export const nextTries = both.map(whatNow);
 
 const noReply = () => new Failure('unavailable', null, true);
 

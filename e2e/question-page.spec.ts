@@ -122,7 +122,7 @@ test('every question without a passage, with up to 247 characters, shows its fou
   await open(page, [plain[0]!], []);
   const start = (await boxOf(page, '.stem')).top;
   // The way out is easy to hit, and ends above the question.
-  const out = await boxOf(page, 'app-today-link a');
+  const out = await boxOf(page, 'app-back-link a');
   expect(out.height).toBeGreaterThanOrEqual(44);
   expect(out.top).toBeGreaterThanOrEqual(0);
   expect(out.bottom).toBeLessThanOrEqual(start);

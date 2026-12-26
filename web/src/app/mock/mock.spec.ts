@@ -670,11 +670,11 @@ describe('the end by her', () => {
     expect(page.heading()).toBe('You got 1 of 3');
     expect(document.activeElement).toBe(page.element.querySelector('h1'));
     expect(page.all('main :is(p, li)').map(text)).toEqual([
-      '1 was blank.', '+110 XP', 'Your miss is a card now. It explains every option.', 'You used 58 of 63 minutes.',
-      'Verbal Ability: 1 of 2', 'Numerical Ability: 0 of 1', 'This is not a prediction of your exam score.',
+      '+110 XP', '1 was blank.', 'Your miss is a card now. It explains every option.', 'You used 58 of 63 minutes.',
+      'This is not a prediction of your exam score.', 'Verbal Ability 1 of 2', 'Numerical Ability 0 of 1',
     ]);
     expect(page.all('main a').map((a) => [text(a), a.className, a.getAttribute('href')])).toEqual([
-      ['See your miss', 'main', '/mock/m-1/answers'], ['Back to Today', '', '/'], ['Mistake Notebook', '', '/mistakes'],
+      ['See your miss', 'main', '/mock/m-1/answers'], ['Back to Today', 'tile', '/'], ['Mistake Notebook', 'tile', '/mistakes'],
     ]);
     expect(moments).toEqual(['mockDone']);
     await page.leave();

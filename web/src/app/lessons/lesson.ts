@@ -3,34 +3,45 @@ import { afterNextRender, Component, effect, ElementRef, inject, Injector, input
 import { RouterLink } from '@angular/router';
 import { Player } from '../practice/player';
 import { Problem } from '../practice/problem';
-import { TodayLink } from '../today-link';
+import { BackLink } from '../back-link';
 import { LessonFlow } from './lesson-flow';
 import { NextStep } from './next-step';
 import { kinds, type Step } from './step-kinds';
 
 /** Shows a lesson one step at a time. A refresh returns to the same step. */
 @Component({
-  imports: [NextStep, NgComponentOutlet, Player, Problem, RouterLink, TodayLink],
+  imports: [NextStep, NgComponentOutlet, Player, Problem, RouterLink, BackLink],
   providers: [LessonFlow],
   selector: 'app-lesson',
   template: `
     @if (flow.practiceId(); as id) {
       <!-- The player draws the whole screen. -->
-      <app-player [id]="id" [q]="q()"><app-today-link /><app-next-step /></app-player>
+      <app-player [id]="id" [q]="q()"><app-back-link /><app-next-step /></app-player>
     } @else {
-      <main class="screen">
-        <div class="top">
-          @if (!flow.finished()) {
-            <app-today-link />
-          }
-          <p class="soft">{{ flow.lesson()?.title }}</p>
-        </div>
+      <main class="screen" [class.lesson]="!flow.finished()">
+        @if (!flow.finished()) {
+          <div class="top">
+            <app-back-link />
+            @if (flow.step()) {
+              <h1 #heading tabindex="-1">Step {{ flow.place()! + 1 }} of {{ flow.steps().length }}</h1>
+              <div class="bar" aria-hidden="true"><div [style.width.%]="((flow.place()! + 1) / flow.steps().length) * 100"></div></div>
+            }
+          </div>
+        }
+        <p class="soft">{{ flow.lesson()?.title }}</p>
         @if (flow.finished()) {
           <h1 #heading tabindex="-1">Lesson finished</h1>
-          <a routerLink="/">Back to Today</a>
-          <a routerLink="/lessons">All lessons</a>
+          @for (step of flow.steps(); track $index) {
+            @if (step.kind === 'recap') {
+              <div class="panel result">
+                <h2>Remember</h2>
+                <p class="line">{{ step.text }}</p>
+              </div>
+            }
+          }
+          <a class="main" routerLink="/">Back to Today</a>
+          <a class="tile" routerLink="/lessons">All lessons</a>
         } @else if (flow.step(); as step) {
-          <h1 #heading tabindex="-1">Step {{ flow.place()! + 1 }} of {{ flow.steps().length }}</h1>
           @if (step.kind === 'practice') {
             @if (flow.failure(); as failure) {
               <app-problem [failure]="failure" />
@@ -53,6 +64,41 @@ import { kinds, type Step } from './step-kinds';
           <p role="status">Getting things ready…</p>
         }
       </main>
+    }
+  `,
+  styles: `
+    .lesson {
+      gap: 0.75rem;
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    h2 {
+      margin: 0;
+      color: var(--soft-ink);
+      font-size: 1rem;
+    }
+    .top h1 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .bar {
+      flex: 1 1 2rem;
+      height: 0.5rem;
+    }
+    .bar div {
+      transition: width 300ms ease-out;
+    }
+    @media (min-width: 48rem) {
+      .lesson {
+        width: min(100%, 36rem);
+      }
+      .lesson:has(.halves) {
+        width: min(100%, 66rem);
+      }
+    }
+    @media (min-width: 48rem) and (min-height: 45rem) {
+      .lesson {
+        padding-top: 3rem;
+      }
     }
   `,
 })

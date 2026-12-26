@@ -72,6 +72,15 @@ export interface BarsStep {
       .fill {
         height: 100%;
         background: var(--accent);
+        transition: width 350ms ease-out;
+      }
+      @media (min-width: 48rem) {
+        .panel {
+          gap: 0.75rem;
+        }
+        .strip {
+          height: 2rem;
+        }
       }
     `,
   ],

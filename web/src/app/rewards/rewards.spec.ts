@@ -57,22 +57,22 @@ async function open(start: Me, later = start) {
   return { fixture, card, lines };
 }
 const sentence = 'Level shows effort, not your predicted exam score.';
-const resting = 'your streak is safe. Two rest days a week are covered.';
+const covered = 'Two rest days a week are covered.';
 
 test.each<[string, Me, string[]]>([
-  ['a new learner', me(0, { days: 0, longest: 0, rested: 0 }), ['SG 1', '0 XP', '25 XP to SG 2', sentence, 'A day counts after 5 answers.']],
-  ['one day', me(160, { days: 1, longest: 1, rested: 0 }), ['SG 3', '160 XP', '65 XP to SG 4', sentence, 'Streak: 1 day']],
+  ['a new learner', me(0, { days: 0, longest: 0, rested: 0 }), ['SG 1', '0 XP', '25 XP to SG 2', sentence, 'A day counts after 5 answers.', covered]],
+  ['one day', me(160, { days: 1, longest: 1, rested: 0 }), ['SG 3', '160 XP', '65 XP to SG 4', sentence, 'Streak: 1 day', covered]],
   ['five days, and twelve before', me(1300, { days: 5, longest: 12, rested: 0 }), [
-    'SG 8', '1,300 XP', '300 XP to SG 9', sentence, 'Streak: 5 days', 'Longest: 12 days',
+    'SG 8', '1,300 XP', '300 XP to SG 9', sentence, 'Streak: 5 days', 'Longest: 12 days', covered,
   ]],
   ['one rest day', me(225, { days: 5, longest: 5, rested: 1 }), [
-    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Streak: 5 days', `You rested 1 day, and ${resting}`,
+    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Streak: 5 days', 'You rested 1 day. Your streak is safe.',
   ]],
   ['two rest days', me(225, { days: 5, longest: 6, rested: 2 }), [
-    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Streak: 5 days', 'Longest: 6 days', `You rested 2 days, and ${resting}`,
+    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Streak: 5 days', 'Longest: 6 days', 'You rested 2 days. Your streak is safe.',
   ]],
   ['a streak that ended', me(225, { days: 0, longest: 12, rested: 0 }), [
-    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Welcome back. Longest: 12 days',
+    'SG 4', '225 XP', '175 XP to SG 5', sentence, 'Welcome back. Longest: 12 days', covered,
   ]],
   ['the highest level, and no streak from the server', me(30_000), ['SG 33', '30,000 XP', sentence]],
 ])('Today shows %s', async (_name, start, expected) => {
@@ -132,7 +132,7 @@ test('a wrong answer that waited pays nothing, and still counts for the day on t
     return Response.json(feedback(0));
   });
   const { lines } = await open(me(160, { days: 0, longest: 6, rested: 0 }));
-  await vi.waitFor(async () => expect((await lines()).slice(4)).toEqual(['Streak: 1 day', 'Longest: 6 days']));
+  await vi.waitFor(async () => expect((await lines()).slice(4)).toEqual(['Streak: 1 day', 'Longest: 6 days', covered]));
 });
 
 test('opening the app reports no level, however high', async () => {

@@ -42,7 +42,7 @@ import type { Stimulus } from '../../../../shared/question';
       line-height: 1.35;
     }
     caption {
-      padding: 0.75rem 0.5rem;
+      padding: 0.75rem;
       text-align: start;
     }
     th,
@@ -52,8 +52,20 @@ import type { Stimulus } from '../../../../shared/question';
       text-align: start;
       vertical-align: top;
     }
+    :is(th, td):first-child {
+      padding-left: 0.75rem;
+    }
+    :is(th, td):last-child {
+      padding-right: 0.75rem;
+    }
     .wide :is(th, td) {
       padding-inline: 0.25rem;
+    }
+    .wide :is(th, td):first-child {
+      padding-left: 0.5rem;
+    }
+    .wide :is(th, td):last-child {
+      padding-right: 0.5rem;
     }
     thead th {
       vertical-align: bottom;

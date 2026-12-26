@@ -724,24 +724,24 @@ describe('the list', () => {
   });
 
   const lesson = (page: Awaited<ReturnType<typeof open>>) =>
-    [...page.element.querySelectorAll(`a[href="${address}"] span`)].map((e) => e.textContent.trim()).join(', ');
+    [...page.element.querySelectorAll(`a[href="${address}"] span:not(:has(span))`)].map((e) => e.textContent.trim()).filter(Boolean).join(', ');
 
   test('shows the links at once, then how far she is', async () => {
     let reply!: (response: Response) => void;
     replies.list = () => new Promise((resolve) => (reply = resolve));
     const page = await open('/lessons');
-    expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions · 7 minutes');
+    expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions, 7 minutes');
     await vi.waitFor(() => expect(reply).toBeDefined());
     reply(Response.json({ lessons: [{ slug, step: 2, completed: false }] }));
-    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions · 7 minutes, Step 3 of 7'));
+    await vi.waitFor(() => expect(lesson(page)).toBe('Must it be true?, Identifying assumptions and drawing conclusions, 7 minutes, Step 3 of 7'));
   });
 
   test('shows the topic of each lesson', async () => {
     const page = await open('/lessons');
     const shown = [...page.element.querySelectorAll('li .soft')].map((e) => e.textContent.trim());
-    expect(shown).toHaveLength(24);
-    for (const [i, { topic, minutes }] of lessons.entries()) expect(shown[i]).toBe(`${topicNames[topic]} · ${minutes} minutes`);
-    expect(shown[3]).toBe('Word analogy · 7 minutes');
+    expect(shown).toEqual(lessons.flatMap(({ topic, minutes }) => [topicNames[topic], `${minutes} minutes`]));
+    expect(shown).toHaveLength(48);
+    expect(shown.slice(6, 8)).toEqual(['Word analogy', '7 minutes']);
   });
 
   test('if that fails, the links stay and "Try again" loads it', async () => {

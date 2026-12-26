@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
@@ -40,14 +41,14 @@ export interface RelationStep {
           <p>Does the sentence fit?</p>
           <div class="answers">
             @for (answer of answers; track answer.name) {
-              <button type="button" class="quiet" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
+              <button type="button" class="quiet" [class]="marks.of(answer.name)" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
             }
           </div>
         } @else {
           <p>Which sentence says the link exactly?</p>
           <div class="answers sentences">
             @for (sentence of step().sentences; track sentence) {
-              <button type="button" class="quiet" [attr.aria-disabled]="found()" (click)="choose(sentence)">{{ sentence.text }}</button>
+              <button type="button" class="quiet" [class]="marks.of(sentence.text)" [attr.aria-disabled]="found()" (click)="choose(sentence)">{{ sentence.text }}</button>
             }
           </div>
         }
@@ -72,13 +73,18 @@ export interface RelationStep {
     puzzleStyles,
     `
       .pair {
+        font-size: 1.125rem;
         font-weight: 650;
+      }
+      .card p:not(.pair) {
+        font-weight: 400;
       }
       .panel .pair + h2 {
         margin-top: 0.75rem;
       }
       .sentences button {
         flex-basis: 100%;
+        padding-right: 1.75rem; /* the sign */
         text-align: start;
       }
     `,
@@ -104,11 +110,13 @@ export class Relation {
   protected readonly current = computed(() => this.step().pairs[this.index()]!);
   /** True once she has said rightly if the current pair fits. */
   protected readonly judged = signal(false);
+  protected readonly marks = new Marks<string>();
   protected readonly reply = signal<Reply>([]);
 
   protected choose({ text, exact, feedback }: RelationStep['sentences'][number]): void {
     if (this.found()) return;
     this.found.set(exact);
+    this.marks.set(text, exact);
     this.answer(exact ? `✓ “${text}”` : `✗ Not “${text}”`, feedback);
   }
 
@@ -121,6 +129,7 @@ export class Relation {
     if (this.judged()) return;
     const right = fits === this.current().fits;
     this.judged.set(right);
+    this.marks.set(name, right);
     this.answer(right ? `✓ ${name}.` : `✗ Not “${name}”.`, this.current().feedback);
   }
 
@@ -137,6 +146,7 @@ export class Relation {
   }
 
   private showCard(): void {
+    this.marks.clear();
     this.reply.set([]);
     afterNextRender(() => this.card()?.nativeElement.focus(), { injector: this.injector });
   }

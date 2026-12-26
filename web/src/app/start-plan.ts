@@ -32,27 +32,20 @@ import { injectReward } from './today-entries';
       }
     </div>
     <app-room [texts]="lines" [problems]="problems">
-      @if (reward) {
-        <!-- The room for a second button, with the longest text that can stand below it. -->
-        <div class="lower" aria-hidden="true">
-          <div class="room second" [attr.data-longest]="reward.state.longestLabel"></div>
-          <app-room [texts]="secondLines" [problems]="problems" />
-        </div>
+      <p class="soft" role="status">{{ message() ? '' : line() }}</p>
+      @if (message(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
       }
-      <div class="lower">
-        @if (second(); as second) {
-          <div class="room second">
-            <ng-container [ngComponentOutlet]="second" [ngComponentOutletInputs]="{ quiet: true }" />
-          </div>
-        }
-        <div class="room">
-          <p class="soft" role="status">{{ message() ? '' : line() }}</p>
-          @if (message(); as message) {
-            <p class="problem" role="alert">{{ message }}</p>
-          }
-        </div>
-      </div>
     </app-room>
+    @if (reward) {
+      <!-- The row of the reward, or its button in the same place. -->
+      <div class="room second" [attr.data-longest]="reward.state.longestLabel">
+        <div class="room" [class.away]="second()"><ng-container [ngComponentOutlet]="reward.status" /></div>
+        @if (second(); as second) {
+          <ng-container [ngComponentOutlet]="second" [ngComponentOutletInputs]="{ quiet: true }" />
+        }
+      </div>
+    }
   `,
   styles: `
     :host {
@@ -62,15 +55,15 @@ import { injectReward } from './today-entries';
     .part {
       min-height: 4.5rem;
     }
-    .lower {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      gap: 0.75rem;
-    }
     .second {
       min-height: 3.75rem;
+    }
+    .second::after {
       font-size: 1.125rem;
+    }
+    /* It keeps its place, or what is below would move. */
+    .away {
+      visibility: hidden;
     }
     /* As in a button. */
     .part::after,
@@ -104,7 +97,7 @@ export class StartPlan {
   private readonly waits = computed(() => (this.reward?.state.offers() ? this.reward.button : null));
   /** The button of the reward while it waits. Not while the start of the plan is running, because she has chosen that. */
   protected readonly offer = computed(() => (this.reviewsFirst() || this.busy() ? null : this.waits()));
-  /** The same button, below the reviews. */
+  /** The same button, in the place of its row, while the reviews come first. */
   protected readonly second = computed(() => (this.reviewsFirst() ? this.waits() : null));
   private readonly failure = signal<Failure | null>(null);
   private readonly nothingDue = signal(false);
@@ -118,10 +111,8 @@ export class StartPlan {
   readonly code = computed(
     () => (this.failure() ?? this.plan.failure())?.requestId ?? this.reward?.state.problem()?.code,
   );
-  /** The longest line, and every message that can take its place. */
-  protected readonly lines = [noPlan, ...(this.reward?.state.hints ?? ['']).map((hint) => `${longestLine} ${hint}`)];
-  /** The same for the texts below a second button. */
-  protected readonly secondLines = ['', ...(this.reward?.state.hints ?? [])].map((hint) => `${reviewsLine} ${hint}`);
+  /** The longest lines, and every message that can take their place. */
+  protected readonly lines = [noPlan, startLine, othersLine(50, 888)];
   protected readonly problems = [nothingToReview, ...explanations, ...(this.reward?.state.problems ?? [])];
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
   protected readonly label = computed(() =>
@@ -132,9 +123,7 @@ export class StartPlan {
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
-    const line = lineOf(step, reply, !!this.offer(), this.reward?.state.reviewsCanWait() ?? true);
-    const hint = this.reward?.state.hint();
-    return hint ? `${line} ${hint}` : line;
+    return lineOf(step, reply, !!this.offer(), this.reward?.state.reviewsCanWait() ?? true);
   });
 
   constructor() {
@@ -214,9 +203,13 @@ export class StartPlan {
   }
 }
 
-/** The longest line below the button. */
-const noPlan =
-  "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
+const noPlan = 'Your plan could not load, so reviews may be due. Try the button again.';
+/** Before the starting test. It can take longer than the plan of a day, so it has a time of its own. */
+const startLine =
+  `${diagnosticSize} questions, about ${minutesFor(diagnosticSize)} minutes. You can stop at any time and continue later.`;
+const planLine = (left: number) => `About ${minutesFor(left)} minutes left in today's plan.`;
+const othersLine = (left: number, others: number) =>
+  `${planLine(left)} The other ${others === 1 ? 'one' : others} can wait until tomorrow.`;
 
 const reviewsAtOnce = 10;
 const reviewsLine = `Done for today. Up to ${reviewsAtOnce} reviews at a time.`;
@@ -225,18 +218,13 @@ const reviewsLine = `Done for today. Up to ${reviewsAtOnce} reviews at a time.`;
 function lineOf(step: Step, { plan, due }: Pick<Today, 'plan' | 'due'>, offered: boolean, othersCanWait: boolean): string {
   if (step.kind === 'done' && due > 0) return reviewsLine;
   if (step.kind === 'done') return `${offered ? 'Done for today. ' : ''}More practice is here if you want it.`;
-  // It can take longer than the plan of a day, so it has a time of its own.
   if (step.kind === 'diagnostic')
     return step.open
       ? `About ${minutesFor(step.open.total - step.open.answered)} minutes left in the starting test.`
-      : `The starting test has ${diagnosticSize} questions and takes about ${minutesFor(diagnosticSize)} minutes. You can stop at any time and continue later.`;
-  const left = `About ${minutesFor(plan.left)} minutes left in today's plan.`;
+      : startLine;
   const others = step.kind === 'reviews' && othersCanWait ? due - step.count : 0;
-  return others > 0 ? `${left} The other ${others === 1 ? 'one' : others} can wait until tomorrow.` : left;
+  return others > 0 ? othersLine(plan.left, others) : planLine(plan.left);
 }
-
-/** The longest of these. */
-const longestLine = lineOf({ kind: 'diagnostic', open: null }, { plan: { size: 50, left: 50, lessonDone: true }, due: 0 }, false, true);
 
 const progressOf = ({ answered, total }: { answered: number; total: number }) => `(${answered} of ${total} answered)`;
 

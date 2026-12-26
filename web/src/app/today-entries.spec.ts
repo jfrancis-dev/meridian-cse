@@ -25,20 +25,20 @@ async function shown(providers: Provider[]) {
   await fixture.whenStable();
   const element = fixture.nativeElement as HTMLElement;
   // Only what the reply of the plan brings may stand below it.
-  expect(element.querySelector('app-theme-switch')!.nextElementSibling!.className).toBe('halves more');
+  expect(element.querySelector('main > :last-child > :last-child')!.className).toBe('more');
   return [...element.querySelectorAll('main button, main a')].map((e) => e.textContent!.trim());
 }
 afterEach(() => vi.unstubAllGlobals());
 
 const before = ['Practise 20 questions', 'Mixed practice', 'Choose a topic', 'Mistake Notebook'];
 
-test('Today shows the entries of the modules in their order, before "Sign out"', async () => {
+test('Today shows the entries of the modules in their order, before "Settings"', async () => {
   const onlyPlan = entry({ next: async () => ({ label: 'A lesson', link: '/lessons' }) });
   expect(await shown([entry({ component: First }), onlyPlan, entry({ component: Second })])).toEqual([
-    ...before, 'First entry', 'Second entry', 'Sign out',
+    ...before, 'First entry', 'Second entry', 'Settings',
   ]);
 });
 
 test('without entries Today is as before', async () => {
-  expect(await shown([])).toEqual([...before, 'Sign out']);
+  expect(await shown([])).toEqual([...before, 'Settings']);
 });

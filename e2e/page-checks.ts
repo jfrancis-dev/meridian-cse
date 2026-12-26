@@ -111,7 +111,7 @@ export const measure = (page: Page, root = 'main') =>
       if (parseFloat(styles[0]!.fontSize) < 16) found.small.push(`${styles[0]!.fontSize} ${text}`);
     }
     // Everything she can tap or drag that has a border. A radio is drawn by the browser.
-    for (const e of top.querySelectorAll('button, a, summary, input:not([type=radio]), select, textarea, [cdkdrag], .cdk-drag')) {
+    for (const e of top.querySelectorAll('button, a, summary, .choices label, input:not([type=radio]), select, textarea, [cdkdrag], .cdk-drag')) {
       const [own, ...around] = stylesOf(e);
       if (parseFloat(own!.borderTopWidth) === 0) continue;
       found.borders++;

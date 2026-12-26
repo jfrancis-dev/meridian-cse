@@ -2,13 +2,15 @@ import { Component, inject, signal } from '@angular/core';
 import type { ErrorCode } from '../../../shared/api';
 import { BusyLabel } from './busy-label';
 import { explain, Failure } from './failure';
+import { CardArt } from './mistakes/card-art';
 import { Session } from './session';
 
 @Component({
-  imports: [BusyLabel],
+  imports: [BusyLabel, CardArt],
   selector: 'app-sign-in',
   template: `
-    <main class="screen">
+    <main class="screen message">
+      <app-card-art class="picture" />
       <h1>Sign in to CSE Coach</h1>
       <form (submit)="submit($event, email.value, password.value)" novalidate>
         <label for="email">Email</label>
@@ -45,6 +47,7 @@ import { Session } from './session';
   styles: `
     form {
       display: grid;
+      text-align: start;
       gap: 0.5rem;
     }
     label {

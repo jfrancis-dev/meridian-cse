@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
@@ -19,12 +20,14 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
   selector: 'app-highlight',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
-    <div class="halves">
+    <div class="halves three">
       <div>
         <p class="soft">Part {{ index() + 1 }} of {{ step().asks.length }}</p>
         <div #card class="card" tabindex="-1">
           <p>{{ current().question }}</p>
         </div>
+      </div>
+      <div class="text">
         <div class="panel" role="group" aria-label="Text">
           <p>
             @for (piece of pieces(); track $index) {
@@ -61,7 +64,7 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
         @if (below().length) {
           <div class="answers">
             @for (choice of below(); track choice) {
-              <button type="button" class="quiet" [attr.aria-disabled]="found()" (click)="choose(choice)">{{ choice.text }}</button>
+              <button type="button" class="quiet" [class]="marks.of(choice)" [attr.aria-disabled]="found()" (click)="choose(choice)">{{ choice.text }}</button>
             }
           </div>
         }
@@ -81,6 +84,15 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
   styles: [
     puzzleStyles,
     `
+      /* On a computer the text stands at the left, and the question above the answers. */
+      @media (min-width: 48rem) {
+        .three {
+          grid-template-rows: auto 1fr;
+        }
+        .text {
+          grid-area: 1 / 1 / span 2;
+        }
+      }
       /* The same box for a button and for a text, in every state, so that no word ever moves. A button puts its text in
          the middle by itself, and with a grid the other one does too. */
       .place {
@@ -103,6 +115,9 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
         text-align: start;
         vertical-align: baseline;
         overflow-wrap: anywhere;
+        transition:
+          background-color 200ms,
+          color 200ms;
       }
       button.place {
         border-color: var(--control-line);
@@ -114,7 +129,8 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
       }
       button.tried {
         border-style: dashed;
-        border-color: var(--accent);
+        border-color: var(--problem);
+        animation: dip 260ms ease-out;
       }
       .place.marked {
         border-color: var(--accent);
@@ -151,6 +167,7 @@ export class Highlight {
   protected readonly marked = signal<number | null>(null);
   /** The wrong place that she tapped last. */
   protected readonly tried = signal<number | null>(null);
+  protected readonly marks = new Marks<Choice>();
   protected readonly reply = signal<Reply>([]);
 
   protected choose(choice: Choice): void {
@@ -158,6 +175,7 @@ export class Highlight {
     const { right, feedback } = choice;
     const place = placeOf(choice);
     this.found.set(right);
+    this.marks.set(choice, right);
     this.tried.set(right ? null : place);
     if (right && place !== null) this.marked.set(place);
     this.reply.set([{ verdict: verdictOf(choice), why: feedback }]);
@@ -168,6 +186,7 @@ export class Highlight {
     if (!this.found()) return;
     this.index.update((index) => index + 1);
     this.found.set(false);
+    this.marks.clear();
     this.reply.set([]);
     if (this.current().choices.some((choice) => placeOf(choice) !== null)) this.marked.set(null);
     afterNextRender(() => this.card().nativeElement.focus(), { injector: this.injector });

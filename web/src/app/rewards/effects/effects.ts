@@ -8,6 +8,7 @@ import { CardsEntry } from './cards-entry';
 import { chooseEffect, type Effect, type Result } from './choose-effect';
 import { EffectView, mayMove, type Shown } from './effect-view';
 import { Sounds } from './sounds';
+import { SoundsSetting } from './sounds-setting';
 
 /** How long an effect lasts. A timer ends it, because with reduced motion no animation ever ends. */
 const lasting: Record<Effect['size'], number> = { small: 900, medium: 900, big: 2500 };
@@ -118,7 +119,7 @@ export class Effects {
 
 /** The line of these effects in `app.config.ts`. */
 export const effects: Provider[] = [
-  { provide: TODAY_ENTRY, multi: true, useValue: { component: CardsEntry } },
+  { provide: TODAY_ENTRY, multi: true, useValue: { component: CardsEntry, setting: SoundsSetting } },
   {
     provide: APP_BOOTSTRAP_LISTENER,
     multi: true,

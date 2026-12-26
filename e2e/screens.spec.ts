@@ -64,7 +64,7 @@ const layoutOf = (controls: Locator) =>
     }));
 /** Every control of Today that is there before the reply, or the text that takes the place of the main button. */
 const placesOf = (page: Page) =>
-  layoutOf(page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-daily-minutes label, app-sign-out-button button, app-theme-switch label'));
+  layoutOf(page.locator('app-start-plan .part > *, .halves > div:not(.more) :is(app-start-practice button, a)'));
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the main button starts once by a tap before the plan arrives, and stays where it is, at ${width}px`, async ({ page }) => {
@@ -88,7 +88,7 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     await expect(main).toBeInViewport({ ratio: 1 });
     await expect(button(page, 'Mixed practice')).toBeInViewport({ ratio: 1 });
     const before = await placesOf(page);
-    expect(before.length).toBeGreaterThan(10);
+    expect(before).toHaveLength(10);
     const { x, y, width: wide, height: high } = (await main.boundingBox())!;
     for (let i = 0; i < 2; i++) await page.touchscreen.tap(x + wide / 2, y + high / 2);
     await expect(button(page, 'Opening…')).toBeVisible();
@@ -139,7 +139,7 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     }
     await page.route('**/api/me', (route) => route.fulfill({ json: me }));
     await show('Your plan could not load', failed, 503);
-    await show('The starting test has 40 questions', nothing);
+    await show('40 questions, about 60 minutes', nothing);
     const mock = { id: 'm-1', answered: 4, total: 50, deadline: '2027-01-05T03:03:00.000Z' };
     await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null, older: [], full: true } }));
     await show('Continue mock', nothing);
@@ -174,19 +174,6 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
       await stays(`${name}, failed`);
     }
 
-    // A choice of minutes that fails.
-    await page.route('**/api/me', (route) =>
-      route.request().method() === 'PATCH' ? route.fulfill({ status: 503, json: failed }) : route.fulfill({ json: me }));
-    const minutes = page.getByRole('group', { name: 'Minutes a day' }).getByRole('radio');
-    await expect(minutes.nth(1)).toBeChecked();
-    await minutes.nth(1).focus();
-    await page.keyboard.press('ArrowRight');
-    await expect(minutes.nth(2)).toBeChecked();
-    await stays('minutes that are being saved');
-    await expect(page.getByRole('alert').filter({ hasText: 'Your choice was not saved.' })).toBeVisible();
-    await expect(minutes.nth(1)).toBeChecked();
-    await stays('minutes that were not saved');
-
     // A later load that fails, while she looks at the end of the page.
     await answers(failed, 503);
     const goOn = page.getByRole('link', { name: 'Continue your practice (3 of 10 answered)' });
@@ -198,6 +185,53 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     expect(await goOn.boundingBox()).toEqual(place);
     await stays('a later load that failed');
     expect(await goOn.boundingBox()).toEqual(place);
+  });
+
+for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667, 200], [360, 640, 200], [1366, 768, 100]] as const)
+  test(`no setting moves while a choice is saved, fails or works, at ${width}px with text at ${size}%`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await stub(page);
+    let status = 400;
+    let answer!: () => void;
+    await page.route('**/api/me', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.fulfill({ json: me });
+      await new Promise<void>((resolve) => (answer = resolve));
+      await route.fulfill(status === 204 ? { status } : { status, json: { error: 'invalid', requestId: crypto.randomUUID() } });
+    });
+    await page.goto('/settings');
+    await expect(heading(page)).toBeFocused();
+    if (size !== 100) await page.addStyleTag({ content: `:root { font-size: ${size}% !important; }` });
+    const places = () => layoutOf(page.locator('main :is(a, button, label)'));
+    const minutes = page.getByRole('group', { name: 'Minutes a day' }).getByRole('radio');
+    await expect(minutes.nth(1)).toBeChecked();
+    const before = await places();
+    expect(before).toHaveLength(9);
+    const stays = async (name: string) => {
+      expect(await places(), name).toEqual(before);
+      expect(await pageFits(page), name).toBe(true);
+    };
+    const choose = async () => {
+      const asked = page.waitForRequest((request) => request.method() === 'PATCH');
+      await page.getByText('45', { exact: true }).tap();
+      await asked;
+      await expect(minutes.nth(2)).toBeChecked();
+      await stays('being saved');
+      answer();
+    };
+    await choose();
+    await expect(page.getByRole('alert')).toHaveText('Your choice was not saved. Try again in a minute.');
+    await expect(page.getByText('send this code')).toBeVisible();
+    await expect(minutes.nth(1)).toBeChecked();
+    await stays('not saved');
+    status = 204;
+    await page.waitForTimeout(450); // a faster tap at the same place counts as a double tap
+    await choose();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await stays('saved');
+    // It is still there when she comes back.
+    await page.getByRole('link', { name: 'Today' }).tap();
+    await page.getByRole('link', { name: 'Settings' }).tap();
+    await expect(minutes.nth(2)).toBeChecked();
   });
 
 for (const [name, correct] of [['right', true], ['wrong', false]] as const)
@@ -316,7 +350,6 @@ test('no control of Today moves when the chest button comes, alone or below the 
       await expect(button(page, 'Start reviews (128 due)')).toBeVisible();
       const treat = button(page, 'Open your treat');
       await expect(treat).toBeVisible();
-      await expect(page.getByText('do your 128 due reviews')).toBeVisible();
       await stays('a treat below the reviews');
       await treat.click();
       await expect(page.getByRole('alert')).toContainText('Your treat could not open.');
@@ -383,7 +416,8 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     await page.goto('/practice/d-1');
     await expect(heading(page)).toHaveText('You got 26 of 40');
     await expect(page.locator('.dots span')).toHaveCount(40);
-    for (const line of ['Verbal Ability: 7 of 10', 'General Information: 6 of 10']) await expect(page.getByText(line)).toBeVisible();
+    for (const line of ['Verbal Ability 7 of 10', 'General Information 6 of 10'])
+      await expect(page.getByRole('listitem').filter({ hasText: line })).toBeVisible();
     expect(await pageFits(page)).toBe(true);
     await page.getByRole('link', { name: 'Back to Today' }).tap();
     await expect(heading(page)).toHaveText('Today');
@@ -552,16 +586,19 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await page.goto('/');
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
-  expect(await reached(page, 14)).toEqual([
+  expect(await reached(page, 11)).toEqual([
     'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'Mock exam', 'My cards',
-    'Sounds and vibration On', '30', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
+    'Settings', 'Continue your practice (3 of 10 answered)',
   ]);
+  await page.goto('/settings');
+  await expect(heading(page)).toBeFocused();
+  expect(await reached(page, 4)).toEqual(['30', 'Automatic', 'Sounds and vibration On', 'Sign out']);
   await page.goto(`/mistakes/${detail.questionId}`);
   await expect(heading(page)).toBeFocused();
   await expect(heading(page)).toHaveCSS('outline-style', 'none'); // it is no control
   await sideBySide(page.getByText('Logical reasoning · Assumptions'), page.locator('app-explanation'));
-  expect(await reached(page, 13)).toEqual([
-    'Back to Mistake Notebook', 'Option 1✗ Your answer', 'Option 2✓ Correct answer', 'Option 3', 'Option 4',
+  expect(await reached(page, 12)).toEqual([
+    'Option 1✗ Your answer', 'Option 2✓ Correct answer', 'Option 3', 'Option 4',
     'Why the other options are wrong', "Didn't know how", 'Misread it', 'Rushed', 'Guessed', 'Your note', 'Save note', 'Retry',
   ]);
 });

@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
@@ -30,12 +31,12 @@ const unknown = 'Can’t tell';
   selector: 'app-switch',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
-    <div class="panel">
-      <h2>Rule</h2>
-      <p>{{ step().rule }}</p>
-    </div>
     <div class="halves">
       <div>
+        <div class="panel">
+          <h2>Rule</h2>
+          <p>{{ step().rule }}</p>
+        </div>
         <div class="table">
           <table>
             <thead>
@@ -48,7 +49,7 @@ const unknown = 'Can’t tell';
             </thead>
             <tbody>
               @for (row of rows(); track $index) {
-                <tr>
+                <tr [class.tried]="row.tried">
                   <td>{{ row.first }}</td>
                   <td>{{ row.second }}</td>
                   <td>{{ row.result }}</td>
@@ -67,7 +68,7 @@ const unknown = 'Can’t tell';
           <p>What does that prove?</p>
           <div class="answers">
             @for (answer of answers(); track answer) {
-              <button type="button" class="quiet" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer }}</button>
+              <button type="button" class="quiet" [class]="marks.of(answer)" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer }}</button>
             }
           </div>
         } @else {
@@ -115,6 +116,22 @@ const unknown = 'Can’t tell';
         border-bottom: 1px solid var(--line);
         text-align: start;
         vertical-align: top;
+        transition: color 200ms;
+      }
+      td {
+        color: var(--soft-ink);
+      }
+      .tried td {
+        color: var(--ink);
+      }
+      .tried td:last-child {
+        font-weight: 650;
+      }
+      @media (min-width: 48rem) {
+        th,
+        td {
+          padding-block: 0.625rem;
+        }
       }
       /* The knob is above the text, so that the longest state still fits on one line of a phone. */
       .switch {
@@ -129,6 +146,7 @@ const unknown = 'Can’t tell';
         padding: 0.125rem;
         border: 2px solid var(--control-line);
         border-radius: 1rem;
+        transition: background-color 180ms;
       }
       .track::before {
         content: '';
@@ -137,9 +155,16 @@ const unknown = 'Can’t tell';
         height: 1rem;
         border-radius: 50%;
         background: var(--ink);
-        transition: transform 120ms;
+        transition:
+          transform 220ms cubic-bezier(0.3, 1.6, 0.6, 1),
+          background-color 180ms;
+      }
+      .track.named {
+        border-color: var(--accent);
+        background: var(--accent);
       }
       .track.named::before {
+        background: var(--on-accent);
         transform: translateX(1.25rem);
       }
     `,
@@ -161,6 +186,7 @@ export class Switch {
     return this.step().cases.map((_, index) => ({
       first: index < 2 ? first.named : first.other,
       second: index % 2 === 0 ? second.named : second.other,
+      tried: this.tried().includes(index),
       result: !this.tried().includes(index) ? 'not tried' : index === 1 ? '✗ forbidden' : '✓ allowed',
     }));
   });
@@ -181,6 +207,7 @@ export class Switch {
   });
   /** True once she has said rightly what the current sighting proves. */
   protected readonly judged = signal(false);
+  protected readonly marks = new Marks<string>();
   protected readonly reply = signal<Reply>([]);
 
   protected flip(part: number): void {
@@ -200,6 +227,7 @@ export class Switch {
     if (this.judged()) return;
     const right = name === this.proven();
     this.judged.set(right);
+    this.marks.set(name, right);
     this.answer(right ? `✓ ${name}.` : `✗ Not “${name}”.`, this.current().feedback);
   }
 
@@ -216,6 +244,7 @@ export class Switch {
   }
 
   private showCard(): void {
+    this.marks.clear();
     this.reply.set([]);
     afterNextRender(() => this.card()?.nativeElement.focus(), { injector: this.injector });
   }

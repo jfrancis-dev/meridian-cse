@@ -1,5 +1,6 @@
-import { inject, Injectable, signal } from '@angular/core';
-import { needsLesson, nextStep, type NextLesson, type Step } from '../../../shared/plan';
+import { inject, Injectable, linkedSignal, signal } from '@angular/core';
+import type { Me } from '../../../shared/api';
+import { dailyChoices, needsLesson, nextStep, planSize, type NextLesson, type Step } from '../../../shared/plan';
 import type { Today } from '../../../shared/quiz';
 import { Api } from './api';
 import type { Failure } from './failure';
@@ -11,6 +12,8 @@ import { TODAY_ENTRY } from './today-entries';
 const lessonPatience = 8_000;
 const tapPatience = 10_000;
 const late = (after: number) => new Promise<null>((resolve) => setTimeout(() => resolve(null), after));
+
+export type Minutes = (typeof dailyChoices)[number];
 
 /** Her plan of today: what the server says, and what she does next. Today, its main button and the modules share it. */
 @Injectable({ providedIn: 'root' })
@@ -29,6 +32,22 @@ export class DayPlan {
   readonly failure = this.problem.asReadonly();
   /** How often something was saved that waited in the browser: answers, or what a module keeps. */
   readonly saved = this.sent.asReadonly();
+
+  /**
+   * How long she wants to practise each day, as far as the app knows. The newest reply counts, and before one what the
+   * session began with. Null if it can't tell, instead of a value that may be wrong.
+   */
+  readonly minutes = linkedSignal<{ reply: Today | null; me: Me | null }, Minutes | null>({
+    source: () => {
+      const state = this.session.state();
+      return { reply: this.newestReply(), me: state.status === 'ready' ? state.me : null };
+    },
+    computation: ({ reply, me }, before) => {
+      if (reply && reply !== before?.source.reply) return dailyChoices.find((minutes) => planSize(minutes) === reply.plan.size) ?? null;
+      if (!before || me !== before.source.me) return dailyChoices.find((minutes) => minutes === me?.dailyMinutes) ?? null;
+      return before.value;
+    },
+  });
 
   /** Counts the loads, because only the newest one may set anything. */
   private newest = 0;

@@ -11,12 +11,16 @@ import { Saver } from './saver';
   selector: 'app-mock-entry',
   template: `
     <a class="tile" routerLink="/mock">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5M12 2.5V6"/></svg>
       <app-room [texts]="[start, goOn]"><span>{{ open() ? goOn : start }}</span></app-room>
     </a>
   `,
   styles: `
     :host {
       display: contents;
+    }
+    span {
+      align-self: center;
     }
   `,
 })

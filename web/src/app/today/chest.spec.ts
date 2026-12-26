@@ -67,6 +67,8 @@ async function open() {
     button: () => element.querySelector<HTMLButtonElement>('app-chest-button button'),
     label: () => element.querySelector('app-chest-button button')?.textContent!.trim(),
     line: () => element.querySelector('app-start-plan [role=status]')!.textContent!.trim(),
+    /** The row of the chest. */
+    row: () => element.querySelector('app-chest-status [role=status]')!.textContent!.trim(),
     problem: () => element.querySelector('app-start-plan [role=alert]')?.textContent!.trim(),
     filled: () => textsOf('button:not(.quiet)'),
     /** The bold texts that have a room in the place of the problem. */
@@ -88,7 +90,7 @@ test('the chest waits where the main button was; two taps open it once, and its 
   const page = await open();
   await vi.waitFor(() => expect(page.label()).toBe('Open your chest'));
   expect(page.filled()).toEqual(['Open your chest']);
-  expect(page.line()).toBe('Done for today. More practice is here if you want it.');
+  expect([page.line(), page.row()]).toEqual(['Done for today. More practice is here if you want it.', 'Your chest is ready.']);
   expect(page.element.querySelector('app-start-plan .room app-chest-button')).not.toBeNull();
   expect(page.textsOf('.title')).toEqual(['Yesterday']); // hers until she opens the next one
 
@@ -104,7 +106,9 @@ test('the chest waits where the main button was; two taps open it once, and its 
   await vi.waitFor(() => expect(document.activeElement).toBe(page.element.querySelector('h2')));
   expect(page.textsOf('.done')).toEqual(['Done for today']);
   expect(page.line()).toBe('More practice is here if you want it.');
-  expect(page.element.querySelector('.more > *')!.tagName).toBe('APP-CHEST-CONTENT');
+  expect(page.row()).toBe("Today's chest is open. Tomorrow's plan opens the next one.");
+  // Below what she can go on with.
+  expect([...page.element.querySelectorAll('.more > *')].map((e) => e.tagName)).toEqual(['A', 'APP-CHEST-CONTENT']);
   expect(page.textsOf('.more a')).toEqual([goOn]);
   await pause();
   expect([page.posts(), page.moments]).toEqual([1, ['planDone']]);
@@ -124,14 +128,15 @@ test('later it stands there quietly, whatever the plan says', async () => {
   }
 });
 
-test('without a chest nothing hints at one', async () => {
+test('without a chest only its row names it', async () => {
   look = () => ({ ready: false, last: null });
   plan = planOf(20);
   const page = await open();
   await vi.waitFor(() => expect(page.asks()).toBe(1));
   await pause();
   expect(page.element.querySelector('app-chest-content')!.childElementCount).toBe(0);
-  expect(page.element.textContent).not.toMatch(/chest|surprise/i);
+  expect(page.row()).toBe('Your daily chest');
+  expect(page.element.textContent!.match(/chest|surprise/gi)).toHaveLength(1);
 });
 
 test('a chest that fails to open says so above the same button, and the next tap opens it', async () => {
@@ -142,7 +147,7 @@ test('a chest that fails to open says so above the same button, and the next tap
   page.button()!.click();
   await vi.advanceTimersByTimeAsync(1100);
   await vi.waitFor(() => expect(page.problem()).toBe(
-    'Your chest could not open. Something went wrong in the app, not on your side. Try again in a minute.',
+    'Your chest could not open. Try again in a minute.',
   ));
   expect(page.rooms()).toContain(page.problem());
   expect([page.posts(), page.label(), page.line()]).toEqual([2, 'Open your chest', '']);
@@ -394,7 +399,7 @@ describe('a treat', () => {
     const page = await open();
     await vi.waitFor(() => expect(page.label()).toBe('Open your treat'));
     page.button()!.click();
-    await vi.waitFor(() => expect(page.problem()).toMatch(/^Your treat could not open\. Something went wrong/));
+    await vi.waitFor(() => expect(page.problem()).toMatch(/^Your treat could not open\. Try again/));
     expect(page.rooms()).toContain(page.problem());
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => expect(page.asks()).toBe(2));
@@ -409,24 +414,36 @@ describe('a treat', () => {
 
 describe('what earns the chest', () => {
   const again = () => document.dispatchEvent(new Event('visibilitychange'));
-  const left = "About 30 minutes left in today's plan.";
 
   test.each<[string, TodayReply, ChestState['need'], string]>([
-    ['the plan', planOf(20), { kind: 'plan' }, `${left} Today's plan opens your chest.`],
-    ['reviews', planOf(20, { due: 4 }), { kind: 'reviews', left: 4 }, `${left} To open your chest, do your 4 due reviews or finish a mock.`],
+    ['the plan', planOf(20), { kind: 'plan' }, "Today's plan opens your chest."],
+    ['reviews', planOf(20, { due: 4 }), { kind: 'reviews', left: 4 }, 'To open your chest, do your 4 due reviews or finish a mock.'],
     ['more reviews than fit', planOf(12, { due: 40 }), { kind: 'reviews', left: 40 },
-      "About 18 minutes left in today's plan. To open your chest, do your 40 due reviews or finish a mock."],
-    ['the last review', planOf(20, { due: 1 }), { kind: 'reviews', left: 1 }, `${left} To open your chest, do your last due review or finish a mock.`],
-    ['mixed questions', planOf(20), { kind: 'mixed', left: 10 }, `${left} To open your chest, answer 10 mixed questions or finish a mock.`],
-    ['some more of them', planOf(20), { kind: 'mixed', left: 3 }, `${left} To open your chest, answer 3 more mixed questions or finish a mock.`],
+      'To open your chest, do your 40 due reviews or finish a mock.'],
+    ['the last review', planOf(20, { due: 1 }), { kind: 'reviews', left: 1 }, 'To open your chest, do your last due review or finish a mock.'],
+    ['mixed questions', planOf(20), { kind: 'mixed', left: 10 }, 'To open your chest, answer 10 mixed questions or finish a mock.'],
+    ['some more of them', planOf(20), { kind: 'mixed', left: 3 }, 'To open your chest, answer 3 more mixed questions or finish a mock.'],
     ['one more, after the plan', planOf(0), { kind: 'mixed', left: 1 },
-      'More practice is here if you want it. To open your chest, answer 1 more mixed question or finish a mock.'],
-  ])('is said below the button: %s', async (_name, reply, need, line) => {
+      'To open your chest, answer 1 more mixed question or finish a mock.'],
+  ])('is said in its row: %s', async (_name, reply, need, row) => {
     plan = reply;
     look = () => ({ ready: false, last: null, need });
     const page = await open();
-    await vi.waitFor(() => expect(page.line()).toBe(line));
+    await vi.waitFor(() => expect(page.row()).toBe(row));
+    expect(page.line()).not.toContain('chest');
     expect(page.button()).toBeNull();
+  });
+
+  test.each([
+    ['2027-02-27', "Today's chest is open. Tomorrow's plan opens the next one."],
+    ['2027-02-28', "Today's chest is open. Due reviews or a mock open the next one."],
+    ['2027-03-11', "Today's chest is open. Due reviews or a mock open the next one."],
+    ['2027-03-12', "Today's chest is open. The one of tomorrow is free."],
+    ['2027-03-13', "Today's chest is open."],
+  ])('and once that of %s is open, what earns the next one', async (day, row) => {
+    look = () => ({ ready: false, last: lastOf({ day }) });
+    const page = await open();
+    await vi.waitFor(() => expect(page.row()).toBe(row));
   });
 
   test('no review is said to wait until tomorrow before the server says what the chest needs, also if that fails', async () => {
@@ -445,23 +462,23 @@ describe('what earns the chest', () => {
     // Before March 1 the plan opens it, and an open chest needs nothing.
     look = () => ({ ready: false, last: null, need: { kind: 'plan' } });
     again();
-    await vi.waitFor(() => expect(page.line()).toBe(`${wait} Today's plan opens your chest.`));
+    await vi.waitFor(() => expect([page.line(), page.row()]).toEqual([wait, "Today's plan opens your chest."]));
     look = () => ({ ready: false, last: lastOf() });
     again();
-    await vi.waitFor(() => expect(page.line()).toBe(wait));
+    await vi.waitFor(() => expect([page.line(), page.row()]).toEqual([wait, "Today's chest is open. Tomorrow's plan opens the next one."]));
   });
 
   test('is never said with the numbers of an older plan', async () => {
     plan = planOf(20, { due: 4 });
     look = () => ({ ready: false, last: null, need: { kind: 'reviews', left: 4 } });
     const page = await open();
-    await vi.waitFor(() => expect(page.line()).toContain('your 4 due reviews'));
+    await vi.waitFor(() => expect(page.row()).toContain('your 4 due reviews'));
     plan = planOf(18, { due: 2 });
     look = () => refused('invalid', 400);
     again();
     await vi.waitFor(() => expect(page.asks()).toBe(2));
     await pause();
-    expect(page.line()).toBe("About 27 minutes left in today's plan.");
+    expect([page.line(), page.row()]).toEqual(["About 27 minutes left in today's plan.", 'Your daily chest']);
   });
 
   test.each<[string, Partial<ChestState>, string]>([
@@ -472,7 +489,7 @@ describe('what earns the chest', () => {
     tap = () => ({ ready: false, last: lastOf({ day: '2027-03-01' }), treats: [{ title: 'One', body: null, openedOn: '2027-03-01' }] });
     const page = await open();
     await vi.waitFor(() => expect(page.label()).toBe(label));
-    expect([page.filled(), page.line()]).toEqual([[label], left]);
+    expect([page.filled(), page.line()]).toEqual([[label], "About 30 minutes left in today's plan."]);
     page.button()!.click();
     await vi.waitFor(() => expect(page.filled()).toEqual(['Start 5 reviews']));
     await pause();

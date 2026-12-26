@@ -307,11 +307,15 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **Nothing moves under her finger:** what a reply adds to a screen that she can already use stands below everything there, in the order of the
   document too. A text that changes has the room of its longest one (`.room` in `styles.css`, and `<app-room>` for
   several texts). A button that says "Opening…" while it works keeps its size with `<app-busy-label>`.
-- **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
+- **A way out:** every screen except Today has `<app-back-link>` ("← Today") in its first row (`.top`), before the heading. An unfinished practice,
+  review or lesson too, without a question or a warning. The end of a practice, mock or lesson has buttons instead.
+- **The daily chest** has one row on Today (`Reward.status` in `today-entries.ts`): how it can be opened, the button, or what earns the next one.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
 - **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.bar`, `.steps` for the buttons at the bottom of a mock, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
-  looks like a quiet button, `.main` for a link that is the main button). The rest stays in the component. No CSS library.
+  looks like a quiet button, also with a drawing before its words, `.main` for a link that is the main button, `.choices` for a choice between a few
+  values, `.cards` for a list of cards that each open a page, `.result` for the card at the end of a practice, mock or lesson, `.message` for the words of
+  a screen that is loading, empty or failed). The puzzles of the lessons share `steps/puzzle-styles.ts`, and `steps/marks.ts` marks what she tried. The rest stays in the component. No CSS library.
 - **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
   is also wider without `.columns`.
 - **State of a mistake:** `<app-card-art>` in `mistakes/card-art.ts` draws it, always with its words. With the class `picture` it is the drawing of a

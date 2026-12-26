@@ -14,23 +14,25 @@ import { Theme } from './theme';
     @let state = session.state();
     @switch (state.status) {
       @case ('loading') {
-        <main class="screen">
-          <p role="status">Getting things ready…</p>
+        <main class="screen message">
           <app-card-art class="picture" />
+          <p role="status">Getting things ready…</p>
         </main>
       }
       @case ('signed-out') {
         <app-sign-in />
       }
       @case ('not-member') {
-        <main class="screen">
+        <main class="screen message">
+          <app-card-art class="picture" />
           <h1>This app is by invitation only</h1>
           <p>Your account works, but it has not been invited yet. Ask the owner to add you.</p>
           <app-sign-out-button />
         </main>
       }
       @case ('failed') {
-        <main class="screen">
+        <main class="screen message">
+          <app-card-art class="picture" />
           <h1>The app could not load</h1>
           <p>Nothing was lost. Check your connection and try again.</p>
           <button type="button" (click)="session.load()">Try again</button>
@@ -47,6 +49,10 @@ import { Theme } from './theme';
   styles: `
     .soft {
       overflow-wrap: anywhere;
+    }
+    app-sign-out-button {
+      justify-self: center;
+      justify-items: center;
     }
   `,
 })

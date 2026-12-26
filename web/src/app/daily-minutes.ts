@@ -1,32 +1,32 @@
-import { Component, computed, DestroyRef, inject, linkedSignal, output, signal } from '@angular/core';
-import { dailyChoices, planSize } from '../../../shared/plan';
-import type { Today } from '../../../shared/quiz';
+import { Component, computed, DestroyRef, inject, output, signal } from '@angular/core';
+import { dailyChoices } from '../../../shared/plan';
 import { Api } from './api';
-import { DayPlan } from './day-plan';
-import { explain, explanations, type Failure } from './failure';
+import { DayPlan, type Minutes } from './day-plan';
+import { type Failure, nextTries, whatNow } from './failure';
 import { Room } from './room';
 import { Session } from './session';
 
-type Choice = (typeof dailyChoices)[number];
-
-const line = 'A change also counts for today.';
+const line = 'A change also counts for today, and what you have done still counts.';
 const notSaved = (why: string) => `Your choice was not saved. ${why}`;
 
-/** How long she wants to practise each day. A tap saves at once, and the plan of today follows. */
+/** How long she wants to practise each day. A tap saves at once, and Today follows. */
 @Component({
   imports: [Room],
   selector: 'app-daily-minutes',
+  host: { class: 'panel' },
   template: `
-    <fieldset>
+    <fieldset class="choices">
       <legend>Minutes a day</legend>
-      @for (minutes of choices; track minutes) {
-        <label>
-          <input
-            type="radio" name="minutes" [value]="minutes" [checked]="checked() === minutes" (change)="choose(minutes)"
-          />
-          {{ minutes }}
-        </label>
-      }
+      <div>
+        @for (minutes of choices; track minutes) {
+          <label>
+            <input
+              type="radio" name="minutes" [value]="minutes" [checked]="checked() === minutes" (change)="choose(minutes)"
+            />
+            {{ minutes }}
+          </label>
+        }
+      </div>
     </fieldset>
     <app-room [texts]="texts" [problems]="problems">
       @if (failure(); as failure) {
@@ -37,25 +37,10 @@ const notSaved = (why: string) => `Your choice was not saved. ${why}`;
     </app-room>
   `,
   styles: `
-    /* As in the theme switch. */
-    fieldset {
-      display: flex;
-      flex-wrap: wrap;
-      column-gap: 1.25rem;
-      min-width: 0;
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    legend {
-      padding: 0;
-      font-weight: 650;
-    }
-    label {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      min-height: 3rem;
+    :host {
+      display: grid;
+      gap: 0.75rem;
+      padding: 1rem;
     }
   `,
 })
@@ -69,18 +54,12 @@ export class DailyMinutes {
   protected readonly choices = dailyChoices;
   protected readonly line = line;
   protected readonly texts = [line];
-  protected readonly problems = explanations.map(notSaved);
+  protected readonly problems = nextTries.map(notSaved);
   protected readonly failure = signal<Failure | null>(null);
 
-  /** What the server has, as far as this screen knows. Null if it can't tell, instead of a value that may be wrong. */
-  private readonly saved = linkedSignal<Today | null, Choice | null>({
-    source: this.plan.reply,
-    computation: (reply, before) =>
-      reply ? (dailyChoices.find((minutes) => planSize(minutes) === reply.plan.size) ?? null) : (before?.value ?? null),
-  });
   /** Her newest tap, or null when nothing is being saved. */
-  private readonly wanted = signal<Choice | null>(null);
-  protected readonly checked = computed(() => this.wanted() ?? this.saved());
+  private readonly wanted = signal<Minutes | null>(null);
+  protected readonly checked = computed(() => this.wanted() ?? this.plan.minutes());
   private gone = false;
 
   constructor() {
@@ -88,10 +67,10 @@ export class DailyMinutes {
   }
 
   protected reason(failure: Failure): string {
-    return notSaved(explain(failure));
+    return notSaved(whatNow(failure));
   }
 
-  protected async choose(minutes: Choice): Promise<void> {
+  protected async choose(minutes: Minutes): Promise<void> {
     const saving = this.wanted() !== null;
     this.wanted.set(minutes);
     this.tell(null);
@@ -99,13 +78,13 @@ export class DailyMinutes {
     if (!saving) await this.save(minutes);
   }
 
-  private async save(minutes: Choice): Promise<void> {
+  private async save(minutes: Minutes): Promise<void> {
     let changed = false;
     try {
-      for (let next: Choice | null = minutes; next !== null; ) {
-        const sent: Choice = next;
+      for (let next: Minutes | null = minutes; next !== null; ) {
+        const sent: Minutes = next;
         await this.api.changeMember({ dailyMinutes: sent });
-        this.saved.set(sent);
+        this.plan.minutes.set(sent);
         changed = true;
         const wanted = this.wanted();
         next = wanted === sent ? null : wanted;
@@ -115,8 +94,8 @@ export class DailyMinutes {
       if (failure && !this.gone) this.tell(failure);
     }
     this.wanted.set(null);
-    // Also if only an earlier one of several choices was saved, because the plan has that size now.
-    if (changed && !this.gone) void this.plan.load();
+    // Today asks for the plan when it opens. If she is back there already, it may have asked too early.
+    if (changed && this.gone) void this.plan.load();
   }
 
   private tell(failure: Failure | null): void {

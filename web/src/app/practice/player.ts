@@ -10,7 +10,7 @@ import { Failure } from '../failure';
 import { Moments } from '../moments';
 import { Question } from '../question/question';
 import { Session } from '../session';
-import { TodayLink } from '../today-link';
+import { BackLink } from '../back-link';
 import { Problem } from './problem';
 import { ReportProblem } from './report-problem';
 import { ResultPanel } from './result-panel';
@@ -24,13 +24,13 @@ const oneHour = 3_600_000;
  * is also in the address, and an answer on its way is kept in the browser, so a refresh loses nothing.
  */
 @Component({
-  imports: [BusyLabel, Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, TodayLink],
+  imports: [BusyLabel, Problem, Question, ReportProblem, ResultPanel, Results, RouterLink, BackLink],
   selector: 'app-player',
   template: `
     <main class="screen" [class.asking]="!results() && question()" [class.wide]="!results() && question()?.stimulus">
       @if (results(); as results) {
         <!-- A lesson is not finished yet, so it puts its way out here. -->
-        <ng-content select="app-today-link" />
+        <ng-content select="app-back-link" />
         <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null">{{ titleOf(results) }}</h1>
         @if (skipped()) {
           <p id="skipped" class="soft">That question was withdrawn, so it was skipped.</p>
@@ -48,11 +48,11 @@ const oneHour = 3_600_000;
           } @else {
             <a class="main" routerLink="/">Back to Today</a>
           }
-          <a routerLink="/mistakes">Mistake Notebook</a>
+          <a class="tile" routerLink="/mistakes">Mistake Notebook</a>
         </ng-content>
       } @else {
         <div class="top">
-          <app-today-link />
+          <app-back-link />
           @if (question()) {
             <h1 #heading tabindex="-1" [attr.aria-describedby]="skipped() ? 'skipped' : null"
               >Question {{ index() + 1 }} of {{ questions().length }}</h1>
@@ -159,6 +159,11 @@ const oneHour = 3_600_000;
       }
       .wide {
         width: min(100%, 72rem);
+      }
+    }
+    @media (min-width: 48rem) and (min-height: 45rem) {
+      main {
+        padding-top: 3rem;
       }
     }
     /* A text already says that these are busy, so they stay easy to read. */

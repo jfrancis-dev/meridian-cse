@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import type { TopicList } from '../../../../shared/quiz';
 import { Api } from '../api';
+import { BackLink } from '../back-link';
 import type { Failure } from '../failure';
 import { CardArt } from '../mistakes/card-art';
 import { Session } from '../session';
@@ -11,12 +11,12 @@ import { StartPractice } from './start-practice';
 type Topic = TopicList['topics'][number];
 
 @Component({
-  imports: [CardArt, Problem, RouterLink, StartPractice],
+  imports: [BackLink, CardArt, Problem, StartPractice],
   selector: 'app-topics',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1>Choose a topic</h1>
-      <a routerLink="/">Back to Today</a>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="load()">Try again</button>
@@ -25,12 +25,12 @@ type Topic = TopicList['topics'][number];
           <section [attr.aria-labelledby]="subtest.id">
             <h2 [id]="subtest.id">{{ subtest.name }}</h2>
             @for (topic of subtest.topics; track topic.id) {
-              <app-start-practice [topic]="topic.id" [label]="labelOf(topic)" />
+              <app-start-practice [topic]="topic.id" [label]="topic.name" [note]="noteOf(topic)" />
             }
           </section>
         } @empty {
-          <p role="status">Getting things ready…</p>
           <app-card-art class="picture" />
+          <p class="message" role="status">Getting things ready…</p>
         }
       }
     </main>
@@ -75,9 +75,9 @@ export class Topics {
     void this.load();
   }
 
-  /** The count never breaks over two lines. */
-  protected labelOf({ name, live }: Topic): string {
-    return `${name} (${live}\u00a0${live === 1 ? 'question' : 'questions'})`;
+  /** Only if a practice would be shorter than she expects. */
+  protected noteOf({ live }: Topic): string {
+    return live < 10 ? `${live} ${live === 1 ? 'question' : 'questions'}` : '';
   }
 
   protected async load(): Promise<void> {

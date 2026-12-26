@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { MistakeCard } from '../../../../../shared/mistakes';
 import { Api } from '../../api';
+import { BackLink } from '../../back-link';
 import type { Failure } from '../../failure';
 import { CardArt, stages } from '../../mistakes/card-art';
 import { Problem } from '../../practice/problem';
@@ -10,19 +11,32 @@ import { Session } from '../../session';
 
 /** Every mistake she has mastered, as a gold card. The more often she missed it, the finer the card. */
 @Component({
-  imports: [CardArt, Problem, RichText, RouterLink],
+  imports: [BackLink, CardArt, Problem, RichText, RouterLink],
   selector: 'app-cards',
   template: `
     <main class="screen columns">
+      <div class="top"><app-back-link /></div>
       <h1 #heading tabindex="-1">My cards</h1>
-      <a routerLink="/">Back to Today</a>
-      <p role="status">{{ summary() }}</p>
+      @if (!failure() && !inPlay()) {
+        <app-card-art class="picture" />
+      }
+      <p role="status" class="message" [class.visually-hidden]="inPlay()">{{ summary() }}</p>
       @if (failure(); as failure) {
         <app-problem [failure]="failure" />
         <button type="button" (click)="heading.focus(); load()">Try again</button>
-      } @else if (cards()) {
+      } @else if (inPlay(); as inPlay) {
+        <!-- The line above says it to a screen reader. -->
+        <div class="stages" aria-hidden="true">
+          @for (stage of inPlay; track stage.name) {
+            <div class="panel">
+              <app-card-art [stage]="$index" />
+              <span class="soft">{{ stage.name }}</span>
+              <strong>{{ stage.count }}</strong>
+            </div>
+          }
+        </div>
         @if (gold().length > 0) {
-          <ul>
+          <ul class="cards">
             @for (card of gold(); track card.questionId) {
               <li>
                 <a [routerLink]="['/mistakes', card.questionId]" [class]="'rare-' + card.stars.length">
@@ -40,38 +54,45 @@ import { Session } from '../../session';
             }
           </ul>
         } @else {
-          <p>Your gold cards will appear here. A card turns gold after 4 correct reviews in a row.</p>
+          <app-card-art class="picture" />
+          <p class="message">Your gold cards will appear here. A card turns gold after 4 correct reviews in a row.</p>
         }
-      }
-      @if (!failure() && gold().length === 0) {
-        <app-card-art class="picture" />
       }
     </main>
   `,
   styles: `
-    ul {
+    .stages {
       display: grid;
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 0.75rem;
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    }
+    .stages > div {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0 0.75rem;
+      padding: 0.625rem 0.75rem;
+      line-height: 1.25;
+    }
+    .stages app-card-art {
+      grid-row: 1 / span 2;
+      height: 2.75rem;
+    }
+    .stages .soft {
+      align-self: end;
+      overflow-wrap: anywhere;
+    }
+    .stages strong {
+      align-self: start;
+      font-variant-numeric: tabular-nums;
+    }
+    @media (min-width: 48rem) {
+      .stages {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     li a {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      align-content: start;
-      justify-self: stretch; /* newer browsers use it here too, and links are at the start */
-      gap: 0.5rem;
-      height: 100%;
-      padding: 1rem;
-      border: 1px solid var(--gold);
-      border-radius: 1rem;
-      background: var(--card);
-      color: var(--ink);
-      font-weight: 400;
-      overflow-wrap: anywhere;
-      text-decoration: none;
+      --edge: var(--gold);
     }
     li a.rare-2 {
       border-width: 3px;
@@ -84,9 +105,6 @@ import { Session } from '../../session';
       overflow: hidden;
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
-      text-decoration: underline;
-      text-decoration-color: var(--accent);
-      text-underline-offset: 0.2em;
     }
     .gold {
       display: flex;
@@ -113,14 +131,14 @@ export class Cards {
   protected readonly cards = signal<MistakeCard[] | null>(null);
   protected readonly failure = signal<Failure | null>(null);
 
+  /** How many cards in play stand at each stage. Null until the cards are there. */
+  protected readonly inPlay = computed(() => {
+    const learning = this.cards()?.filter((card) => card.state === 'learning');
+    return learning ? stages.map((name, streak) => ({ name, count: learning.filter((card) => card.streak === streak).length })) : null;
+  });
   protected readonly summary = computed(() => {
     if (this.failure()) return '';
-    const inPlay = this.cards()?.filter((card) => card.state === 'learning');
-    if (!inPlay) return 'Getting things ready…';
-    return stages
-      .map((name, streak) => `${name} ${inPlay.filter((card) => card.streak === streak).length}`)
-      .map((part) => part.replaceAll(' ', '\u00a0')) // a line breaks only between two of them
-      .join(' · ');
+    return this.inPlay()?.map(({ name, count }) => `${name} ${count}`).join(' · ') ?? 'Getting things ready…';
   });
   /** The rarest first. */
   protected readonly gold = computed(() =>

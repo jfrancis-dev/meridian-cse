@@ -1,5 +1,6 @@
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
@@ -76,15 +77,15 @@ const listed = (names: string[], word: 'and' | 'or') =>
   selector: 'app-venn',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
-    <div class="panel">
-      <h2>Facts</h2>
-      @for (fact of step().facts; track fact) {
-        <p>{{ fact }}</p>
-      }
-      <p><strong>Look for:</strong> {{ step().someone.text }}</p>
-    </div>
     <div class="halves">
       <div>
+        <div class="panel">
+          <h2>Facts</h2>
+          @for (fact of step().facts; track fact) {
+            <p>{{ fact }}</p>
+          }
+          <p><strong>Look for:</strong> {{ step().someone.text }}</p>
+        </div>
         <p>{{ inWords() }}</p>
         <div class="drawing" role="group" aria-label="Drawing">
           <svg viewBox="0 0 320 240" aria-hidden="true">
@@ -100,6 +101,7 @@ const listed = (names: string[], word: 'and' | 'or') =>
               type="button"
               class="quiet place"
               [class.found]="place.found"
+              [class.missed]="missed() === place.number"
               [style.left]="place.left"
               [style.top]="place.top"
               [attr.aria-label]="place.name"
@@ -118,7 +120,7 @@ const listed = (names: string[], word: 'and' | 'or') =>
           <p>Must it be true?</p>
           <div class="answers">
             @for (answer of answers; track answer.name) {
-              <button type="button" class="quiet" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
+              <button type="button" class="quiet" [class]="marks.of(answer.name)" [attr.aria-disabled]="judged()" (click)="judge(answer)">{{ answer.name }}</button>
             }
           </div>
         } @else {
@@ -148,8 +150,28 @@ const listed = (names: string[], word: 'and' | 'or') =>
         container-type: inline-size;
         position: relative;
         justify-self: center;
-        width: min(100%, 22rem);
+        width: min(100%, 18.5rem); /* below it the places would be too small to tap */
         aspect-ratio: 320 / 240;
+      }
+      @media (min-width: 48rem) {
+        .drawing {
+          width: min(100%, 26rem);
+        }
+      }
+      /* On a phone on its side the drawing and the answers fit only if the facts stand above both. */
+      @media (min-width: 48rem) and (max-height: 30rem) {
+        .halves > div:first-child {
+          display: contents;
+        }
+        .panel {
+          grid-column: 1 / -1;
+        }
+        .halves > div:last-child {
+          grid-area: 2 / 2 / span 2;
+        }
+        .drawing {
+          width: min(100%, 22rem);
+        }
       }
       svg {
         display: block;
@@ -182,7 +204,15 @@ const listed = (names: string[], word: 'and' | 'or') =>
         line-height: 1;
       }
       .place.found {
-        border: 4px solid var(--accent);
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--on-accent);
+        animation: hop 260ms ease-out;
+      }
+      .place.missed {
+        border-style: dashed;
+        border-color: var(--problem);
+        animation: dip 260ms ease-out;
       }
       /* The conclusions name the places, so they stay easy to read. */
       .place[aria-disabled='true'] {
@@ -237,10 +267,14 @@ export class Venn {
   protected readonly current = computed(() => this.step().conclusions[this.index()]!);
   /** True once she has said rightly if the current conclusion must be true. */
   protected readonly judged = signal(false);
+  protected readonly marks = new Marks<string>();
+  /** The wrong place that she tapped last. */
+  protected readonly missed = signal<number | null>(null);
   protected readonly reply = signal<Reply>([]);
 
   protected choose({ number, fits, found, feedback }: { number: number; fits: boolean; found: boolean; feedback: string }): void {
     if (found || this.allFound()) return;
+    this.missed.set(fits ? null : number);
     if (fits) this.found.update((numbers) => [...numbers, number]);
     const more = fits && !this.allFound() ? ' There is another place.' : '';
     this.answer(fits ? `✓ Place ${number} fits.` : `✗ Place ${number} does not fit.`, feedback + more);
@@ -255,6 +289,7 @@ export class Venn {
     if (this.judged()) return;
     const right = must === this.current().must;
     this.judged.set(right);
+    this.marks.set(name, right);
     this.answer(right ? `✓ ${name}.` : `✗ Not “${name}”.`, this.current().feedback);
   }
 
@@ -271,6 +306,8 @@ export class Venn {
   }
 
   private showCard(): void {
+    this.marks.clear();
+    this.missed.set(null);
     this.reply.set([]);
     afterNextRender(() => this.card()?.nativeElement.focus(), { injector: this.injector });
   }
