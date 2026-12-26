@@ -98,20 +98,20 @@ export const besideItsWord: readonly Step[] = [
         question: 'Ana bought rice and nothing else. Where is “only” clearest?',
         choices: [
           {
-            text: 'Before “Ana”',
+            text: 'Before Ana',
             right: false,
             feedback: 'That means that nobody else bought rice. It doesn’t say what else Ana bought.',
             line: ['Only Ana', 'bought', 'rice'],
           },
-          { text: 'Before “rice”', right: true, feedback: '“Only” points to “rice”: rice, and nothing else.', line: ['Ana', 'bought', 'only rice'] },
+          { text: 'Before rice', right: true, feedback: '“Only” points to “rice”: rice, and nothing else.', line: ['Ana', 'bought', 'only rice'] },
         ],
       },
       {
         question: 'Now say that nobody else bought rice. Where does “only” go?',
         choices: [
-          { text: 'Before “Ana”', right: true, feedback: '“Only” points to “Ana”: Ana, and nobody else.', line: ['Only Ana', 'bought', 'rice'] },
+          { text: 'Before Ana', right: true, feedback: '“Only” points to “Ana”: Ana, and nobody else.', line: ['Only Ana', 'bought', 'rice'] },
           {
-            text: 'Before “rice”',
+            text: 'Before rice',
             right: false,
             feedback: 'That means that she bought nothing else. Other people may have bought rice too.',
             line: ['Ana', 'bought', 'only rice'],

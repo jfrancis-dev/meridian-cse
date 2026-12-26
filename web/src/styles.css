@@ -338,7 +338,7 @@ a.tile {
 
 /* It must not cover what the keyboard reaches. */
 :root:has(.steps) {
-  scroll-padding-bottom: 6.75rem;
+  scroll-padding-bottom: 7.75rem; /* with text at 200% on a small phone its last button takes three lines */
 }
 
 /* A new screen moves the focus to its heading for screen readers. It is no control, so it shows no ring. */

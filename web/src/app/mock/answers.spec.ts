@@ -28,7 +28,7 @@ beforeEach(() => {
     if (url === '/api/auth/get-session') return Response.json({ token: 't' });
     asked.push(url);
     if (url === '/api/mocks/m-1/answers') return reply();
-    return Response.json({ error: 'unavailable', requestId: 'r-1' }, { status: 503 });
+    return Response.json({ error: 'invalid', requestId: 'r-1' }, { status: 400 }); // never tried again, which could reach the next test file
   });
 });
 afterEach(() => vi.unstubAllGlobals());
