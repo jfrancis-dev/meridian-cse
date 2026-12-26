@@ -224,7 +224,8 @@ export class Exam {
   private again = false;
   private tries = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private shownAt = 0;
+  /** Since when the time counts. Null while the app is hidden. */
+  private countsFrom: number | null = null;
   /** Her time on each question in this visit, and before it, in milliseconds. */
   private readonly spent = new Map<string, number>();
 
@@ -333,11 +334,8 @@ export class Exam {
 
   /** The page is visible again, or the connection is back. */
   protected look(): void {
-    if (document.visibilityState !== 'visible') {
-      this.countTime();
-      return;
-    }
-    this.shownAt = performance.now();
+    this.countTime();
+    if (document.visibilityState !== 'visible') return;
     if (this.place() === null || this.result()) return;
     if (this.over()) {
       void this.end();
@@ -402,8 +400,9 @@ export class Exam {
   /** Adds the time since the last call to the question on the screen, and gives her total on it. */
   private countTime(): number {
     const id = this.question()?.id;
-    const since = performance.now() - this.shownAt;
-    this.shownAt = performance.now();
+    const now = performance.now();
+    const since = now - (this.countsFrom ?? now);
+    this.countsFrom = document.visibilityState === 'visible' ? now : null;
     if (!id) return 0;
     const total = Math.round(Math.max(this.spent.get(id) ?? 0, this.entries()[id]?.ms ?? 0) + since);
     this.spent.set(id, total);
@@ -516,7 +515,7 @@ export class Exam {
     if (!this.over()) return;
     this.over.set(false);
     this.problem.set(null);
-    this.shownAt = performance.now();
+    this.countsFrom = document.visibilityState === 'visible' ? performance.now() : null;
     this.focusHeading();
     void this.save();
   }

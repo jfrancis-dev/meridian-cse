@@ -350,6 +350,20 @@ describe('saving', () => {
     expect([page.pressed(), page.said()[1]]).toEqual([[], 'Not saved. Please choose again.']);
   });
 
+  test('time with the app hidden does not count, also when the connection comes back meanwhile', async () => {
+    const page = await open('/mock/m-1?q=q-1');
+    await wait(5000);
+    await show(false);
+    await wait(10 * minute);
+    window.dispatchEvent(new Event('online'));
+    await wait(10 * minute);
+    await show(true);
+    await wait(3000);
+    await page.tap('Option 3');
+    expect(server.draft['q-1']!.ms).toBeGreaterThanOrEqual(8000);
+    expect(server.draft['q-1']!.ms).toBeLessThan(10_000);
+  });
+
   test('a load shows what another device did, and keeps the place when a question is withdrawn', async () => {
     const page = await open('/mock/m-1?q=q-2');
     server.draft['q-2'] = { chosen: 2, flagged: true, ms: 1, at: serverTime().toISOString() };
