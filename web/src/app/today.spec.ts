@@ -96,6 +96,24 @@ describe('Today has one filled button', () => {
     }
   });
 
+  test.each([
+    ['Start reviews (3 due)', 'unavailable', 'Something went wrong'], ['Start reviews (3 due)', 'not_found', 'There is nothing to review here'],
+    ['Take the starting test (40 questions)', 'unavailable', 'Something went wrong'],
+  ])('a failed "%s" (%s) says so in a room that was there before, and its code stands last', async (name, error, reason) => {
+    const page = await open(doneWith(3, { diagnostic: null }));
+    await vi.waitFor(() => expect(page.textsOf('.more button')).toHaveLength(2));
+    const button = [...page.element.querySelectorAll<HTMLButtonElement>('.more button')].find((b) => b.textContent!.includes(name))!;
+    const block = button.closest('.more > div')!;
+    const texts = [...block.querySelectorAll<HTMLElement>('.room > .bold[data-longest]')].map((e) => e.dataset['longest']!);
+    expect(texts.some((text) => text.startsWith(reason))).toBe(true);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ error, requestId: 'r-9' }, { status: 503 }));
+    button.click();
+    await vi.waitFor(() => expect(block.querySelector('[role=alert]')?.textContent).toContain(reason));
+    expect(block.querySelector('[role=alert]')!.parentElement!.matches('app-room')).toBe(true);
+    expect(page.element.querySelector('.more > :last-child')!.textContent).toContain('r-9');
+    expect(block.textContent).not.toContain('r-9');
+  });
+
   test('and no reviews after the plan if none are due', async () => {
     const page = await open(doneWith(0, { open: null }));
     await vi.waitFor(() => expect(page.textsOf('.done')).toHaveLength(1));

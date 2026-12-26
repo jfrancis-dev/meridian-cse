@@ -2,7 +2,7 @@ import { Component, computed, DestroyRef, inject, input, output, signal } from '
 import { diagnosticSize } from '../../../../shared/picking';
 import type { NewSession } from '../../../../shared/quiz';
 import { BusyLabel } from '../busy-label';
-import type { Failure } from '../failure';
+import { type Failure, nothingToReview } from '../failure';
 import { Opening } from './opening';
 import { Problem } from './problem';
 
@@ -19,7 +19,7 @@ import { Problem } from './problem';
     </button>
     @if (silent() ? null : failure(); as failure) {
       @if (kind() === 'review' && failure.code === 'not_found') {
-        <p class="problem" role="alert">There is nothing to review here any more.</p>
+        <p class="problem" role="alert">{{ nothingToReview }}</p>
       } @else {
         <app-problem [failure]="failure" />
       }
@@ -46,6 +46,7 @@ export class StartPractice {
 
   /** The same for every try. */
   private readonly id = crypto.randomUUID();
+  protected readonly nothingToReview = nothingToReview;
   protected readonly opening = inject(Opening);
   protected readonly busy = computed(() => this.opening.id() === this.id);
   protected readonly failure = signal<Failure | null>(null);

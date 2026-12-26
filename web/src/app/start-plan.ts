@@ -6,7 +6,7 @@ import { minutesFor, type Step } from '../../../shared/plan';
 import type { NewSession } from '../../../shared/quiz';
 import { BusyLabel } from './busy-label';
 import { DayPlan } from './day-plan';
-import { explain, explanations, Failure } from './failure';
+import { explain, explanations, Failure, nothingToReview } from './failure';
 import { Opening } from './practice/opening';
 import { Room } from './room';
 import { injectReward } from './today-entries';
@@ -176,7 +176,6 @@ export class StartPlan {
   }
 }
 
-const nothingToReview = 'There is nothing to review here any more.';
 /** The longest line below the button. */
 const noPlan =
   "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";

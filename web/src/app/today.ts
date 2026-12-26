@@ -1,9 +1,11 @@
 import { DatePipe, NgComponentOutlet } from '@angular/common';
-import { Component, computed, DestroyRef, inject, linkedSignal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, linkedSignal, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Step } from '../../../shared/plan';
 import type { Today as TodayReply } from '../../../shared/quiz';
 import { DayPlan } from './day-plan';
+import type { Failure } from './failure';
+import { PractiseTopic } from './practice/practise-topic';
 import { StartPractice } from './practice/start-practice';
 import { Session } from './session';
 import { SignOutButton } from './sign-out-button';
@@ -19,7 +21,7 @@ interface Shown {
 const nothing: Shown = { reply: null, step: null };
 
 @Component({
-  imports: [DatePipe, NgComponentOutlet, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
+  imports: [DatePipe, NgComponentOutlet, PractiseTopic, RouterLink, SignOutButton, StartPlan, StartPractice, ThemeSwitch],
   selector: 'app-today',
   // Or a tab that stayed open overnight would still show the plan of yesterday.
   host: { '(document:visibilitychange)': 'look()' },
@@ -57,7 +59,11 @@ const nothing: Shown = { reply: null, step: null };
               <ng-container [ngComponentOutlet]="reward.content" />
             }
             @if (step === 'done' && today.due > 0) {
-              <div><app-start-practice kind="review" [quiet]="true" [label]="'Start reviews (' + today.due + ' due)'" /></div>
+              <div>
+                <app-practise-topic
+                  kind="review" [label]="'Start reviews (' + today.due + ' due)'" line="Up to 10 at a time." (failed)="keepCode($event)"
+                />
+              </div>
             }
             @if (step !== 'continue' && today.open; as open) {
               <div>
@@ -69,8 +75,10 @@ const nothing: Shown = { reply: null, step: null };
             @if (step !== 'diagnostic') {
               @if (today.diagnostic === null) {
                 <div>
-                  <app-start-practice kind="diagnostic" [quiet]="true" label="Take the starting test (40 questions)" />
-                  <p class="soft">It takes about an hour. You can stop at any time and continue later.</p>
+                  <app-practise-topic
+                    kind="diagnostic" label="Take the starting test (40 questions)"
+                    line="It takes about an hour. You can stop at any time and continue later." (failed)="keepCode($event)"
+                  />
                 </div>
               } @else if (today.diagnostic?.finished === false) {
                 <div>
@@ -81,8 +89,10 @@ const nothing: Shown = { reply: null, step: null };
               }
             }
           }
-          @if (main.code(); as id) {
-            <div><p class="soft code">If it keeps happening, send this code: {{ id }}</p></div>
+          @for (id of [main.code(), code()]; track $index) {
+            @if (id) {
+              <div><p class="soft code">If it keeps happening, send this code: {{ id }}</p></div>
+            }
           }
         </div>
       </main>
@@ -135,9 +145,16 @@ export class Today {
     return state.status === 'ready' ? state.me : null;
   });
 
+  /** The code of a start in the block below that failed. It stands last, where it moves nothing. */
+  protected readonly code = signal<string | null>(null);
+
   constructor() {
     this.plan.open();
     inject(DestroyRef).onDestroy(() => this.plan.close());
+  }
+
+  protected keepCode(failure: Failure | null): void {
+    this.code.set(failure?.requestId ?? null);
   }
 
   protected look(): void {

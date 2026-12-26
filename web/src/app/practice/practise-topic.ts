@@ -1,11 +1,11 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import type { NewSession } from '../../../../shared/quiz';
-import { explain, explanations, type Failure } from '../failure';
+import { explain, explanations, type Failure, nothingToReview } from '../failure';
 import { Room } from '../room';
 import { StartPractice } from './start-practice';
 
 /**
- * Starts a practice, in one topic or mixed, or a boss, with a line about it. If that fails, the reason takes the place of
+ * Starts a practice, in one topic or mixed, reviews, the starting test or a boss, with a line about it. If that fails, the reason takes the place of
  * the line, so nothing moves.
  */
 @Component({
@@ -18,7 +18,7 @@ import { StartPractice } from './start-practice';
     <!-- The line can be bold too. -->
     <app-room [problems]="texts()">
       @if (failure(); as failure) {
-        <p class="problem" role="alert">{{ explain(failure) }}</p>
+        <p class="problem" role="alert">{{ reason(failure) }}</p>
       } @else {
         <p class="soft" [class.gold]="gold()">{{ line() }}</p>
       }
@@ -52,9 +52,12 @@ export class PractiseTopic {
   /** As in `StartPractice`. */
   readonly failed = output<Failure | null>();
 
-  protected readonly explain = explain;
-  protected readonly texts = computed(() => [this.line(), ...explanations]);
+  protected readonly texts = computed(() => [this.line(), ...explanations, ...(this.kind() === 'review' ? [nothingToReview] : [])]);
   protected readonly failure = signal<Failure | null>(null);
+
+  protected reason(failure: Failure): string {
+    return this.kind() === 'review' && failure.code === 'not_found' ? nothingToReview : explain(failure);
+  }
 
   protected tell(failure: Failure | null): void {
     this.failure.set(failure);
