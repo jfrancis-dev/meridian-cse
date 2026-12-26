@@ -17,14 +17,20 @@ const isPair = (text: string) => /^[^\s:][^:]* : [^\s:][^:]*$/.test(text);
 const isChoice = (choices: { text: string }[], right: number, most = 3) =>
   choices.length >= 2 && choices.length <= most && new Set(choices.map(({ text }) => text)).size === choices.length && right === 1;
 
+/** General Information: every fact in a lesson needs an official source. */
+const needSources = ['constitution', 'ra-6713', 'human-rights', 'environment'];
+
 /** What is wrong with a lesson (PLAN section 7). */
-function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[]): string[] {
+function problemsIn({ slug, topic, skills, minutes }: LessonInfo, steps: readonly Step[]): string[] {
   const problems: string[] = [];
-  const check = (good: boolean, problem: string) => good || problems.push(problem);
+  const check = (good: unknown, problem: string) => good || problems.push(problem);
   check(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) && slug.length <= 100, 'slug');
   check(minutes >= 5 && minutes <= 8, 'minutes');
   check(steps.length <= 100, 'too many steps');
   check(steps.at(-1)?.kind === 'recap' && steps.filter((s) => s.kind === 'recap').length === 1, 'recap');
+  const sources = steps.flatMap((step) => (step.kind === 'recap' ? (step.sources ?? []) : []));
+  check(!needSources.includes(topic) || sources.length > 0, 'no source');
+  check(sources.every(({ title, url, locator }) => title.trim() && locator.trim() && /^https:\/\/\S+$/.test(url)), 'source');
   for (const [index, step] of steps.entries()) {
     const name = `step ${index + 1}`;
     for (const text of textsIn(step)) check(text.trim() !== '' && wordsIn(text) <= 40, `${name}: text`);
@@ -109,6 +115,19 @@ function problemsIn({ slug, skills, minutes }: LessonInfo, steps: readonly Step[
         check(isChoice(named, choices.filter(({ right }) => right).length, 4), `${name}: one right choice`);
         for (const choice of choices)
           check(wordsIn(`${question} ${'at' in choice ? text[choice.at] : choice.text} ${choice.feedback}`) <= 40, `${name}: choice`);
+      }
+    }
+    if (step.kind === 'scenario') {
+      const { prompt, facts, asks } = step;
+      const now = facts.map(({ text }) => text);
+      check(facts.length >= 2 && facts.length <= 4 && new Set(facts.map(({ name }) => name)).size === facts.length, `${name}: facts`);
+      check(wordsIn(`${prompt} ${facts.map(({ name, text }) => `${name} ${text}`).join(' ')}`) <= 40, `${name}: scenario`);
+      check(!asks[0]?.change && asks.some(({ change }) => change), `${name}: when it changes`);
+      for (const { question, change, choices } of asks) {
+        check(!change || (now[change.fact] !== undefined && now[change.fact] !== change.text), `${name}: change`);
+        if (change) now[change.fact] = change.text;
+        check(isChoice(choices, choices.filter(({ right }) => right).length), `${name}: one right choice`);
+        for (const { text, feedback } of choices) check(wordsIn(`${question} ${text} ${feedback}`) <= 40, `${name}: choice`);
       }
     }
     if (step.kind !== 'sorter') continue;
@@ -231,6 +250,18 @@ test('the rules find a bad lesson', () => {
       kind: 'highlight', prompt: 'P', text: ['1', '2', '3', '4', '5'],
       asks: [{ question: 'Q', choices: [0, 1, 2, 3, 4].map((at) => ({ at, right: at === 0, feedback: 'F' })) }],
     },
+    {
+      kind: 'scenario', prompt: 'word '.repeat(37), facts: [{ name: 'Same', text: 'One' }, { name: 'Same', text: 'Two' }],
+      asks: [
+        { question: 'Q', change: { fact: 0, text: 'New' }, choices: [{ text: 'A', right: true, feedback: 'F' }, { text: 'A', right: false, feedback: 'F' }] },
+        { question: 'word '.repeat(20), change: { fact: 0, text: 'New' }, choices: [{ text: 'A', right: true, feedback: 'word '.repeat(20) }, { text: 'B', right: false, feedback: 'F' }] },
+        { question: 'Q', change: { fact: 2, text: 'New' }, choices: [1, 2, 3, 4].map((n) => ({ text: `${n}`, right: n === 1, feedback: 'F' })) },
+      ],
+    },
+    {
+      kind: 'scenario', prompt: 'P', facts: [{ name: 'A', text: 'One' }],
+      asks: [{ question: 'Q', choices: [{ text: 'A', right: true, feedback: 'F' }, { text: 'B', right: false, feedback: 'F' }] }],
+    },
   ];
   expect(problemsIn(bad, steps)).toEqual([
     'slug', 'minutes', 'recap', 'step 1: text', 'step 2: practice', 'step 3: text', 'step 3: item is one word', 'step 3: bucket',
@@ -248,5 +279,17 @@ test('the rules find a bad lesson', () => {
     'step 19: order', 'step 19: each number once', 'step 19: one right choice',
     'step 20: highlight', 'step 20: no place in the first question', 'step 20: one right choice', 'step 20: place', 'step 20: one right choice', 'step 20: choice',
     'step 21: one right choice',
+    'step 22: facts', 'step 22: scenario', 'step 22: when it changes', 'step 22: one right choice', 'step 22: change', 'step 22: choice', 'step 22: change', 'step 22: one right choice',
+    'step 23: facts', 'step 23: when it changes',
   ]);
+});
+
+test.each(needSources)('the rules find a lesson in %s without an official source', (topic) => {
+  const lesson: LessonInfo = { slug: 'good', topic, skills: ['a'], title: 'T', minutes: 8 };
+  const source = { title: 'Law', url: 'https://example.com/law', locator: 'Section 1' };
+  const problemsWith = (sources?: (typeof source)[]) => problemsIn(lesson, [{ kind: 'recap', text: 'T', ...(sources && { sources }) }]);
+  expect(problemsWith([source])).toEqual([]);
+  expect([problemsWith(), problemsWith([])]).toEqual([['no source'], ['no source']]);
+  for (const wrong of [{ url: 'http://example.com/law' }, { title: ' ' }, { locator: ' ' }])
+    expect(problemsWith([source, { ...source, ...wrong }])).toContain('source');
 });

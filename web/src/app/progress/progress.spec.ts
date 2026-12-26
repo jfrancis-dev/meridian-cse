@@ -163,6 +163,8 @@ test.each([
   ['Word meaning', 'Lesson: Let the sentence prove it', '/lessons/sentence-proves'],
   ['Error recognition', 'Lesson: Find the real subject', '/lessons/real-subject'],
   ['Reading comprehension', 'Lesson: Point to the proof', '/lessons/point-to-proof'],
+  ['Constitution', 'Lesson: What stops under martial law?', '/lessons/martial-law'],
+  ['RA 6713', 'Lesson: A gift by any other name', '/lessons/gift-or-favor'],
 ])('the topic %s leads to its lesson', async (name, lesson, address) => {
   reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted(name, 0), { missed: false })] }] });
   const page = await loaded();

@@ -49,7 +49,7 @@ beforeEach(() => {
       return Response.json(server.sessions.get(id));
     },
     topics: () => {
-      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'] };
+      const skillsOf = { assumptions: ['conclusion-must', 'assumption-find'], 'word-analogy': ['analogy-worker', 'analogy-cause', 'analogy-degree'], logic: ['logic-syllogism', 'logic-conditional'], 'basic-operations': ['operations-fraction'], 'word-problems': ['problems-percent'], 'number-sequence': ['sequence-changing'], 'data-interpretation': ['data-percent'], 'sentence-completion': ['completion-transition'], 'sentence-structure': ['structure-modifier'], 'paragraph-organization': ['organize-order'], 'word-meaning': ['meaning-context'], 'error-recognition': ['error-agreement'], 'reading-comprehension': ['reading-inference'], constitution: ['constitution-president'], 'ra-6713': ['ethics-gifts'] };
       const topics = Object.entries(skillsOf).map(([id, skills]) => ({ id, skills: skills.map((id) => ({ id, live: server.live })) }));
       return Response.json({ topics });
     },
@@ -618,6 +618,68 @@ test('"Find the link before the word" is finished by clicks, and a refresh retur
   expect(refreshed).toBe(3);
   expect(saves().at(-1)).toEqual({ step: 0, completed: true });
   expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+});
+
+test.each(['martial-law', 'gift-or-favor'] as const)('%s is finished by clicks, a refresh returns to the same step, and it ends with its sources', async (slug) => {
+  const address = `/lessons/${slug}`;
+  const steps = contents[slug];
+  const page = await open(address);
+  const refresh = async () => {
+    await page.harness.navigateByUrl('/lessons');
+    await page.harness.navigateByUrl(address);
+  };
+  const says = (text: string) => vi.waitFor(() => expect(page.element.textContent).toContain(text));
+  for (const [index, step] of steps.entries()) {
+    if (step.kind === 'practice') {
+      await page.shows('Question 1 of 3');
+      const { id, skill, count } = starts().at(-1)!;
+      expect([skill, count]).toEqual([step.skill, step.count]);
+      server.sessions.set(id, { ...quiz(id), finishedAt: '2027-01-05T00:00:00.000Z' });
+      await refresh();
+      await page.shows('You got 2 of 3');
+      expect(starts().at(-1)!.id).toBe(id);
+      await page.press('Continue');
+      continue;
+    }
+    const title = `Step ${index + 1} of ${steps.length}`;
+    await page.shows(title);
+    if (step.kind === 'scenario' || step.kind === 'sorter') {
+      /** For each part its name, the right answer and the button to the next one. */
+      const parts = step.kind === 'sorter'
+        ? step.items.map(({ bucket }) => [step.item!, step.buckets[bucket]!, `Next ${step.item!.toLowerCase()}`] as const)
+        : step.asks.map(({ choices }) => ['Part', choices.find(({ right }) => right)!.text, 'Next part'] as const);
+      const answer = async (n: number) => {
+        const [name, right, next] = parts[n]!;
+        await says(`${name} ${n + 1} of ${parts.length}`);
+        await page.press(right);
+        await page.press(n < parts.length - 1 ? next : 'Continue');
+      };
+      await answer(0);
+      await says(`${parts[1]![0]} 2 of ${parts.length}`);
+      await refresh();
+      await page.shows(title);
+      for (const n of parts.keys()) await answer(n);
+    } else if (step.kind === 'recap') {
+      const links = [...page.element.querySelectorAll<HTMLAnchorElement>('app-recap a')];
+      expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.target, a.rel])).toEqual(
+        step.sources!.map(({ title, url }) => [title, url, '_blank', 'noopener']),
+      );
+      expect(links.map((a) => a.parentElement!.textContent.trim())).toEqual(step.sources!.map(({ title, locator }) => `Source: ${title}, ${locator}`));
+      await page.press('Finish lesson');
+    } else await page.press('Continue');
+  }
+  await page.shows('Lesson finished');
+  const practices = steps.filter(({ kind }) => kind === 'practice');
+  expect(new Set(starts().map(({ id }) => id)).size).toBe(practices.length); // each practice has its own questions
+  expect(saves().at(-1)).toEqual({ step: 0, completed: true });
+  expect(moments.filter((kind) => kind === 'lessonDone')).toHaveLength(1);
+});
+
+test('a lesson without sources ends with its text alone', async () => {
+  const page = await openAt(6);
+  await page.shows('Step 7 of 7');
+  expect(page.element.querySelector('app-recap')!.textContent).not.toContain('Source');
+  expect(page.element.querySelectorAll('app-recap :is(a, .soft)')).toHaveLength(0);
 });
 
 test('with too few questions for its first practice, "Which way does it run?" still has its second', async () => {

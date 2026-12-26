@@ -52,6 +52,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
         { id: 'word-meaning', skills: [{ id: 'meaning-context', live: 10 }] },
         { id: 'error-recognition', skills: [{ id: 'error-agreement', live: 10 }] },
         { id: 'reading-comprehension', skills: [{ id: 'reading-inference', live: 10 }] },
+        { id: 'constitution', skills: [{ id: 'constitution-president', live: 10 }] },
+        { id: 'ra-6713', skills: [{ id: 'ethics-gifts', live: 10 }] },
         { id: 'word-analogy', skills: ['analogy-worker', 'analogy-cause', 'analogy-degree'].map((id) => ({ id, live: 10 })) },
       ],
     },
@@ -1053,8 +1055,8 @@ const brokenCells = (page: Page) =>
     }).map((cell) => cell.textContent),
   );
 
-/** A step with bars, with gaps or with an order: each has a drawing beside its questions. */
-const barsStep = (page: Page) => page.locator('app-bars, app-gaps, app-order');
+/** A step with bars, with gaps, with an order or with a case: each has a panel beside its questions. */
+const barsStep = (page: Page) => page.locator('app-bars, app-gaps, app-order, app-scenario');
 const barsReply = (page: Page) => barsStep(page).getByRole('status');
 /** The choices of each question, by step. The right one is the last here. */
 const pieces: Record<number, string[][]> = {
@@ -1090,7 +1092,7 @@ const barsParts = (page: Page) =>
       isBeside: drawing.right <= card.left,
       after: { top: after.top, bottom: after.bottom },
       // In the layout, because a button that was tapped is still moving back.
-      places: [...root.querySelectorAll<HTMLElement>('.given, .answers button')].map((button) => {
+      places: [...root.querySelectorAll<HTMLElement>('.given, .fact, .answers button')].map((button) => {
         let [x, y] = [0, 0];
         for (let at: HTMLElement | null = button; at; at = at.offsetParent as HTMLElement | null) [x, y] = [x + at.offsetLeft, y + at.offsetTop];
         return [x, y, button.offsetWidth, button.offsetHeight].join(' ');
@@ -1291,6 +1293,42 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390
       await solveBars(page, asks, false, size === 100 ? barsFit : largeBarsFit);
       expect((await barsParts(page)).isBeside).toBe(width >= 768);
       const { faint, small, faintBorders } = await measure(page, 'app-order');
+      expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
+    }
+  });
+
+/** The first case of two lessons. The right choice of each question is the last here. */
+const cases: Record<string, string[][]> = {
+  'martial-law': [['Yes', 'No'], ['No', 'Yes'], ['Yes', 'No']],
+  'gift-or-favor': [['Yes', 'No'], ['Yes', 'No'], ['No', 'Yes']],
+};
+/** Where the facts and the card stand on the page, and how large each fact is. */
+const factsAndCard = (page: Page) =>
+  page.locator('app-scenario').evaluate((root) =>
+    [...root.querySelectorAll('.fact, .card')].map((e) => {
+      const { left, top, width, height } = e.getBoundingClientRect();
+      const isFact = e.classList.contains('fact');
+      return [left + scrollX, top + scrollY, width, ...(isFact ? [height] : [])].map(Math.round).join(' ');
+    }),
+  );
+
+for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390, 100]] as const)
+  test(`a case fits with its questions, and no fact moves when one changes, at ${width}px, with text at ${size}%`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height });
+    for (const [lesson, asks] of Object.entries(cases)) {
+      await stub(page, 2, lesson); // the newest stub answers
+      await open(page, 'Step 3 of 8', `/lessons/${lesson}`);
+      await page.addStyleTag({ content: `:root { font-size: ${size}% !important }` });
+      await expect(page.locator('app-scenario .fact')).toHaveCount(3);
+      const first = await factsAndCard(page);
+      await solveBars(page, asks, false, async () => {
+        await (size === 100 ? barsFit : largeBarsFit)(page);
+        expect(await factsAndCard(page)).toEqual(first);
+      });
+      await expect(page.locator('app-scenario .fact', { hasText: '(changed)' })).toHaveCount(1);
+      expect((await barsParts(page)).isBeside).toBe(width >= 768);
+      const { faint, small, faintBorders } = await measure(page, 'app-scenario');
       expect({ faint, small, faintBorders }).toEqual({ faint: [], small: [], faintBorders: [] });
     }
   });

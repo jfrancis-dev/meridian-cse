@@ -3,12 +3,14 @@ import type { Step } from '../app/lessons/step-kinds';
 import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
 import { sameSizePieces } from './basic-operations/same-size-pieces';
+import { martialLaw } from './constitution/martial-law';
 import { jumpOrPercent } from './data-interpretation/jump-or-percent';
 import { realSubject } from './error-recognition/real-subject';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
 import { lookAtGaps } from './number-sequence/look-at-gaps';
 import { whoIsShe } from './paragraph-organization/who-is-she';
+import { giftOrFavor } from './ra-6713/gift-or-favor';
 import { pointToProof } from './reading-comprehension/point-to-proof';
 import { linkFirst } from './sentence-completion/link-first';
 import { besideItsWord } from './sentence-structure/beside-its-word';
@@ -35,4 +37,6 @@ export const contents: Record<LessonSlug, readonly Step[]> = {
   'sentence-proves': sentenceProves,
   'real-subject': realSubject,
   'point-to-proof': pointToProof,
+  'martial-law': martialLaw,
+  'gift-or-favor': giftOrFavor,
 };

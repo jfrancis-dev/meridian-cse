@@ -1,4 +1,4 @@
-import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, model, output, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
 import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
@@ -46,7 +46,8 @@ export class Asks {
   private readonly card = viewChild.required<ElementRef<HTMLElement>>('card');
   private readonly after = viewChild.required<ElementRef<HTMLElement>>('after');
 
-  protected readonly index = signal(0);
+  /** The place of the current question. A step can bind it, because nothing else tells it that the next part began. */
+  readonly index = model(0);
   protected readonly current = computed(() => this.asks()[this.index()]!);
   /** True once she has found the right choice of the current question. */
   protected readonly found = signal(false);

@@ -35,6 +35,8 @@ interface Stub {
   /** Answers one tap on an option. */
   answer: () => Promise<{ status?: number; json: unknown }>;
   mistakes: MistakeList;
+  /** The lesson that she has begun, and its step. */
+  lesson: string;
   step: number;
 }
 async function stub(page: Page): Promise<Stub> {
@@ -44,6 +46,7 @@ async function stub(page: Page): Promise<Stub> {
     quiz: { id: crypto.randomUUID(), kind: 'practice', finishedAt: null, feedback: {}, questions: [questionOf(passage), questionOf(table), questionOf(null)] },
     answer: async () => ({ json: right }),
     mistakes: { due: 5, topics: [{ id: 'logic', name: 'Logic', skills: [{ id: 'x', name: 'Assumptions' }] }], mistakes },
+    lesson: 'must-be-true',
     step: 0,
   };
   const topic = { id: 'assumptions', name: 'Assumptions', subtest: { id: 's', name: 'Analytical' }, live: 100, attempts: 0, accuracy: null };
@@ -51,11 +54,11 @@ async function stub(page: Page): Promise<Stub> {
     ['/api/auth/get-session', () => ({ json: { token: server.token } })],
     ['/api/me', () => server.me],
     ['/api/today', () => ({ json: { open: { id: server.quiz.id, answered: 1, total: 3 }, due: 5, plan: { size: 20, left: 20, lessonDone: true } } })],
-    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference'].map((id) => ({ id, live: 10 })) }] } })],
+    ['/api/topics', () => ({ json: { topics: [{ ...topic, skills: ['conclusion-must', 'analogy-worker', 'analogy-cause', 'analogy-degree', 'logic-syllogism', 'logic-conditional', 'operations-fraction', 'problems-percent', 'sequence-changing', 'data-percent', 'completion-transition', 'structure-modifier', 'organize-order', 'meaning-context', 'error-agreement', 'reading-inference', 'constitution-president', 'ethics-gifts'].map((id) => ({ id, live: 10 })) }] } })],
     ['/api/progress', () => ({ json: progress })],
     ['/api/mocks', () => ({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true } })],
     ['/api/path', () => ({ json: path })],
-    ['/api/lessons', () => ({ json: { lessons: [{ slug: 'must-be-true', step: server.step, completed: false }] } })],
+    ['/api/lessons', () => ({ json: { lessons: [{ slug: server.lesson, step: server.step, completed: false }] } })],
     ['/api/mistakes', () => ({ json: server.mistakes })],
     ['/api/mistakes/*', () => ({ json: detail })],
     ['/api/sessions', () => ({ json: server.quiz })],
@@ -261,7 +264,15 @@ test('every screen can be read and fits, in light and dark, at 375 and 1366px, a
   }
   await expect(page.locator('app-highlight .marked')).toHaveText(/Marked:/);
   await check('lesson-highlight');
-  server.step = 6;
+  [server.lesson, server.step] = ['martial-law', 2];
+  await page.goto('/lessons/martial-law');
+  for (const name of ['No', 'Next part']) {
+    await button(page, name).tap();
+    await look(page);
+  }
+  await expect(page.locator('app-scenario .changed .fact')).toHaveText('What happened (changed): Armed rebels took two towns');
+  await check('lesson-scenario');
+  [server.lesson, server.step] = ['must-be-true', 6];
   await show('/lessons/must-be-true', 'Step 7 of 7', 'lesson-recap');
   await button(page, 'Finish lesson').tap();
   await expect(heading(page)).toHaveText('Lesson finished');
