@@ -258,6 +258,13 @@ test.concurrent('the end grades what was saved, once and all or nothing, also da
   expect(await app.load(id)).toMatchObject({ questions: [], draft: {}, result });
   expect(await app.list()).toMatchObject({ open: null, last: { id, correct: 3, total: 49 } });
   expect(await mockXp(ender)).toEqual([{ ref: id, xp: 100 }]);
+  // A blank question that is withdrawn after the end changes nothing any more.
+  await owner.query(
+    `update learner.sessions set items = replace(items::text, $2, $3)::jsonb, draft = replace(draft::text, $2, $3)::jsonb where id = $1`,
+    [id, questions[10]!.id, randomUUID()],
+  );
+  expect(await app.load(id)).toMatchObject({ result });
+  expect((await app.list()).last).toEqual({ id, correct: 3, total: 49 });
   expect(await refusal(await app.draft(id, { questionId: right, chosen: 1, ms: 1, at }))).toEqual([409, 'session_finished']);
 
   const saved = await owner.query<{ id: string; chosen: number; correct: boolean; ms: number; at: Date }>(

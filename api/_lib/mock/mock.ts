@@ -18,8 +18,9 @@ const questionsOf = `jsonb_array_elements(x.items) i
 /** What she did with question `i`, or null. */
 const entry = `x.draft->(i->>'question_id')`;
 
-/** A question that was withdrawn before it had an answer doesn't count. */
-const total = `count(*) filter (where a.id is not null or v.question_id is not null)::int as total`;
+/** Not one that was withdrawn before the end. After it, `draft` has an entry for each question that counted (`finishMock`). */
+const total = `count(*) filter (where case when x.finished_at is null then v.question_id is not null
+  else x.draft ? (i->>'question_id') end)::int as total`;
 
 /** Her open mock, if there is one, or else a new one. So the reply may have another id than the request. */
 export async function startMock(
@@ -118,7 +119,14 @@ export async function finishMock(tx: pg.PoolClient, userId: string, id: string, 
     );
     await gradeAnswers(tx, userId, id, rows.map((row) => ({ ...row, id: randomUUID() })), now);
     if (rows.length > 0) await award(tx, userId, 'mock', id, now);
-    await tx.query('update learner.sessions set finished_at = $3 where id = $1 and user_id = $2', [id, userId, now]);
+    // From now on `draft` says which questions counted: null for one without a change. So a later withdrawal changes no result.
+    await tx.query(
+      `update learner.sessions x set finished_at = $3, draft = (
+         select coalesce(jsonb_object_agg(v.question_id, ${entry}), '{}') from jsonb_array_elements(x.items) i
+         join public.question_versions v on v.question_id = (i->>'question_id')::uuid and v.version = (i->>'version')::int)
+       where x.id = $1 and x.user_id = $2`,
+      [id, userId, now],
+    );
   }
   return resultOf(tx, userId, id);
 }
