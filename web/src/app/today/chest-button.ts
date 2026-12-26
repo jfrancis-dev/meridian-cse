@@ -9,7 +9,7 @@ import { Chest } from './chest';
   template: `
     @if (chest.offers() === 'open') {
       <button type="button" class="open" [attr.aria-disabled]="chest.busy()" (click)="chest.open()">
-        <svg viewBox="0 0 48 48" aria-hidden="true">
+        <svg viewBox="0 0 48 48" preserveAspectRatio="xMinYMid" aria-hidden="true">
           <path d="M9 22h30v20H9z" />
           <g class="lid"><path d="M6 14h36v8H6zM24 14c-4-9-13-9-12-3 1 3 6 3 12 3zm0 0c4-9 13-9 12-3-1 3-6 3-12 3z" /></g>
           <path d="M24 22v20" />
@@ -28,15 +28,19 @@ import { Chest } from './chest';
     }
     .open {
       display: flex;
-      flex-wrap: wrap; /* with very large text, and then it still fits the room of the main button */
       align-items: center;
       justify-content: center;
-      gap: 0 0.75rem;
       font-size: 1.125rem;
     }
-    svg {
+    /* With very large text the words need the whole width. The drawing then gives way, or the button would be higher than
+       the room of the main button, and move what is below. */
+    app-busy-label {
       flex: none;
-      width: 2.25rem;
+      max-width: 100%;
+    }
+    svg {
+      flex: 0 1 3rem; /* with the gap to the words */
+      min-width: 0;
       height: 2.25rem;
       overflow: visible;
       fill: none;

@@ -257,6 +257,32 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [360, 640
     expect(cut).toEqual([]);
   });
 
+test('no control of Today moves when the chest button comes, at any width and text size', async ({ page }) => {
+  test.setTimeout(120_000);
+  await stub(page);
+  await page.route('**/api/chest', (route) => route.fulfill({ json: { ready: true, last: null } }));
+  for (const [width, height] of [[320, 568], [375, 667], [768, 1024], [844, 390], [1366, 768]] as const)
+    for (const size of [100, 150, 200]) {
+      await page.setViewportSize({ width, height });
+      const at = `${width}px, ${size}%`;
+      await page.unroute('**/api/today');
+      let reply!: () => void;
+      const held = new Promise<void>((resolve) => (reply = resolve));
+      await page.route('**/api/today', async (route) => {
+        await held;
+        await route.fulfill({ json: { open: null, due: 0, plan: { size: 20, left: 0, lessonDone: true } } });
+      });
+      await page.goto('/');
+      await expect(page.getByRole('region', { name: 'Your level' })).toBeVisible();
+      if (size !== 100) await page.addStyleTag({ content: `:root { font-size: ${size}% !important; }` });
+      const before = await placesOf(page);
+      reply();
+      await expect(button(page, 'Open your chest')).toBeVisible();
+      expect.soft((await placesOf(page)).map(([, place]) => place), at).toEqual(before.map(([, place]) => place));
+      expect.soft(await pageFits(page), at).toBe(true);
+    }
+});
+
 test('the second half of a double tap on the main button does not open the chest that has just come', async ({ page }) => {
   const arrive = await stub(page, { plan: { size: 20, left: 0, lessonDone: true } });
   const sent: string[] = [];
