@@ -63,7 +63,6 @@ export interface BarsStep {
         grid-template-columns: repeat(var(--pieces), minmax(0, 1fr));
         height: 1.25rem;
         padding-inline-start: 2px;
-        transition: width 350ms ease-out;
       }
       .piece {
         margin-inline-start: -2px;
