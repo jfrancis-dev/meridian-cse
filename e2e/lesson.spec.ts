@@ -40,8 +40,8 @@ async function stub(page: Page, step = 0, lesson = slug): Promise<Stub> {
     '/api/today': { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } },
     '/api/topics': {
       topics: [
-        { id: 'assumptions', skills: ['conclusion-must', 'assumption-find'].map((id) => ({ id, live: 10 })) },
-        { id: 'logic', skills: ['logic-syllogism', 'logic-conditional'].map((id) => ({ id, live: 10 })) },
+        { id: 'assumptions', skills: ['conclusion-must', 'assumption-find', 'assumption-causal', 'argument-evidence'].map((id) => ({ id, live: 10 })) },
+        { id: 'logic', skills: ['logic-syllogism', 'logic-conditional', 'logic-ordering'].map((id) => ({ id, live: 10 })) },
         { id: 'basic-operations', skills: [{ id: 'operations-fraction', live: 10 }] },
         { id: 'word-problems', skills: [{ id: 'problems-percent', live: 10 }] },
         { id: 'number-sequence', skills: [{ id: 'sequence-changing', live: 10 }] },

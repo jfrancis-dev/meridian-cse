@@ -16,7 +16,7 @@ export const whatNext: readonly Step[] = [
       { text: 'A dead household battery', bucket: 3, feedback: 'The law names household batteries as hazardous household waste. So they are handled apart from other waste.' },
     ],
   },
-  // Sections 22(b), 3(f), 3(z) and 3(pp)
+  // Sections 22(b), 3(f), 3(g), 3(z) and 3(pp)
   {
     kind: 'rule',
     text: 'Ask what can happen to it next. Can it break down into compost? Is it clean enough to be used again or made into something new? Is it special waste, like paint, batteries or broken radios? The rest is non-recyclable.',
@@ -71,7 +71,7 @@ export const whatNext: readonly Step[] = [
       { text: 'A plastic cup full of old noodles', bucket: 1, feedback: 'With food in it, the plastic is not free from contamination. So it is not ready for recycling.' },
     ],
   },
-  // Sections 22(b), 3(f), 3(z) and 3(pp)
+  // Sections 22(b), 3(f), 3(g), 3(z) and 3(pp)
   {
     kind: 'recap',
     text: 'Don’t sort by the material alone. Ask what can happen next: compost, a new use, or special handling, as for batteries and broken radios. Dirty plastic is not ready for recycling. The rest is non-recyclable.',

@@ -2,6 +2,7 @@ import type { LessonSlug } from '../../../shared/lessons';
 import type { Step } from '../app/lessons/step-kinds';
 import { mustBeTrue } from './assumptions/must-be-true';
 import { takeItAway } from './assumptions/take-it-away';
+import { whatElse } from './assumptions/what-else';
 import { sameSizePieces } from './basic-operations/same-size-pieces';
 import { martialLaw } from './constitution/martial-law';
 import { jumpOrPercent } from './data-interpretation/jump-or-percent';
@@ -10,6 +11,7 @@ import { realSubject } from './error-recognition/real-subject';
 import { everyPerson } from './human-rights/every-person';
 import { drawIt } from './logic/draw-it';
 import { ifThen } from './logic/if-then';
+import { surePlace } from './logic/sure-place';
 import { lookAtGaps } from './number-sequence/look-at-gaps';
 import { whoIsShe } from './paragraph-organization/who-is-she';
 import { giftOrFavor } from './ra-6713/gift-or-favor';
@@ -27,10 +29,12 @@ import { whatIsLeft } from './word-problems/what-is-left';
 export const contents: Record<LessonSlug, readonly Step[]> = {
   'must-be-true': mustBeTrue,
   'take-it-away': takeItAway,
+  'what-else': whatElse,
   'exact-sentence': exactSentence,
   'which-way': whichWay,
   'draw-it': drawIt,
   'if-then': ifThen,
+  'sure-place': surePlace,
   'sentence-proves': sentenceProves,
   'test-the-part': testThePart,
   'praise-or-insult': praiseOrInsult,

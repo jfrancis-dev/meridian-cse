@@ -27,21 +27,17 @@ export const mustBeTrue: readonly Step[] = [
   },
   {
     kind: 'sorter',
-    prompt: 'Last year 60% passed. This year 40% passed. Sort each conclusion.',
+    prompt: 'Last month, 60% of the stalls in a market were rented. This month, 40% are. Sort each conclusion.',
     buckets,
     items: [
-      { text: 'The passing rate fell.', bucket: 0, feedback: '40% is lower than 60%, so this is forced.' },
+      { text: 'The share of rented stalls fell.', bucket: 0, feedback: '40% is lower than 60%, so this is forced.' },
+      { text: 'The rent went up.', bucket: 1, feedback: 'This could explain the drop, but no reason is given.' },
       {
-        text: 'The exam was harder.',
+        text: 'Fewer stalls are rented.',
         bucket: 1,
-        feedback: 'This could explain the drop, but no reason is given.',
+        feedback: 'If the market added many new stalls, 40% could be a bigger number than last month’s 60%.',
       },
-      {
-        text: 'Fewer people passed.',
-        bucket: 1,
-        feedback: 'If many more people took the exam, 40% could be a bigger number than last year’s 60%.',
-      },
-      { text: 'More than half passed this year.', bucket: 2, feedback: '40% is less than half.' },
+      { text: 'More than half are rented this month.', bucket: 2, feedback: '40% is less than half.' },
     ],
   },
   {
@@ -51,21 +47,21 @@ export const mustBeTrue: readonly Step[] = [
   { kind: 'practice', skill: 'conclusion-must', count: 3 },
   {
     kind: 'argument',
-    prompt: '“The exam was harder” is likely. Does it lean on an idea that nobody stated? Make each one false.',
-    reason: 'Last year 60% passed. This year 40% passed.',
-    conclusion: 'So the exam was harder.',
+    prompt: '“The rent went up” may sound likely. Does it lean on an idea that nobody stated? Make each one false.',
+    reason: 'Last month, 60% of the stalls were rented. This month, 40% are.',
+    conclusion: 'So the rent went up.',
     ideas: [
       {
-        text: 'More people took the exam this year.',
-        opposite: 'The same number or fewer took the exam this year.',
+        text: 'The market has more stalls this month.',
+        opposite: 'The market has the same number of stalls or fewer this month.',
         falls: false,
-        feedback: 'The passing rate still fell. The argument does not need this idea.',
+        feedback: 'The share of rented stalls still fell. The argument does not need this idea.',
       },
       {
-        text: 'This year’s examinees were at least as well prepared as last year’s.',
-        opposite: 'This year’s examinees were less well prepared than last year’s.',
+        text: 'Nothing else, such as a new market nearby, explains the drop.',
+        opposite: 'Something else, such as a new market nearby, explains the drop.',
         falls: true,
-        feedback: 'Weaker preparation could explain the drop. The facts don’t rule that out, so the conclusion is not forced.',
+        feedback: 'Then the rent may be the same as before. So the conclusion is not forced.',
       },
     ],
   },

@@ -192,6 +192,8 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved = [{ slug, ...at(3, true) }];
   expect(await next!()).toEqual({ label: 'Lesson: Take it away and see', link: '/lessons/take-it-away', minutes: 7, started: false });
   saved.push({ slug: 'take-it-away', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: What else could explain it?', link: '/lessons/what-else', minutes: 8, started: false });
+  saved.push({ slug: 'what-else', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Make the sentence exact', link: '/lessons/exact-sentence', minutes: 7, started: false });
   saved.push({ slug: 'exact-sentence', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Which way does it run?', link: '/lessons/which-way', minutes: 8, started: false });
@@ -200,6 +202,8 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
   saved.push({ slug: 'draw-it', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Which way does “if” point?', link: '/lessons/if-then', minutes: 8, started: false });
   saved.push({ slug: 'if-then', ...at(0, true) });
+  expect(await next!()).toEqual({ label: 'Lesson: Start with the sure place', link: '/lessons/sure-place', minutes: 8, started: false });
+  saved.push({ slug: 'sure-place', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Let the sentence prove it', link: '/lessons/sentence-proves', minutes: 7, started: false });
   saved.push({ slug: 'sentence-proves', ...at(0, true) });
   expect(await next!()).toEqual({ label: 'Lesson: Test the word part', link: '/lessons/test-the-part', minutes: 8, started: false });
@@ -238,10 +242,10 @@ test('the daily plan gets the first lesson that is not completed, or nothing aft
 test('the daily plan gets the first unfinished lesson, also when she has begun a later one, which keeps its place', async () => {
   start();
   const { next } = TestBed.inject(TODAY_ENTRY)[0]!;
-  saved = [['must-be-true', 'take-it-away', 'exact-sentence', 'which-way', 'draw-it', 'if-then', 'sentence-proves'].map((slug) => ({ slug, ...at(0, true) })), { slug: 'same-size-pieces', ...at(3) }].flat();
-  expect(await next!()).toEqual({ label: 'Lesson: Test the word part', link: '/lessons/test-the-part', minutes: 8, started: false });
-  saved.push({ slug: 'test-the-part', ...at(0, true) }, { slug: 'praise-or-insult', ...at(0, true) });
-  expect(await next!()).toMatchObject({ link: '/lessons/same-size-pieces', started: true });
+  saved = [['must-be-true', 'take-it-away'].map((slug) => ({ slug, ...at(0, true) })), { slug: 'exact-sentence', ...at(3) }].flat();
+  expect(await next!()).toEqual({ label: 'Lesson: What else could explain it?', link: '/lessons/what-else', minutes: 8, started: false });
+  saved.push({ slug: 'what-else', ...at(0, true) });
+  expect(await next!()).toMatchObject({ link: '/lessons/exact-sentence', started: true });
 });
 
 describe('the end of a lesson that is still kept when Today opens', () => {

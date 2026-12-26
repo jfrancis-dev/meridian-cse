@@ -304,6 +304,9 @@ describe('one mistake', () => {
     ['meaning-roots', 'Lesson: Test the word part', '/lessons/test-the-part'],
     ['meaning-connotation', 'Lesson: Praise, plain or insult?', '/lessons/praise-or-insult'],
     ['meaning-antonym', 'Lesson: Praise, plain or insult?', '/lessons/praise-or-insult'],
+    ['logic-ordering', 'Lesson: Start with the sure place', '/lessons/sure-place'],
+    ['assumption-causal', 'Lesson: What else could explain it?', '/lessons/what-else'],
+    ['argument-evidence', 'Lesson: What else could explain it?', '/lessons/what-else'],
   ])('a mistake with the skill %s links to its lesson, right below the explanation', async (id, name, address) => {
     const { element } = await show({ skill: { id, name: 'X' } });
     const link = element.querySelector('app-explanation + a')!;

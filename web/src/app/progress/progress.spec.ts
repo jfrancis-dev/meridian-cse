@@ -151,7 +151,7 @@ test('a topic leads to its practice, its lessons and its mistakes, if there are 
     ['Your mistakes in this topic', '/mistakes?topic=word-analogy'],
   ]);
   expect(waysOut('Logic').map(([name]) => name)).toEqual([
-    'Lesson: Draw it before you trust it', 'Lesson: Which way does “if” point?', 'Your mistakes in this topic', // no live questions
+    'Lesson: Draw it before you trust it', 'Lesson: Which way does “if” point?', 'Lesson: Start with the sure place', 'Your mistakes in this topic', // no live questions
   ]);
   page.button('Practise this topic', page.topicOf('Sentences')).click();
   await vi.waitFor(() => expect(sent).toMatchObject([{ kind: 'practice', topic: 'sentences', count: 10 }]));
@@ -175,6 +175,16 @@ test.each([
   reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted(name, 0), { missed: false })] }] });
   const page = await loaded();
   expect(page.all('a', page.topicOf(name)).map((e) => [text(e), e.getAttribute('href')])).toEqual([[lesson, address]]);
+});
+
+test('the topic Assumptions leads to its three lessons', async () => {
+  reply = () => Response.json({ ...empty, subtests: [{ ...empty.subtests[0]!, topics: [topic(counted('Assumptions', 0), { missed: false })] }] });
+  const page = await loaded();
+  expect(page.all('a', page.topicOf('Assumptions')).map((e) => [text(e), e.getAttribute('href')])).toEqual([
+    ['Lesson: Must it be true?', '/lessons/must-be-true'],
+    ['Lesson: Take it away and see', '/lessons/take-it-away'],
+    ['Lesson: What else could explain it?', '/lessons/what-else'],
+  ]);
 });
 
 test('a start that failed says so in the place of the hint, with the code last, and tries again with the same id', async () => {

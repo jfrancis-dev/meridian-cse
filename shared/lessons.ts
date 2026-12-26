@@ -15,10 +15,12 @@ export interface LessonInfo {
 export const lessons = [
   { slug: 'must-be-true', topic: 'assumptions', skills: ['conclusion-must'], title: 'Must it be true?', minutes: 7 },
   { slug: 'take-it-away', topic: 'assumptions', skills: ['assumption-find'], title: 'Take it away and see', minutes: 7 },
+  { slug: 'what-else', topic: 'assumptions', skills: ['assumption-causal', 'argument-evidence'], title: 'What else could explain it?', minutes: 8 },
   { slug: 'exact-sentence', topic: 'word-analogy', skills: ['analogy-worker'], title: 'Make the sentence exact', minutes: 7 },
   { slug: 'which-way', topic: 'word-analogy', skills: ['analogy-cause', 'analogy-degree'], title: 'Which way does it run?', minutes: 8 },
   { slug: 'draw-it', topic: 'logic', skills: ['logic-syllogism'], title: 'Draw it before you trust it', minutes: 8 },
   { slug: 'if-then', topic: 'logic', skills: ['logic-conditional'], title: 'Which way does “if” point?', minutes: 8 },
+  { slug: 'sure-place', topic: 'logic', skills: ['logic-ordering'], title: 'Start with the sure place', minutes: 8 },
   { slug: 'sentence-proves', topic: 'word-meaning', skills: ['meaning-context'], title: 'Let the sentence prove it', minutes: 7 },
   { slug: 'test-the-part', topic: 'word-meaning', skills: ['meaning-roots'], title: 'Test the word part', minutes: 8 },
   { slug: 'praise-or-insult', topic: 'word-meaning', skills: ['meaning-connotation', 'meaning-antonym'], title: 'Praise, plain or insult?', minutes: 8 },
