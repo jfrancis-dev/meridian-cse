@@ -102,7 +102,7 @@ test('the steps stay inside the group, and only one question is ever drawn', asy
   expect(page.all('.steps button')[0]!.getAttribute('aria-disabled')).toBe('true');
   await page.tap('Previous');
   expect(page.heading()).toBe('Question 2');
-  await page.tap('All answers');
+  await page.tap('← All answers');
   expect([page.heading(), page.pressed(), page.focused()]).toEqual(['Your answers', ['Misses 3'], true]);
   expect(asked).toHaveLength(1);
 });

@@ -73,6 +73,7 @@ export interface GapsStep {
         flex: none;
         width: 60%;
         background: var(--accent);
+        transition: height 300ms cubic-bezier(0.3, 1.5, 0.6, 1);
       }
       .next .size {
         width: 30%;

@@ -69,6 +69,15 @@ export interface OrderStep {
         text-align: center;
         overflow-wrap: anywhere;
       }
+      /* The row that has just changed settles into its place. */
+      .line:not(.unseen) .box {
+        animation: settle 240ms ease-out;
+      }
+      @keyframes settle {
+        from {
+          transform: translateY(-0.375rem);
+        }
+      }
       .open,
       .unsettled .box {
         border-style: dashed;

@@ -63,16 +63,14 @@ export const reasons: { value: Reason; label: string }[] = [
       gap: 0.5rem;
     }
     button {
-      display: flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding-inline: 0.375rem;
-      text-align: start;
+      padding-inline: 0.625rem;
     }
-    /* Always takes its place, so that a tap moves nothing below. */
+    /* In the corner, so that a tap moves nothing. */
     .tick {
-      flex: none;
-      width: 0.9em;
+      position: absolute;
+      top: 0;
+      right: 0.375rem;
+      line-height: 1.375;
     }
     .chosen {
       border-color: var(--accent);

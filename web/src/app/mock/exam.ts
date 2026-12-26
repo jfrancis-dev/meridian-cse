@@ -57,6 +57,9 @@ const notAccepted = 'Not saved. Please choose again.';
         </div>
         <p class="visually-hidden" role="status">{{ said() }}</p>
         <app-room [texts]="[notSaved]" [problems]="[notAccepted]">
+          @if (view === 'question' && !refused() && !waiting()) {
+            <p class="soft">{{ questions().length - blank().length }} of {{ questions().length }} answered</p>
+          }
           <p [class]="refused() ? 'problem' : 'soft'" role="status">{{ refused() ? notAccepted : waiting() ? notSaved : '' }}</p>
         </app-room>
         @switch (view) {
@@ -142,6 +145,11 @@ const notAccepted = 'Not saved. Please choose again.';
     @media (min-width: 48rem) {
       .wide {
         width: min(100%, 72rem);
+      }
+    }
+    @media (min-width: 48rem) and (min-height: 45rem) {
+      main {
+        padding-top: 3rem;
       }
     }
   `,

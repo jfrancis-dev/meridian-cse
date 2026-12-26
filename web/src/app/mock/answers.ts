@@ -29,10 +29,10 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
         @if (question(); as one) {
           @let solved = one.solved;
           <div class="top">
-            <h1 #heading tabindex="-1">Question {{ one.number }}</h1>
-            <button type="button" class="quiet" (click)="show(null)">All answers</button>
-            <p>{{ place() }}</p>
+            <button type="button" class="back" (click)="show(null)"><span aria-hidden="true">← </span>All answers</button>
+            <p class="soft place">{{ place() }}</p>
           </div>
+          <h1 #heading tabindex="-1">Question {{ one.number }}</h1>
           @for (item of [one.question]; track item.id) {
             <div class="halves">
               <div>
@@ -84,6 +84,17 @@ const signs = { right: '✓', wrong: '✗', blank: '–' };
   styles: `
     .halves {
       flex: 1;
+    }
+    /* It changes only what this screen shows, so it is a button that looks like the way back. */
+    button.back {
+      min-height: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+      color: var(--accent);
+    }
+    .place {
+      margin-left: auto;
     }
     .groups {
       display: flex;

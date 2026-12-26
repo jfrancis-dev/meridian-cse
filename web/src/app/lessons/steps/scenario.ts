@@ -48,6 +48,12 @@ export interface ScenarioStep {
       }
       .changed {
         border-color: var(--accent);
+        animation: arrive 260ms ease-out;
+      }
+      @keyframes arrive {
+        from {
+          transform: translateX(0.5rem);
+        }
       }
       /* As bold as its room. */
       b {

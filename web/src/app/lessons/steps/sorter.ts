@@ -2,6 +2,8 @@ import { CdkDrag, type CdkDragDrop, type CdkDragMove, CdkDropList, CdkDropListGr
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, computed, ElementRef, inject, Injector, input, signal, viewChild } from '@angular/core';
 import { NextStep } from '../next-step';
+import { Marks } from './marks';
+import { puzzleStyles } from './puzzle-styles';
 import { type Reply, StepReply } from './reply';
 import { showAfter } from './show-after';
 
@@ -20,7 +22,8 @@ export interface SorterStep {
   selector: 'app-sorter',
   template: `
     <p class="prompt">{{ step().prompt }}</p>
-    <div class="board" cdkDropListGroup>
+    <div class="halves" cdkDropListGroup>
+      <div>
       <p class="soft">{{ item() }} {{ index() + 1 }} of {{ step().items.length }}</p>
       <div class="place" cdkDropList cdkDropListSortingDisabled [attr.data-text]="current().text">
         @if (!sorted()) {
@@ -31,12 +34,14 @@ export interface SorterStep {
           }
         }
       </div>
+      </div>
+      <div>
       @for (bucket of step().buckets; track $index) {
         <div
           class="bucket" [class.under]="under() === $index" [attr.data-bucket]="$index"
           cdkDropList cdkDropListSortingDisabled (cdkDropListDropped)="drop($event, $index)"
         >
-          <button type="button" class="quiet" [attr.aria-disabled]="sorted()" (click)="place($index)">{{ bucket }}</button>
+          <button type="button" class="quiet" [class]="marks.of($index)" [attr.aria-disabled]="sorted()" (click)="place($index)">{{ bucket }}</button>
           @if (inBucket($index); as items) {
             <ul [attr.aria-label]="'In “' + bucket + '”'">
               @for (item of items; track item) {
@@ -46,43 +51,29 @@ export interface SorterStep {
           }
         </div>
       }
-    </div>
-    <div #after class="after">
-      <app-step-reply [reply]="reply()" />
-      @if (sorted()) {
-        @if (index() === step().items.length - 1) {
-          <app-next-step />
-        } @else {
-          <button type="button" (click)="nextItem()">Next {{ item().toLowerCase() }}</button>
+      <div #after class="after">
+        <app-step-reply [reply]="reply()" />
+        @if (sorted()) {
+          @if (index() === step().items.length - 1) {
+            <app-next-step />
+          } @else {
+            <button type="button" (click)="nextItem()">Next {{ item().toLowerCase() }}</button>
+          }
         }
-      }
+      </div>
+      </div>
     </div>
   `,
-  styles: `
-    :host,
-    .after {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 1rem;
-    }
-    .after {
-      scroll-margin-block: 0.75rem;
-    }
-    .prompt {
-      font-size: 1.125rem;
-      font-weight: 650;
-    }
-    .board {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0.75rem;
-    }
+  styles: [puzzleStyles, `
+    /* This card can be dragged, so it has a border. */
     .card,
     .place::after {
       grid-area: 1 / 1;
-      padding: 0.875rem 1rem;
+      padding: 1rem;
       border: 2px solid var(--control-line);
       border-radius: 1rem;
+      font-size: 1.125rem;
+      font-weight: 600;
       overflow-wrap: anywhere;
     }
     .card {
@@ -91,6 +82,12 @@ export interface SorterStep {
       cursor: grab;
       user-select: none;
       -webkit-user-select: none;
+      animation: deal 220ms ease-out;
+    }
+    @keyframes deal {
+      from {
+        transform: translateX(1rem) rotate(1deg);
+      }
     }
     .place {
       display: grid;
@@ -133,7 +130,15 @@ export interface SorterStep {
       padding-inline-start: 1.75rem;
       overflow-wrap: anywhere;
     }
-  `,
+    li {
+      animation: land 220ms ease-out;
+    }
+    @keyframes land {
+      from {
+        transform: translateY(-0.5rem);
+      }
+    }
+  `],
 })
 export class Sorter {
   readonly step = input.required<SorterStep>();
@@ -148,6 +153,7 @@ export class Sorter {
   protected readonly current = computed(() => this.step().items[this.index()]!);
   /** True once the current item is in its bucket. */
   protected readonly sorted = signal(false);
+  protected readonly marks = new Marks<number>();
   protected readonly reply = signal<Reply>([]);
   /** The bucket below her finger while she drags. */
   protected readonly under = signal<number | null>(null);
@@ -164,6 +170,7 @@ export class Sorter {
     const right = item.bucket === bucket;
     const name = this.step().buckets[bucket];
     this.sorted.set(right);
+    this.marks.set(bucket, right);
     this.reply.set([{ verdict: right ? `✓ ${name}.` : `✗ Not “${name}”.`, why: item.feedback }]);
     showAfter(this.after, this.injector);
   }
@@ -183,6 +190,7 @@ export class Sorter {
     if (!this.sorted()) return;
     this.index.update((index) => index + 1);
     this.sorted.set(false);
+    this.marks.clear();
     this.reply.set([]);
     afterNextRender(() => this.card()?.nativeElement.focus(), { injector: this.injector });
   }

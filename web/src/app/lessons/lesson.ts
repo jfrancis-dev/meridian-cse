@@ -18,19 +18,22 @@ import { kinds, type Step } from './step-kinds';
       <!-- The player draws the whole screen. -->
       <app-player [id]="id" [q]="q()"><app-back-link /><app-next-step /></app-player>
     } @else {
-      <main class="screen">
-        <div class="top">
-          @if (!flow.finished()) {
+      <main class="screen" [class.lesson]="!flow.finished()">
+        @if (!flow.finished()) {
+          <div class="top">
             <app-back-link />
-          }
-          <p class="soft">{{ flow.lesson()?.title }}</p>
-        </div>
+            @if (flow.step()) {
+              <h1 #heading tabindex="-1">Step {{ flow.place()! + 1 }} of {{ flow.steps().length }}</h1>
+              <div class="bar" aria-hidden="true"><div [style.width.%]="((flow.place()! + 1) / flow.steps().length) * 100"></div></div>
+            }
+          </div>
+        }
+        <p class="soft">{{ flow.lesson()?.title }}</p>
         @if (flow.finished()) {
           <h1 #heading tabindex="-1">Lesson finished</h1>
           <a routerLink="/">Back to Today</a>
           <a routerLink="/lessons">All lessons</a>
         } @else if (flow.step(); as step) {
-          <h1 #heading tabindex="-1">Step {{ flow.place()! + 1 }} of {{ flow.steps().length }}</h1>
           @if (step.kind === 'practice') {
             @if (flow.failure(); as failure) {
               <app-problem [failure]="failure" />
@@ -53,6 +56,36 @@ import { kinds, type Step } from './step-kinds';
           <p role="status">Getting things ready…</p>
         }
       </main>
+    }
+  `,
+  styles: `
+    .lesson {
+      gap: 0.75rem;
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    .top h1 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .bar {
+      flex: 1 1 2rem;
+      height: 0.5rem;
+    }
+    .bar div {
+      transition: width 300ms ease-out;
+    }
+    @media (min-width: 48rem) {
+      .lesson {
+        width: min(100%, 36rem);
+      }
+      .lesson:has(.halves) {
+        width: min(100%, 66rem);
+      }
+    }
+    @media (min-width: 48rem) and (min-height: 45rem) {
+      .lesson {
+        padding-top: 3rem;
+      }
     }
   `,
 })

@@ -596,8 +596,8 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await expect(heading(page)).toBeFocused();
   await expect(heading(page)).toHaveCSS('outline-style', 'none'); // it is no control
   await sideBySide(page.getByText('Logical reasoning · Assumptions'), page.locator('app-explanation'));
-  expect(await reached(page, 13)).toEqual([
-    'Back to Mistake Notebook', 'Option 1✗ Your answer', 'Option 2✓ Correct answer', 'Option 3', 'Option 4',
+  expect(await reached(page, 12)).toEqual([
+    'Option 1✗ Your answer', 'Option 2✓ Correct answer', 'Option 3', 'Option 4',
     'Why the other options are wrong', "Didn't know how", 'Misread it', 'Rushed', 'Guessed', 'Your note', 'Save note', 'Retry',
   ]);
 });

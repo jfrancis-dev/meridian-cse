@@ -161,6 +161,11 @@ const oneHour = 3_600_000;
         width: min(100%, 72rem);
       }
     }
+    @media (min-width: 48rem) and (min-height: 45rem) {
+      main {
+        padding-top: 3rem;
+      }
+    }
     /* A text already says that these are busy, so they stay easy to read. */
     button[aria-disabled='true'] {
       opacity: 1;
