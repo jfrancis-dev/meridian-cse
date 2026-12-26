@@ -78,6 +78,23 @@ test.each([[0, 0], [0, 1]])('two quick taps on options %i and %i make one choice
   expect(buttons.every((b) => b.getAttribute('aria-disabled') === 'true' && !b.disabled)).toBe(true);
 });
 
+test('in a mock another option can take the place of the first, but a result locks them all', async () => {
+  const { fixture, choices, buttons } = await show();
+  fixture.componentRef.setInput('changeable', true);
+  for (const place of [0, 2, 2, 1]) {
+    buttons[place]!.click();
+    await fixture.whenStable();
+    expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual([0, 1, 2, 3].map((i) => String(i === place)));
+    expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(Array(4).fill('false'));
+  }
+  expect(choices).toEqual([3, 4, 1]);
+  fixture.componentRef.setInput('result', { chosen: 1, answer: 4 });
+  await fixture.whenStable();
+  buttons[0]!.click();
+  expect(choices).toEqual([3, 4, 1]);
+  expect(buttons.map((b) => b.getAttribute('aria-disabled'))).toEqual(Array(4).fill('true'));
+});
+
 test('a wrong answer marks both options in words, and more taps do nothing', async () => {
   const { choices, buttons } = await show({}, { chosen: 1, answer: 4 });
   buttons.forEach((b) => b.click());

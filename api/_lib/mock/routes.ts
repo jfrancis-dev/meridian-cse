@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono';
-import { draftChanges, newMock } from '../../../shared/mock/mock.js';
+import { draftChanges, newMock } from '../../../shared/mock.js';
 import type { Services } from '../app.js';
 import { bodyOf, idOf, type Env } from '../routes.js';
 import type { OnSkip } from '../sessions.js';

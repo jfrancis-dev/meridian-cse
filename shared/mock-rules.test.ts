@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { merge, mockMinutes, placesOf, type DraftChange, type DraftEntry } from './rules.js';
+import { merge, mockMinutes, placesOf, type DraftChange, type DraftEntry } from './mock-rules.js';
 
 test('a mock has the pace of the real exam, in whole minutes', () => {
   expect([mockMinutes(50), mockMinutes(150)]).toEqual([63, 190]);

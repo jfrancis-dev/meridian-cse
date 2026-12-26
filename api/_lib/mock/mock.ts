@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type pg from 'pg';
-import type { DraftChanges, MockList, MockResult, MockState, NewMock } from '../../../shared/mock/mock.js';
-import { graceMs, merge, mockMinutes, placesOf, type DraftEntry } from '../../../shared/mock/rules.js';
+import type { DraftChanges, MockList, MockResult, MockState, NewMock } from '../../../shared/mock.js';
+import { graceMs, merge, mockMinutes, placesOf, type DraftEntry } from '../../../shared/mock-rules.js';
 import { gradeAnswers, type Gradable } from '../answers.js';
 import { AppError } from '../errors.js';
 import { pickMock } from '../pick.js';

@@ -8,7 +8,7 @@ import { RichText } from './rich-text';
 let count = 0;
 
 /**
- * Shows one question and lets her choose once. The parent hears `chosenChange`, and passes `result`
+ * Shows one question and lets her choose once, or again and again if it is `changeable`. The parent hears `chosenChange`, and passes `result`
  * when the answer is saved. For the next question, the parent sets `chosen` back to null.
  * With the class `split`, a passage, table, chart or row of figures stands beside the question on a computer.
  */
@@ -40,7 +40,7 @@ let count = 0;
                 [class.wrong]="verdict === 'wrong'"
                 [class.pressed]="!result() && picked() === option.position"
                 [attr.aria-pressed]="picked() === option.position"
-                [attr.aria-disabled]="picked() !== null"
+                [attr.aria-disabled]="locked()"
                 (click)="choose(option.position)"
               >
                 @if (pictures(); as picture) {
@@ -166,9 +166,12 @@ export class Question {
   /** The position she chose. A tap sets it at once, before the parent does anything. */
   readonly chosen = model<number | null>(null);
   readonly result = input<{ chosen: number; answer: number } | null>(null);
+  /** Another option can take the place of the one she chose, as in a mock exam. */
+  readonly changeable = input(false);
 
   protected readonly stemId = `question-stem-${++count}`;
   protected readonly picked = computed(() => this.result()?.chosen ?? this.chosen());
+  protected readonly locked = computed(() => this.picked() !== null && (!this.changeable() || !!this.result()));
   /** Draws what the question is about. Null: there is nothing to draw, or the app can't show that kind. */
   protected readonly format = computed<Type<unknown> | null>(() => {
     const kind = this.question().stimulus?.kind;
@@ -179,7 +182,7 @@ export class Question {
   protected readonly canAnswer = computed(() => !this.question().stimulus || this.format() !== null);
 
   protected choose(position: number): void {
-    if (this.picked() === null) this.chosen.set(position);
+    if (!this.locked()) this.chosen.set(position);
   }
 
   protected verdictFor(position: number): 'right' | 'wrong' | null {

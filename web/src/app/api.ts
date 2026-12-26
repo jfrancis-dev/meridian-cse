@@ -4,6 +4,7 @@ import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
+import type { DraftChanges, MockList, MockResult, MockState, NewMock } from '../../../shared/mock';
 import type { PathReply } from '../../../shared/path';
 import type { Progress } from '../../../shared/progress';
 import type {
@@ -58,6 +59,14 @@ export class Api {
     return this.get<PathReply>('/api/path');
   }
 
+  mocks(): Promise<MockList> {
+    return this.get<MockList>('/api/mocks');
+  }
+
+  mock(id: string): Promise<MockState> {
+    return this.get<MockState>(`/api/mocks/${encodeURIComponent(id)}`);
+  }
+
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
   // And there is one chest a day.
 
@@ -87,6 +96,20 @@ export class Api {
 
   openChest(): Promise<ChestState> {
     return this.retry([1000], 'POST', '/api/chest');
+  }
+
+  // A mock has no retry here, because each new try must send her newest changes. Its screen tries again.
+
+  startMock(mock: NewMock): Promise<MockState> {
+    return this.request<MockState>('POST', '/api/mocks', mock);
+  }
+
+  saveMock(id: string, changes: DraftChanges['changes']): Promise<void> {
+    return this.request<void>('PUT', `/api/mocks/${encodeURIComponent(id)}/draft`, { changes });
+  }
+
+  finishMock(id: string): Promise<MockResult> {
+    return this.request<MockResult>('POST', `/api/mocks/${encodeURIComponent(id)}/finish`);
   }
 
   private get<T>(url: string): Promise<T> {

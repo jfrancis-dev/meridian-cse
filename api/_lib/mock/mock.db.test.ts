@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { mockList, mockResult, mockState, type MockList, type MockResult, type MockState } from '../../../shared/mock/mock.js';
+import { mockList, mockResult, mockState, type MockList, type MockResult, type MockState } from '../../../shared/mock.js';
 import type { QuizSession } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
 import { createDb, type Db } from '../db.js';

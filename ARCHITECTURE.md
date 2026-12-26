@@ -335,7 +335,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
 | Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
-| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock/`, `api/_lib/mock/` | Built: the API for 50 questions. Planned: its screens (12a), 150 questions and more results (12b) |
+| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 questions. Planned: 150, and more results (12b) |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
 
@@ -366,7 +366,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 - Today and the daily plan skip the lesson part if there is no unfinished lesson, and the diagnostic if it isn't built.
 - A boss unlocks after 20 answers if its topic has no lesson. Without the module `path`, a start with `kind: 'boss'` is refused.
 - Without rewards, answers still save and pay XP. Only the display is missing.
-- Without the module `mock` there is no route to start one, and the rest works.
+- Without the module `mock` there is no tile and no route to start one, and the rest works.
 - A mock and a lesson's `practice` step use only the formats in the list.
 
 ## 12. Conventions
@@ -377,8 +377,8 @@ what it means to her or the bank: `dueReviews`, not `getData`. The learner is "s
 **TypeScript.** Strict, with `noUncheckedIndexedAccess`. No `any`. `unknown` for what is not checked yet. A cast or `!` only where a line nearby proves it.
 Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` and `shared/`, and have no ending in `web/`.
 
-**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`,
-`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `mock/rules.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
+**Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`, `mock-rules.ts`,
+`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
 
 **Functions.** Small, one job. Return early. Comments say why, not what. Follow the formatting of the file you are in: there is no formatter.
 

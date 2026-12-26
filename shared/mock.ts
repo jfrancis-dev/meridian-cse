@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { publicQuestion } from '../question.js';
-import { mockSize } from './rules.js';
+import { publicQuestion } from './question.js';
+import { mockSize } from './mock-rules.js';
 
 /** Starts a mock. The browser makes the id, but an open mock comes back with its own. */
 export const newMock = z.object({ id: z.uuid(), count: z.literal(mockSize) });

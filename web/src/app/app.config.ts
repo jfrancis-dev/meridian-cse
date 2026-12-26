@@ -2,6 +2,7 @@ import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
 import { lessonEntry } from './lessons/entry';
+import { mockEntry } from './mock/entry';
 import { pathEntry } from './path/entry';
 import { progressEntry } from './progress/entry';
 import { effects } from './rewards/effects/effects';
@@ -18,6 +19,7 @@ export const appConfig: ApplicationConfig = {
     ...pathEntry,
     ...rewards,
     ...progressEntry,
+    ...mockEntry,
     ...effects,
     ...chest,
   ],
