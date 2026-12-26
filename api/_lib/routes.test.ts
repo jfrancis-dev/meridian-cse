@@ -32,6 +32,9 @@ test.each([
   ['GET', `/api/mistakes/${id}`, '/api/mistakes/:questionId'],
   ['PATCH', `/api/mistakes/${id}`, '/api/mistakes/:questionId'],
   ['GET', '/api/lessons', '/api/lessons'],
+  ['GET', '/api/mocks', '/api/mocks'],
+  ['GET', `/api/mocks/${id}`, '/api/mocks/:id'],
+  ['POST', `/api/mocks/${id}/finish`, '/api/mocks/:id/finish'],
   ['PUT', '/api/lessons/must-be-true', '/api/lessons/:slug'],
 ])('a mounted routes file needs a token and logs its pattern: %s %s', async (method, path, pattern) => {
   const { app, lines } = setup();

@@ -15,7 +15,7 @@ export const noteText = z.string().trim().max(1000).refine(storable);
 export const newSession = z
   .object({
     id: z.uuid(),
-    kind: z.enum(['practice', 'review', 'diagnostic', 'boss']), // a mock comes with its own task
+    kind: z.enum(['practice', 'review', 'diagnostic', 'boss']), // a mock starts at its own route
     topic: bankId.optional(),
     skill: bankId.optional(),
     /** Retries this one of her mistakes, due or not. */

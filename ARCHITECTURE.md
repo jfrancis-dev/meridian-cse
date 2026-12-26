@@ -327,7 +327,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Practice, reviews: picking and order | `PLAN.md` 6, `SPEC.md` 10 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: 60% weakest skills in a practice, unseen first, then longest ago, passages together |
 | Review schedule, mastery | `SPEC.md` 4 | `shared/schedule.ts` | Built |
 | Mistake Notebook | `PLAN.md` 6 | `api/_lib/mistakes.ts` | Built |
-| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons, bosses. Planned: mock |
+| XP | `SPEC.md` 3, `PLAN.md` 8 | `shared/xp.ts` | Built for answers, reviews, reasons, lessons, bosses, mocks |
 | Levels, streak | `PLAN.md` 8 | `shared/rewards/` | Built |
 | Lessons | `PLAN.md` 7 | `shared/lessons.ts`, `web/src/lessons/` | Built: the engine and ten lessons |
 | Diagnostic, in the app "starting test" | `SPEC.md` 2 | `api/_lib/pick.ts`, `shared/picking.ts` | Built: once, 40 questions |
@@ -335,7 +335,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
 | Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
-| Mock exams | `SPEC.md` 3, `PLAN.md` 6 | | Planned (12a, 12b) |
+| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock/`, `api/_lib/mock/` | Built: the API for 50 questions. Planned: its screens (12a), 150 questions and more results (12b) |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
 
@@ -355,7 +355,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 | **API routes** | Has its own `routes.ts`. `api/_lib/app.ts` gets one line. |
 | **Screens** | Has its own route list. `app.routes.ts` gets one line. |
 | **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward after it. `app.config.ts` gets one line. |
-| **Sessions** | A boss is a session of the core. The module's `Bosses` (`answers.ts`) says which one a start leads to, and who wins at the end. `app.ts` passes it to `startSession` and `finishSession`. |
+| **Sessions** | A boss is a session of the core. The module's `Bosses` (`answers.ts`) says which one a start leads to, and who wins at the end. `app.ts` passes it to `startSession` and `finishSession`. A mock differs in every step, so it has its own routes, and the core refuses to start, answer or finish one. Both save answers with `gradeAnswers` (`answers.ts`). |
 | **XP** | Calls `award(tx, userId, kind, ref, now)`. All kinds and amounts are in `shared/xp.ts`. |
 | **Moments** | Reports what happened to `Moments`. Effects and sounds listen. If nothing listens, nothing happens. |
 | **Question formats** | Adds its kind to the lists in section 4. |
@@ -366,6 +366,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 - Today and the daily plan skip the lesson part if there is no unfinished lesson, and the diagnostic if it isn't built.
 - A boss unlocks after 20 answers if its topic has no lesson. Without the module `path`, a start with `kind: 'boss'` is refused.
 - Without rewards, answers still save and pay XP. Only the display is missing.
+- Without the module `mock` there is no route to start one, and the rest works.
 - A mock and a lesson's `practice` step use only the formats in the list.
 
 ## 12. Conventions
@@ -377,7 +378,7 @@ what it means to her or the bank: `dueReviews`, not `getData`. The learner is "s
 Unions of literals instead of `enum`. Relative imports end in `.js` in `api/` and `shared/`, and have no ending in `web/`.
 
 **Shared types.** What crosses the API is one Zod schema in `shared/`, with its type from `z.infer`. Files that the web needs at run time (`chest.ts`, `formats.ts`, `lessons.ts`,
-`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
+`path.ts`, `picking.ts`, `plan.ts`, `progress.ts`, `schedule.ts`, `xp.ts`, `mock/rules.ts`, `rewards/`) have plain types and **no Zod**. The API checks what comes in. The web trusts the replies of our own API and doesn't check them again.
 
 **Functions.** Small, one job. Return early. Comments say why, not what. Follow the formatting of the file you are in: there is no formatter.
 
