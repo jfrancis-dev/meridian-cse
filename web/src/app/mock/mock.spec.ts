@@ -522,6 +522,19 @@ describe('the end by her', () => {
   });
 });
 
+test('an end that two replies tell is one end, and the late answers stay counted', async () => {
+  const page = await open('/mock/m-1?q=finish');
+  server.before.finish = () => new Promise<void>((resolve) => setTimeout(resolve, 5000));
+  await page.tap('Finish and see my score');
+  server.result = server.graded; // the reply is still on its way
+  localStorage.setItem('mock:m-1:q-2', JSON.stringify({ chosen: 3, ms: 9, at: serverTime().toISOString() })); // another tab
+  await show(true);
+  expect(page.has("1 answer arrived after the end, so it doesn't count.")).toBe(true);
+  await wait(6000);
+  expect(page.has("1 answer arrived after the end, so it doesn't count.")).toBe(true);
+  expect(moments).toEqual(['mockDone']);
+});
+
 describe('the end by the clock', () => {
   test('sends the last answer, asks the server for its time, and only then grades', async () => {
     const page = await open();

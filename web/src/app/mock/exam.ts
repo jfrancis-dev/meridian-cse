@@ -521,7 +521,9 @@ export class Exam {
     void this.save();
   }
 
+  /** Two replies can tell the same end. The first one counts. */
   private endWith(result: MockResult): void {
+    if (this.result()) return;
     clearTimeout(this.timer);
     this.late.set(this.saver.giveUp(this.id()));
     // Only if it was still open when this screen came, not when she opens an old one again.
