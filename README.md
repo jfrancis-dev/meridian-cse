@@ -47,17 +47,31 @@ Run a file on production before you deploy the code that needs it.
 
 ## Fill the chests
 
-Each finished daily plan opens one chest. It holds the next surprise that you added for her, or a sticker of the app when none is left. As the owner:
+She can open one chest a day. Until February 28, 2027 her finished daily plan earns it. From March 1 she earns it by clearing the reviews that are due or finishing a mock, or with 10 mixed questions if no review was due that day. On March 13 it is free.
+
+What you add for her stands in `learner.surprises`:
+
+| `kind` | `milestone` | Opens |
+|---|---|---|
+| `note` | empty | In her first chest, and then in every 4th, until none is left |
+| `theme` (shown as "Something for you"), `sticker` | empty | In the chests between them. When none is left, they hold a sticker of the app |
+| any | `day:2027-03-13` | Only in the chest of that day |
+| `treat` | `level:10`, `streak:7` (her longest streak in days), `mock:1` (so many mocks finished) or `boss:logic` (a topic id) | By its own button once she has reached it, beside the chest. It waits until she opens it, and stays on Today under "Your treats" |
+
+A treat without a milestone, and any other text there, is never given. Rows of the same kind open in the order of their ids. She sees nothing of what she can't open yet. Don't set `opened_at` yourself.
+
+**Your list** is in `claude/learner-surprises.sql`. It is private, so it is not in Git. Never put its texts into a commit, a test or an issue. To add it, after the code that needs it is deployed:
+
+1. Open the file and put her user id from Neon Auth in the place of `PUT-HER-USER-ID-HERE`. That is the only line to change. Don't save the id into the repo.
+2. Run the whole file as the database owner, in Neon's SQL editor. If the id is not in `learner.members`, it says so and saves nothing.
+3. The last result shows 26 rows for her. You can run it again: it never adds a row twice.
+
+One more surprise at any time:
 
 ```sql
 insert into learner.surprises (user_id, kind, title, body, milestone) values
-  ('<neon-auth-user-id>', 'note', 'For after a long day', 'Your own words. Line breaks stay.', null),
-  ('<neon-auth-user-id>', 'treat', 'Milk tea on me', 'Send me this page.', 'streak:7');
+  ('<neon-auth-user-id>', 'note', 'For after a long day', 'Your own words. Line breaks stay.', null);
 ```
-
-- `kind` is `note`, `treat`, `sticker` or `theme` (shown as "Something for you").
-- `milestone` is empty for any day, or one of three forms: `level:10`, `streak:7` (her longest streak in days) or `boss:logic` (a topic id). Any other text is never given. A reached milestone comes first, in her next chest.
-- She sees nothing of a surprise before its chest is open. Don't set `opened_at` yourself.
 
 ## Put it on Vercel
 
