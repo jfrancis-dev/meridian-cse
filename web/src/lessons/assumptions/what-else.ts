@@ -29,7 +29,7 @@ export const whatElse: readonly Step[] = [
   },
   {
     kind: 'rule',
-    text: '“After it” does not mean “because of it”. Look for another explanation. Something else changed, it would have happened anyway, or the cause and the effect are the other way round.',
+    text: '“After it” does not mean “because of it”. Something else changed, it would have happened anyway, or the effect came first. The argument needs only this: none of these explains all of the result.',
   },
   {
     kind: 'argument',

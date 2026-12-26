@@ -89,11 +89,11 @@ export const surePlace: readonly Step[] = [
   },
   {
     kind: 'rule',
-    text: '“Must be true” means true in every order that fits the clues. So look for one order that fits the clues but not the choice. If you find one, cross that choice out.',
+    text: '“Must be true” means true in every order that fits the clues. One such order without it crosses the choice out. “Cannot be true” means true in none. One such order with it crosses the choice out.',
   },
   {
     kind: 'rule',
-    text: 'Floors, days and seats work in the same way. If you only have to count a line, count each person once. Third from the front and fourth from the back means 3 + 4 − 1 = 6 people.',
+    text: 'Floors, days and seats work in the same way. To count a line, count each person once. If one person is third from the front and fourth from the back, that makes 3 + 4 − 1 = 6 people.',
   },
   { kind: 'practice', skill: 'logic-ordering', count: 3 },
   {
