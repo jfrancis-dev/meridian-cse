@@ -416,7 +416,8 @@ for (const [width, height] of [[375, 667], [1366, 768]] as const)
     await page.goto('/practice/d-1');
     await expect(heading(page)).toHaveText('You got 26 of 40');
     await expect(page.locator('.dots span')).toHaveCount(40);
-    for (const line of ['Verbal Ability: 7 of 10', 'General Information: 6 of 10']) await expect(page.getByText(line)).toBeVisible();
+    for (const line of ['Verbal Ability 7 of 10', 'General Information 6 of 10'])
+      await expect(page.getByRole('listitem').filter({ hasText: line })).toBeVisible();
     expect(await pageFits(page)).toBe(true);
     await page.getByRole('link', { name: 'Back to Today' }).tap();
     await expect(heading(page)).toHaveText('Today');

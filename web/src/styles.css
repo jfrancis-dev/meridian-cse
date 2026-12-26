@@ -123,14 +123,14 @@ h1 {
 
 .result li {
   display: flex;
-  justify-content: space-between;
-  gap: 1rem;
+  flex-wrap: wrap; /* only with very large text */
+  gap: 0 1rem;
   padding-block: 0.5rem;
   border-top: 1px solid var(--line);
 }
 
 .result li span:last-child {
-  flex: none;
+  margin-left: auto;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
