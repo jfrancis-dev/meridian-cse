@@ -283,6 +283,20 @@ test('no control of Today moves when the chest button comes, at any width and te
     }
 });
 
+test('the sign-in screen fits with very large text', async ({ page }) => {
+  await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token: null } }));
+  for (const width of [320, 375, 768]) {
+    await page.setViewportSize({ width, height: 667 });
+    await page.goto('/');
+    await expect(button(page, 'Sign in')).toBeVisible();
+    await page.addStyleTag({ content: ':root { font-size: 200% !important; }' });
+    const outside = await page.locator('main *').evaluateAll((all) =>
+      all.filter((e) => e.getBoundingClientRect().right > innerWidth || e.getBoundingClientRect().left < 0).map((e) => e.tagName));
+    expect.soft(outside, `${width}px`).toEqual([]);
+    expect.soft(await pageFits(page), `${width}px`).toBe(true);
+  }
+});
+
 test('the second half of a double tap on the main button does not open the chest that has just come', async ({ page }) => {
   const arrive = await stub(page, { plan: { size: 20, left: 0, lessonDone: true } });
   const sent: string[] = [];

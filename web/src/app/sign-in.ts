@@ -51,6 +51,8 @@ import { Session } from './session';
       font-weight: 600;
     }
     input {
+      width: 100%; /* its own width would be wider than a small screen with very large text */
+      min-width: 0;
       margin-bottom: 0.5rem;
     }
     .code {
