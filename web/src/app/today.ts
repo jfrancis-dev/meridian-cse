@@ -61,7 +61,8 @@ const nothing: Shown = { reply: null, step: null };
             @if (step === 'done' && today.due > 0) {
               <div>
                 <app-practise-topic
-                  kind="review" [label]="'Start reviews (' + today.due + ' due)'" line="Up to 10 at a time." (failed)="keepCode($event)"
+                  kind="review" [label]="'Start reviews (' + today.due + ' due)'" line="Up to 10 at a time."
+                  (failed)="keepCode($event?.code === 'not_found' ? null : $event)"
                 />
               </div>
             }

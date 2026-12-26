@@ -99,7 +99,7 @@ describe('Today has one filled button', () => {
   test.each([
     ['Start reviews (3 due)', 'unavailable', 'Something went wrong'], ['Start reviews (3 due)', 'not_found', 'There is nothing to review here'],
     ['Take the starting test (40 questions)', 'unavailable', 'Something went wrong'],
-  ])('a failed "%s" (%s) says so in a room that was there before, and its code stands last', async (name, error, reason) => {
+  ])('a failed "%s" (%s) says so in a room that was there before, and the code of a fault stands last', async (name, error, reason) => {
     const page = await open(doneWith(3, { diagnostic: null }));
     await vi.waitFor(() => expect(page.textsOf('.more button')).toHaveLength(2));
     const button = [...page.element.querySelectorAll<HTMLButtonElement>('.more button')].find((b) => b.textContent!.includes(name))!;
@@ -110,7 +110,9 @@ describe('Today has one filled button', () => {
     button.click();
     await vi.waitFor(() => expect(block.querySelector('[role=alert]')?.textContent).toContain(reason));
     expect(block.querySelector('[role=alert]')!.parentElement!.matches('app-room')).toBe(true);
-    expect(page.element.querySelector('.more > :last-child')!.textContent).toContain('r-9');
+    // Nothing is broken if the reviews are done, so there is nothing to report.
+    expect(page.textsOf('.code')).toEqual(error === 'not_found' ? [] : ['If it keeps happening, send this code: r-9']);
+    if (error !== 'not_found') expect(page.element.querySelector('.more > :last-child')!.textContent).toContain('r-9');
     expect(block.textContent).not.toContain('r-9');
   });
 
