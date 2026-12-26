@@ -21,11 +21,10 @@ const [opener, other, winner, loser] = ['opener', 'other', 'winner', 'loser'].ma
 const members = [opener, other, winner, loser];
 
 let db: Db;
-const owner = new pg.Client({ connectionString: OWNER_DATABASE_URL });
+const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 3 });
 
 beforeAll(async () => {
   db = createDb(DATABASE_URL!);
-  await owner.connect();
   await owner.query('insert into learner.members (user_id) select unnest($1::text[])', [members]);
 });
 afterAll(async () => {
