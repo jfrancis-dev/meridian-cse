@@ -4,7 +4,7 @@ import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
 import type { MistakeCard, MistakeChange, MistakeDetail, MistakeFilter, MistakeList } from '../../../shared/mistakes';
-import type { DraftChanges, MockList, MockResult, MockState, NewMock } from '../../../shared/mock';
+import type { DraftChanges, MockAnswers, MockList, MockResult, MockState, NewMock } from '../../../shared/mock';
 import type { PathReply } from '../../../shared/path';
 import type { Progress } from '../../../shared/progress';
 import type {
@@ -65,6 +65,10 @@ export class Api {
 
   mock(id: string): Promise<MockState> {
     return this.get<MockState>(`/api/mocks/${encodeURIComponent(id)}`);
+  }
+
+  mockAnswers(id: string): Promise<MockAnswers> {
+    return this.get<MockAnswers>(`/api/mocks/${encodeURIComponent(id)}/answers`);
   }
 
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.

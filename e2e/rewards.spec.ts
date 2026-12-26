@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/auth/get-session', (route) => route.fulfill({ json: { token: 't' } }));
   await page.route('**/api/today', (route) => route.fulfill({ json: { open: null, due: 0, plan: { size: 20, left: 20, lessonDone: true } } }));
   await page.route('**/api/me', (route) => route.fulfill({ json: me }));
-  await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: null } }));
+  await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: null, last: null, older: [], full: true } }));
 });
 
 const card = (page: Page) => page.getByRole('region', { name: 'Your level' });

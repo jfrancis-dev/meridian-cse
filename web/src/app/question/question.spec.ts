@@ -14,7 +14,7 @@ const question: PublicQuestion = {
 };
 
 /** Shows the question, and collects every choice that the parent hears. */
-async function show(change: Partial<PublicQuestion> = {}, result: { chosen: number; answer: number } | null = null) {
+async function show(change: Partial<PublicQuestion> = {}, result: { chosen: number | null; answer: number } | null = null) {
   const fixture = TestBed.createComponent(Question);
   fixture.componentRef.setInput('question', { ...question, ...change });
   fixture.componentRef.setInput('result', result);
@@ -112,6 +112,15 @@ test('a right answer says so, and the result wins over an older choice', async (
     undefined, undefined, '✓ Correct', undefined,
   ]);
   expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+});
+
+test('a result without her choice locks the options and marks only the right one', async () => {
+  const { choices, buttons } = await show({}, { chosen: null, answer: 4 });
+  buttons.forEach((b) => b.click());
+  expect(choices).toEqual([]);
+  expect(buttons.map((b) => b.querySelector('.verdict')?.textContent)).toEqual([undefined, undefined, '✓ Correct answer', undefined]);
+  expect(buttons.map((b) => b.getAttribute('aria-pressed'))).toEqual(Array(4).fill('false'));
+  expect(buttons.every((b) => b.getAttribute('aria-disabled') === 'true')).toBe(true);
 });
 
 test('after the parent moves on, the next question can be answered', async () => {

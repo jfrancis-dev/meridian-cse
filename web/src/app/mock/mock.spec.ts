@@ -50,7 +50,7 @@ beforeEach(() => {
   [sent, moments] = [[], []];
   server = {
     shift: 0, offline: false, questions: [1, 2, 3].map(question), draft: {}, result: null,
-    graded: { answered: 2, correct: 1, total: 3, xp: 110, subtests: [], minutes: { used: 58, of: 63 } }, list: {}, before: {},
+    graded: { answered: 2, correct: 1, total: 3, xp: 110, subtests: [{ id: 's-1', name: 'Verbal Ability', correct: 1, total: 2 }, { id: 's-2', name: 'Numerical Ability', correct: 0, total: 1 }], minutes: { used: 58, of: 63 } }, list: {}, before: {},
   };
   TestBed.configureTestingModule({ providers: [provideRouter(routes, withComponentInputBinding()), ...mockEntry] });
   TestBed.inject(Moments).listen(({ kind }) => moments.push(kind));
@@ -67,7 +67,7 @@ beforeEach(() => {
     const now = serverTime(); // as in the API, at the start of the request
     const other = await server.before[what]?.();
     if (other) return other;
-    if (what === 'list') return Response.json({ now, open: null, last: null, ...server.list });
+    if (what === 'list') return Response.json({ now, open: null, last: null, older: [], full: false, ...server.list });
     if (what === 'PUT') {
       if (server.result || now.getTime() > deadline.getTime() + graceMs) return refusal('session_finished', 409);
       for (const { questionId, ...change } of (body as DraftChanges).changes) server.draft[questionId] = merge(server.draft[questionId], change, now);
@@ -130,6 +130,8 @@ describe('the start screen', () => {
     expect(page.heading()).toBe('Mock exam');
     for (const part of ['50 questions in 63 minutes', 'our estimate', "Filipino, and this one doesn't", 'The clock keeps running']) expect(page.has(part), part).toBe(true);
     expect(page.has('Your last mock')).toBe(false);
+    expect(page.all('input, details')).toEqual([]);
+    expect(page.has('150')).toBe(false);
     page.button('Start the mock exam').click();
     await page.tap('Start the mock exam');
     await wait(100);
@@ -153,6 +155,46 @@ describe('the start screen', () => {
     await page.tap('Start the mock exam');
     const [first, second] = of('start').map(({ body }) => (body as unknown as { id: string }).id);
     expect(second).toBe(first);
+  });
+
+  test('offers 150 if the bank has enough, with 50 chosen first', async () => {
+    server.list = { full: true };
+    const page = await open('/mock');
+    expect(page.all('label').map(text)).toEqual(['50 questions in 63 minutes', '150 questions in 3 hours 10 minutes, as long as the real exam']);
+    const inputs = page.all('input') as HTMLInputElement[];
+    expect(inputs.map((input) => input.checked)).toEqual([true, false]);
+    inputs[1]!.click();
+    await wait(50);
+
+    // The bank has changed meanwhile: it says so, and the choice is gone.
+    server.before.start = () => refusal('not_found', 404);
+    server.list = { full: false };
+    await page.tap('Start the mock exam');
+    expect(text(page.element.querySelector('[role=alert]'))).toContain('not enough questions');
+    expect(page.has('r-1')).toBe(false);
+    expect(page.all('input')).toEqual([]);
+    server.before = {};
+    await page.tap('Start the mock exam');
+    expect(of('start').map(({ body }) => (body as unknown as { count: number }).count)).toEqual([150, 50]);
+  });
+
+  test('an open mock has no choice of size, and one of 150 says its own time', async () => {
+    server.list = { full: true, open: { id: 'm-1', answered: 4, total: 149, deadline: deadline.toISOString() } };
+    const page = await open('/mock');
+    expect(page.all('input')).toEqual([]);
+    expect(page.has('150 questions in 3 hours 10 minutes, the pace of the real exam')).toBe(true);
+  });
+
+  test('older mocks stand below the last one', async () => {
+    server.list = {
+      last: { id: 'm-9', correct: 31, total: 50 },
+      older: [{ id: 'm-8', correct: 88, total: 150, endedOn: '2027-01-05' }, { id: 'm-7', correct: 20, total: 49, endedOn: '2026-12-31' }],
+    };
+    const page = await open('/mock');
+    expect(text(page.element.querySelector('summary'))).toBe('Older mocks (2)');
+    expect(page.all('a').slice(1).map((a) => [text(a), a.getAttribute('href')])).toEqual([
+      ['Your last mock: 31 of 50', '/mock/m-9'], ['January 5: 88 of 150', '/mock/m-8'], ['December 31: 20 of 49', '/mock/m-7'],
+    ]);
   });
 
   test.each([[32 * minute, '31 minutes left'], [62 * minute + 1000, '1 minute left'], [2 * day, 'The time is over. See how it went.']])(
@@ -522,6 +564,22 @@ describe('the views', () => {
     expect(page.heading()).toBe('Question 2 of 3');
   });
 
+  test('"First blank question" opens it, and does nothing if there is none', async () => {
+    const at = new Date(began).toISOString();
+    server.draft = { 'q-1': { chosen: 1, flagged: false, ms: 1, at }, 'q-2': { chosen: null, flagged: true, ms: 1, at } };
+    const page = await open('/mock/m-1?q=all');
+    expect(page.all('.steps button').map(text)).toEqual(['First blank question', 'Finish the exam']);
+    await page.tap('First blank question');
+    expect(page.heading()).toBe('Question 2 of 3');
+    await page.tap('Option 3');
+    await page.tap('Next');
+    await page.tap('Option 3');
+    await page.tap('Check and finish');
+    expect(page.button('First blank question').getAttribute('aria-disabled')).toBe('true');
+    await page.tap('First blank question');
+    expect(page.heading()).toBe('All questions');
+  });
+
   test('the end takes two taps in two views, and says what is blank', async () => {
     const page = await open('/mock/m-1?q=all');
     await page.tap('Finish the exam');
@@ -567,10 +625,14 @@ describe('the end by her', () => {
     await wait(5000);
     expect(of('finish')).toHaveLength(1);
     expect(page.heading()).toBe('You got 1 of 3');
-    expect(page.all('main > p').map(text)).toEqual([
-      '1 was blank.', '+110 XP', 'Your miss is a card now. It explains every option.', 'This is not a prediction of your exam score.',
+    expect(document.activeElement).toBe(page.element.querySelector('h1'));
+    expect(page.all('main :is(p, li)').map(text)).toEqual([
+      '1 was blank.', '+110 XP', 'Your miss is a card now. It explains every option.', 'You used 58 of 63 minutes.',
+      'Verbal Ability: 1 of 2', 'Numerical Ability: 0 of 1', 'This is not a prediction of your exam score.',
     ]);
-    expect(page.all('main a').map((a) => [text(a), a.className])).toEqual([['Back to Today', 'main'], ['Mistake Notebook', '']]);
+    expect(page.all('main a').map((a) => [text(a), a.className, a.getAttribute('href')])).toEqual([
+      ['See your miss', 'main', '/mock/m-1/answers'], ['Back to Today', '', '/'], ['Mistake Notebook', '', '/mistakes'],
+    ]);
     expect(moments).toEqual(['mockDone']);
     await page.leave();
     expect(moments).toEqual(['mockDone', 'left']);
@@ -579,6 +641,13 @@ describe('the end by her', () => {
     expect((await open()).heading()).toBe('You got 1 of 3');
     expect(moments).toEqual(['mockDone', 'left']);
   });
+
+  test.each([[{ answered: 3, correct: 1 }, 'See your 2 misses'], [{ answered: 1, correct: 1 }, 'See your answers'], [{ answered: 0, correct: 0 }, 'See your answers']])(
+    'the main button says what there is to see (%j)', async (score, name) => {
+      server.result = { ...server.graded, ...score };
+      const page = await open();
+      expect(page.all('a.main').map(text)).toEqual([name]);
+    });
 
   test('a lost reply is no problem: the next tap gets the result', async () => {
     const page = await open('/mock/m-1?q=finish');

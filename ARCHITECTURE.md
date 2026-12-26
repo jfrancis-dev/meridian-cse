@@ -310,7 +310,7 @@ question page with its results, and the layout of Today, the notebook, the topic
 - **A way out:** an unfinished practice, review or lesson has `<app-today-link>` in its first row (`.top`), without a question or a warning.
 - **Data:** series in a chart differ by pattern and label, not by colour.
 - **Movement:** effects never delay the next tap. With reduced motion nothing moves. Sounds follow the one switch for sound and vibration.
-- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.bar`, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
+- **Styles** that every screen needs are in `styles.css` (`.screen`, `.panel` for a card, `.room`, `.bar`, `.steps` for the buttons at the bottom of a mock, `.soft`, `.problem`, buttons, fields, `a.tile` for a link that
   looks like a quiet button, `.main` for a link that is the main button). The rest stays in the component. No CSS library.
 - **On a computer,** `.screen.columns` is wider and shows a list in two columns, and `.halves` puts its two `div`s side by side. A screen with `.halves`
   is also wider without `.columns`.
@@ -335,7 +335,7 @@ The rules themselves are in the documents named here. **Don't invent or tune one
 | Chest | `PLAN.md` 8, `SPEC.md` 10 | `shared/chest.ts`, `api/_lib/today/`, `web/src/app/today/` | Built |
 | Progress | `SPEC.md` 11 | `shared/progress.ts`, `api/_lib/progress/`, `web/src/app/progress/` | Built |
 | Path, bosses | `PLAN.md` 6, 8, `SPEC.md` 12 | `shared/path.ts`, `api/_lib/path/`, `web/src/app/path/` | Built |
-| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 questions, and in the API also 150 with the results of each subtest, all answers and older mocks. Planned: their screens (12b) |
+| Mock exams | `SPEC.md` 3, 13, `PLAN.md` 6 | `shared/mock.ts`, `shared/mock-rules.ts`, `api/_lib/mock/`, `web/src/app/mock/` | Built: 50 and 150 questions, with the results of each subtest, all answers and older mocks |
 
 Pure rules take the time, the random function and all data as arguments. The API calls them and saves the result. The web never repeats them.
 

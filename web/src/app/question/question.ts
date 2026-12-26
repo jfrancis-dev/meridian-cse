@@ -9,7 +9,7 @@ let count = 0;
 
 /**
  * Shows one question and lets her choose once, or again and again if it is `changeable`. The parent hears `chosenChange`, and passes `result`
- * when the answer is saved. For the next question, the parent sets `chosen` back to null.
+ * when the answer is saved. A result without her choice is that of a question she left blank. For the next question, the parent sets `chosen` back to null.
  * With the class `split`, a passage, table, chart or row of figures stands beside the question on a computer.
  */
 @Component({
@@ -165,13 +165,16 @@ export class Question {
   readonly question = input.required<PublicQuestion>();
   /** The position she chose. A tap sets it at once, before the parent does anything. */
   readonly chosen = model<number | null>(null);
-  readonly result = input<{ chosen: number; answer: number } | null>(null);
+  readonly result = input<{ chosen: number | null; answer: number } | null>(null);
   /** Another option can take the place of the one she chose, as in a mock exam. */
   readonly changeable = input(false);
 
   protected readonly stemId = `question-stem-${++count}`;
-  protected readonly picked = computed(() => this.result()?.chosen ?? this.chosen());
-  protected readonly locked = computed(() => this.picked() !== null && (!this.changeable() || !!this.result()));
+  protected readonly picked = computed(() => {
+    const result = this.result();
+    return result ? result.chosen : this.chosen();
+  });
+  protected readonly locked = computed(() => !!this.result() || (this.picked() !== null && !this.changeable()));
   /** Draws what the question is about. Null: there is nothing to draw, or the app can't show that kind. */
   protected readonly format = computed<Type<unknown> | null>(() => {
     const kind = this.question().stimulus?.kind;

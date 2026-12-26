@@ -6,14 +6,14 @@ import { optionPicture } from '../question/formats';
 import { RichText } from '../question/rich-text';
 import { trapName } from './trap';
 
-/** Why the answer is right, and why each other option is wrong. */
+/** Why the answer is right, and why each other option is wrong. `chosen` is null if she left the question blank. */
 @Component({
   imports: [NgComponentOutlet, RichText],
   selector: 'app-explanation',
   host: { class: 'panel' },
   template: `
     @let result = explanation();
-    @if (!result.correct) {
+    @if (!result.correct && result.chosen !== null) {
       <section>
         <h2>Why your answer is wrong</h2>
         <p><app-rich-text [text]="result.rationales[result.chosen] ?? ''" /></p>
@@ -90,7 +90,7 @@ import { trapName } from './trap';
 })
 export class Explanation {
   readonly question = input.required<PublicQuestion>();
-  readonly explanation = input.required<Solved>();
+  readonly explanation = input.required<Omit<Solved, 'chosen'> & { chosen: number | null }>();
 
   protected readonly picture = optionPicture;
   /** Why this option is right. The solution may only say how to work it out. */

@@ -40,7 +40,7 @@ async function stub(page: Page, more: object = {}): Promise<() => void> {
     ['/api/mistakes/*', detail],
     ['/api/chest', { ready: false, last: null }],
     ['/api/progress', progress],
-    ['/api/mocks', { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 } }],
+    ['/api/mocks', { now: '2027-01-05T02:00:00.000Z', open: null, last: { id: 'm-1', correct: 31, total: 50 }, older: [{ id: 'm-0', correct: 88, total: 150, endedOn: '2027-01-03' }], full: true }],
     ['/api/path', path],
   ];
   for (const [path, json] of replies) await page.route(`**${path}`, (route) => route.fulfill({ json }));
@@ -141,7 +141,7 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
     await show('Your plan could not load', failed, 503);
     await show('The test has 40 questions.', nothing);
     const mock = { id: 'm-1', answered: 4, total: 50, deadline: '2027-01-05T03:03:00.000Z' };
-    await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null } }));
+    await page.route('**/api/mocks', (route) => route.fulfill({ json: { now: '2027-01-05T02:00:00.000Z', open: mock, last: null, older: [], full: true } }));
     await show('Continue mock', nothing);
     await show('Continue the starting test (12 of 40 answered)', { ...nothing, diagnostic: { id: 'd-1', answered: 12, total: 40, finished: false } });
     await show('Done for today', { ...nothing, due: 5, plan: { ...nothing.plan, left: 0 } });

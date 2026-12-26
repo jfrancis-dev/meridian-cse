@@ -1,7 +1,7 @@
 import {
   afterNextRender, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked, viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import type { MockResult, MockState } from '../../../../shared/mock';
 import { merge, type DraftChange, type DraftEntry } from '../../../../shared/mock-rules';
 import type { PublicQuestion } from '../../../../shared/question';
@@ -17,6 +17,7 @@ import { TodayLink } from '../today-link';
 import { AllQuestions } from './all-questions';
 import { MockClock } from './clock';
 import { Grading } from './grading';
+import { Result } from './result';
 import { Saver } from './saver';
 
 /** How long to wait before each new try, in milliseconds. The last one repeats. */
@@ -29,19 +30,14 @@ const notAccepted = 'Not saved. Please choose again.';
  * browser until the server has it. Only the server's time ends a mock. Nothing here says right or wrong before the end.
  */
 @Component({
-  imports: [AllQuestions, BusyLabel, Grading, Problem, Question, Room, RouterLink, TodayLink],
+  imports: [AllQuestions, BusyLabel, Grading, Problem, Question, Result, Room, TodayLink],
   providers: [MockClock],
   selector: 'app-exam',
   host: { '(document:visibilitychange)': 'look()', '(window:online)': 'look()' },
   template: `
-    <main class="screen" [class.asking]="view() === 'question'" [class.wide]="view() === 'question' && question()?.stimulus">
+    <main class="screen" [class.wide]="view() === 'question' && question()?.stimulus">
       @if (result(); as result) {
-        <h1 #heading tabindex="-1">You got {{ result.correct }} of {{ result.total }}</h1>
-        @for (line of linesOf(result); track line) {
-          <p>{{ line }}</p>
-        }
-        <a class="main" routerLink="/">Back to Today</a>
-        <a routerLink="/mistakes">Mistake Notebook</a>
+        <app-mock-result [id]="id()" [result]="result" [late]="late()" />
       } @else if (over()) {
         <h1 #heading tabindex="-1">Time is up. Grading your answers…</h1>
         @if (problem(); as failure) {
@@ -90,7 +86,12 @@ const notAccepted = 'Not saved. Please choose again.';
           }
           @case ('all') {
             <app-all-questions [questions]="questions()" [entries]="entries()" (picked)="show($event)" />
-            <button type="button" (click)="show('finish')">Finish the exam</button>
+            <nav class="steps" aria-label="Questions">
+              <button type="button" class="quiet all" [attr.aria-disabled]="!firstBlank()" (click)="firstBlank() && show(firstBlank()!)">
+                First blank question
+              </button>
+              <button type="button" (click)="show('finish')">Finish the exam</button>
+            </nav>
           }
           @case ('finish') {
             <p>{{ blankLine() }} You can't change anything afterwards.</p>
@@ -119,23 +120,16 @@ const notAccepted = 'Not saved. Please choose again.';
       gap: 0.75rem;
       padding-top: max(0.75rem, env(safe-area-inset-top));
     }
-    /* The question fills the screen, so that the bar is at the bottom of it and stays there from question to question. */
-    .asking {
-      display: flex;
-      flex-direction: column;
-      min-height: 100vh;
-      min-height: 100svh;
-      padding-bottom: 0;
-    }
-    app-question {
+    app-question,
+    app-all-questions {
       flex: 1;
     }
     .top h1 {
       font-size: 1rem;
     }
-    /* Wide enough for "63 min", so that it moves nothing. */
+    /* Wide enough for "190 min", so that it moves nothing when the number gets shorter. */
     .clock {
-      min-width: 4rem;
+      min-width: 4.5rem;
       margin-left: auto;
       text-align: right;
       font-weight: 650;
@@ -144,31 +138,6 @@ const notAccepted = 'Not saved. Please choose again.';
     .flag {
       justify-self: start;
       align-self: flex-start;
-    }
-    .steps {
-      position: sticky;
-      bottom: 0;
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding-block: 0.625rem max(0.75rem, env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line);
-      background: var(--page);
-    }
-    /* Low, and with very large text "All questions" gets its own row, or the bar would take half of the screen. */
-    .steps button {
-      flex: 9 1 3.5rem;
-      min-height: 48px;
-      line-height: 1.25;
-      padding: 0.125rem 8px;
-    }
-    .steps .all {
-      flex: 1 1 auto;
-    }
-    .steps [aria-disabled='true'] {
-      opacity: 1;
-      color: var(--soft-ink);
-      cursor: default;
     }
     @media (min-width: 48rem) {
       .wide {
@@ -200,7 +169,7 @@ export class Exam {
   private readonly place = signal<string | null>(null);
   protected readonly result = signal<MockResult | null>(null);
   /** The answers that came after the end. */
-  private readonly late = signal(0);
+  protected readonly late = signal(0);
   /** What the server had at the last load. */
   private readonly saved = signal<Record<string, DraftEntry>>({});
   /** Her changes that may not be in `saved`. */
@@ -245,8 +214,10 @@ export class Exam {
     if (this.view() === 'all') return 'All questions';
     return this.view() === 'finish' ? 'Finish now?' : `Question ${this.index() + 1} of ${this.questions().length}`;
   });
+  private readonly blank = computed(() => this.questions().filter(({ id }) => !this.entries()[id]?.chosen));
+  protected readonly firstBlank = computed(() => this.blank()[0]?.id);
   protected readonly blankLine = computed(() => {
-    const blank = this.questions().filter(({ id }) => !this.entries()[id]?.chosen).length;
+    const blank = this.blank().length;
     if (blank === 0) return 'Every question has an answer.';
     return blank === 1 ? '1 question is blank and counts as wrong.' : `${blank} questions are blank and count as wrong.`;
   });
@@ -261,18 +232,6 @@ export class Exam {
       clearTimeout(this.timer);
       this.moments.report({ kind: 'left' });
     });
-  }
-
-  protected linesOf({ answered, correct, total, xp }: MockResult): string[] {
-    const [blank, misses, late] = [total - answered, answered - correct, this.late()];
-    return [
-      blank > 0 ? `${blank} ${blank === 1 ? 'was' : 'were'} blank.` : '',
-      late > 0 ? `${late} ${late === 1 ? "answer arrived after the end, so it doesn't" : "answers arrived after the end, so they don't"} count.` : '',
-      xp > 0 ? `+${xp} XP` : '',
-      misses === 1 ? 'Your miss is a card now. It explains every option.' : '',
-      misses > 1 ? `Your ${misses} misses are cards now. Each one explains every option.` : '',
-      'This is not a prediction of your exam score.',
-    ].filter(Boolean);
   }
 
   protected async open(id: string): Promise<void> {
@@ -292,7 +251,7 @@ export class Exam {
       if (this.isGone(id) || result) return;
       const q = this.q();
       const known = q === 'all' || q === 'finish' || questions.some((one) => one.id === q);
-      this.show(known ? q! : (questions.find((one) => !this.entries()[one.id]?.chosen)?.id ?? 'all'));
+      this.show(known ? q! : (this.firstBlank() ?? 'all'));
       this.tick();
       void this.save();
     } catch (error) {
@@ -534,7 +493,6 @@ export class Exam {
     const endsNow = this.place() !== null;
     this.result.set(result);
     if (endsNow) this.moments.report({ kind: 'mockDone' });
-    this.focusHeading();
   }
 
   /** Shows a failure that this screen has no other answer to. */
