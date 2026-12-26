@@ -1,5 +1,5 @@
 import { computed, effect, inject, Injectable, linkedSignal, signal, untracked } from '@angular/core';
-import type { ChestState } from '../../../../shared/chest';
+import { mixedNeeded, type ChestNeed, type ChestState, type Treat } from '../../../../shared/chest';
 import type { Today } from '../../../../shared/quiz';
 import { Api } from '../api';
 import { DayPlan } from '../day-plan';
@@ -11,10 +11,35 @@ import type { RewardState } from '../today-entries';
 const patience = 2500;
 
 const notLoaded = 'Done for today. Your chest could not load.';
-const newDay = 'A new day has started. Your surprise waits in the next chest.';
-const notOpened = (why: string) => `Your chest could not open. ${why}`;
+const newDay = 'A new day has started, with a new chest to earn.';
+const notOpened = { chest: 'Your chest could not open.', treat: 'Your treat could not open.' };
 
-/** Her chest: whether the one of today waits, and what was in the newest one. The server decides both. */
+/** What earns the chest, in her words. */
+function hintFor(need: ChestNeed): string {
+  switch (need.kind) {
+    case 'plan':
+      return "Today's plan opens your chest.";
+    case 'reviews':
+      return `To open your chest, do your ${need.left === 1 ? 'last due review' : `${need.left} due reviews`} or finish a mock.`;
+    case 'mixed':
+      return `To open your chest, answer ${need.left < mixedNeeded ? `${need.left} more` : need.left} mixed ${need.left === 1 ? 'question' : 'questions'} or finish a mock.`;
+  }
+}
+
+/** What a tap on its button didn't do. */
+interface TapProblem {
+  about: 'chest' | 'treat' | 'newDay';
+  text: string;
+  code?: string | null;
+}
+
+/** Something that her tap has just brought. Its heading then takes the focus, and `moment` says what there is to celebrate. */
+interface Arrival {
+  at: 'chest' | 'treats';
+  moment: 'planDone' | 'opened' | null;
+}
+
+/** Her chest and her treats: what waits for her, and what she has opened. The server decides all of it. */
 @Injectable({ providedIn: 'root' })
 export class Chest implements RewardState {
   private readonly api = inject(Api);
@@ -31,21 +56,29 @@ export class Chest implements RewardState {
     this.session.state();
     return null;
   });
+  /** The treats that Today shows, as `last`. */
+  readonly treats = linkedSignal<readonly Treat[]>(() => {
+    this.session.state();
+    return [];
+  });
+  /** The id of the treat that waits. */
+  readonly treat = computed(() => this.state()?.treat ?? null);
   /** A tap is being answered. */
   readonly busy = signal(false);
-  /** What her tap has just brought: a new chest, or one that could not load before. Its heading then takes the focus. */
-  readonly arrived = signal<'opened' | 'loaded' | null>(null);
+  readonly arrived = signal<Arrival | null>(null);
 
-  /** Its button is on the screen. If she left Today, a chest that arrives late is only there the next time. */
-  watched = false;
+  /** How many of its buttons are on the screen. If she left Today, a chest that arrives late is only there the next time. */
+  watched = 0;
 
   /** Its content is on the screen, or the empty place for it. */
   drawn = false;
 
   private readonly loadFailure = signal<Failure | null>(null);
-  private readonly tapProblem = signal<{ text: string; code?: string | null; newDay?: true } | null>(null);
+  private readonly tapProblem = signal<TapProblem | null>(null);
   /** The plan that Today draws the chest with. */
   private readonly settledFor = signal<Today | null>(null);
+  /** The plan that `state` belongs to. Its numbers would be wrong beside another one. */
+  private readonly knownFor = signal<Today | null>(null);
   /** Counts the replies that count, because an older one may come late. */
   private newest = 0;
 
@@ -54,9 +87,26 @@ export class Chest implements RewardState {
     return reply !== null && reply !== this.settledFor();
   });
   readonly offers = computed(() => {
-    if (this.plan.step()?.kind !== 'done') return null;
+    const step = this.plan.step();
+    if (!step) return null;
     if (this.state()?.ready) return 'open';
-    return this.loadFailure() ? 'load' : null;
+    if (this.treat()) return 'treat';
+    return step.kind === 'done' && this.loadFailure() ? 'load' : null;
+  });
+  /** Undefined while the server has not said it for this plan, and null if the chest needs nothing more. */
+  private readonly need = computed(() =>
+    this.loadFailure() || this.knownFor() !== this.plan.reply() ? undefined : (this.state()?.need ?? null),
+  );
+  readonly hint = computed(() => {
+    const need = this.need();
+    return need ? hintFor(need) : null;
+  });
+  readonly hints = [
+    hintFor({ kind: 'plan' }), hintFor({ kind: 'reviews', left: 888 }), hintFor({ kind: 'mixed', left: mixedNeeded - 1 }),
+  ];
+  readonly reviewsCanWait = computed(() => {
+    const need = this.need();
+    return need !== undefined && need?.kind !== 'reviews';
   });
   readonly problem = computed(() => {
     const tap = this.tapProblem();
@@ -64,7 +114,10 @@ export class Chest implements RewardState {
     return { text: notLoaded, code: this.loadFailure()?.requestId };
   });
 
-  readonly problems = [notLoaded, newDay, ...explanations.map(notOpened)];
+  readonly longestLabel = 'Open your chest';
+  readonly problems = [
+    notLoaded, newDay, ...Object.values(notOpened).flatMap((what) => explanations.map((why) => `${what} ${why}`)),
+  ];
 
   constructor() {
     // With each new plan, because an answer or a new day can change the chest too. Without a plan, Today starts afresh.
@@ -82,23 +135,38 @@ export class Chest implements RewardState {
 
   /** Opens the chest. A repeat is safe: the server opens one a day and returns it again. */
   async open(): Promise<void> {
-    if (this.busy()) return;
+    const before = this.state()?.last?.day;
+    const moment = this.plan.step()?.kind === 'done' ? 'planDone' : 'opened';
+    const state = await this.send('chest', () => this.api.openChest());
+    if (!state) return;
+    if (state.last && state.last.day !== before) this.arrive({ at: 'chest', moment });
+    else {
+      this.tapProblem.set({ about: 'newDay', text: newDay });
+      void this.plan.load();
+    }
+  }
+
+  /** Opens the treat that waits. A repeat is safe: the server opens this one and no other. */
+  async openTreat(): Promise<void> {
+    const id = this.treat();
+    if (id && (await this.send('treat', () => this.api.openTreat(id)))) this.arrive({ at: 'treats', moment: 'opened' });
+  }
+
+  /** Null if it failed, or if another tap is being answered. */
+  private async send(about: 'chest' | 'treat', open: () => Promise<ChestState>): Promise<ChestState | null> {
+    if (this.busy()) return null;
     this.busy.set(true);
     this.tapProblem.set(null);
-    const before = this.state()?.last?.day;
     try {
-      const state = await this.api.openChest();
+      const state = await open();
       this.newest++;
       this.settle(state);
       this.show();
-      if (state.last && state.last.day !== before) this.arrive('opened');
-      else {
-        this.tapProblem.set({ text: newDay, newDay: true });
-        void this.plan.load();
-      }
+      return state;
     } catch (error) {
       const failure = this.session.checkAccess(error);
-      if (failure) this.tapProblem.set({ text: notOpened(explain(failure)), code: failure.requestId });
+      if (failure) this.tapProblem.set({ about, text: `${notOpened[about]} ${explain(failure)}`, code: failure.requestId });
+      return null;
     } finally {
       this.busy.set(false);
     }
@@ -111,15 +179,15 @@ export class Chest implements RewardState {
     await this.load();
     this.show();
     this.busy.set(false);
-    if (!this.offers() && this.last()) this.arrive('loaded');
+    if (!this.offers()) this.arrive({ at: this.last() ? 'chest' : 'treats', moment: null });
   }
 
   dismiss(): void {
     this.tapProblem.set(null);
   }
 
-  private arrive(how: 'opened' | 'loaded'): void {
-    if (this.watched) this.arrived.set(how);
+  private arrive(arrival: Arrival): void {
+    if (this.watched) this.arrived.set(arrival);
   }
 
   /** Asks the server. What stands there stays until the reply comes, and also if it fails. */
@@ -129,10 +197,11 @@ export class Chest implements RewardState {
       const state = await this.api.chest();
       if (mine !== this.newest) return;
       this.settle(state);
-      // A chest that was opened elsewhere, or is gone with the day, can't fail to open any more. And the message about
-      // the new day stays until there is a chest again.
+      // What was opened elsewhere, or is gone with the day, can't fail to open any more. And the message about the new day
+      // stays until there is a chest again.
+      const over = { chest: !state.ready, treat: !state.treat, newDay: state.ready };
       const problem = this.tapProblem();
-      if (problem && state.ready === !!problem.newDay) this.dismiss();
+      if (problem && over[problem.about]) this.dismiss();
     } catch (error) {
       if (mine !== this.newest) return;
       // Today has just asked with the same token, so it already shows if she is signed out.
@@ -143,6 +212,7 @@ export class Chest implements RewardState {
 
   private settle(state: ChestState): void {
     this.state.set(state);
+    this.knownFor.set(this.plan.reply());
     this.loadFailure.set(null);
   }
 
@@ -155,6 +225,7 @@ export class Chest implements RewardState {
   /** Only directly after her tap. Otherwise `settleView`. */
   private show(): void {
     this.last.set(this.state()?.last ?? null);
+    this.treats.set(this.state()?.treats ?? []);
     this.settledFor.set(this.plan.reply());
   }
 }

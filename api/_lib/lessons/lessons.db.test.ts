@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 import pg from 'pg';
 import { afterAll, describe, expect, test } from 'vitest';
 import { lessonList } from '../../../shared/lesson-progress.js';
-import { lessons, type LessonInfo } from '../../../shared/lessons.js';
+import { lessons, topicNames, type LessonInfo } from '../../../shared/lessons.js';
 import { topicList } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
 import { createDb, type Db } from '../db.js';
@@ -172,4 +172,9 @@ describe.concurrent('the topics and skills of the lessons', () => {
       'a: no topic invented-topic', 'b: no skill invented-skill in assumptions', `c: no skill ${skills[0]} in ${elsewhere}`,
     ]);
   });
+});
+
+test('the topic names in the list of lessons are those of the bank', async () => {
+  const { rows } = await owner.query<{ id: string; name: string }>('select id, name from public.topics where id = any($1)', [Object.keys(topicNames)]);
+  expect(Object.fromEntries(rows.map(({ id, name }) => [id, name]))).toEqual(topicNames);
 });

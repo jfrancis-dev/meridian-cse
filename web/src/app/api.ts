@@ -72,7 +72,7 @@ export class Api {
   }
 
   // Everything below is safe to send again: the same id never saves a second row, and the same change changes nothing more.
-  // And there is one chest a day.
+  // And there is one chest a day, and a treat opens once.
 
   startSession(session: NewSession): Promise<QuizSession> {
     return this.request<QuizSession>('POST', '/api/sessions', session);
@@ -104,6 +104,10 @@ export class Api {
 
   openChest(): Promise<ChestState> {
     return this.retry([1000], 'POST', '/api/chest');
+  }
+
+  openTreat(id: string): Promise<ChestState> {
+    return this.retry([1000], 'POST', `/api/treats/${encodeURIComponent(id)}`);
   }
 
   // A mock has no retry here, because each new try must send her newest changes. Its screen tries again.

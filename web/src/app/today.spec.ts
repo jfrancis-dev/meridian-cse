@@ -80,11 +80,11 @@ describe('Today has one filled button', () => {
     expect(JSON.parse(init!.body as string)).toMatchObject({ kind: 'practice', count: 10 });
   });
 
-  test('none after the plan: more practice and the reviews that are due are quiet', async () => {
+  test('the reviews that are still due after the plan, at the top and nowhere else', async () => {
     const page = await open(doneWith(3));
-    await vi.waitFor(() => expect(page.textsOf('.done')).toEqual(['Done for today']));
-    expect(page.filled()).toEqual([]);
-    expect(page.all()).toEqual(['Mixed practice', ...tiles, 'Start reviews (3 due)', goOn]);
+    await vi.waitFor(() => expect(page.filled()).toEqual(['Start reviews (3 due)']));
+    expect(page.textsOf('.done')).toEqual([]);
+    expect(page.all()).toEqual(['Start reviews (3 due)', 'Mixed practice', ...tiles, goOn]);
     for (const [button, wanted] of [['Mixed practice', { kind: 'practice', count: 10 }], ['Start reviews (3 due)', { kind: 'review', count: 10 }]] as const) {
       const fetched = vi.spyOn(globalThis, 'fetch');
       [...page.element.querySelectorAll('button')].find((b) => b.textContent!.trim() === button)!.click();
@@ -96,12 +96,10 @@ describe('Today has one filled button', () => {
     }
   });
 
-  test.each([
-    ['Start reviews (3 due)', 'unavailable', 'Something went wrong'], ['Start reviews (3 due)', 'not_found', 'There is nothing to review here'],
-    ['Take the starting test (40 questions)', 'unavailable', 'Something went wrong'],
-  ])('a failed "%s" (%s) says so in a room that was there before, and the code of a fault stands last', async (name, error, reason) => {
+  test('a failed "Take the starting test" says so in a room that was there before, and its code stands last', async () => {
+    const [name, error, reason] = ['Take the starting test (40 questions)', 'unavailable', 'Something went wrong'];
     const page = await open(doneWith(3, { diagnostic: null }));
-    await vi.waitFor(() => expect(page.textsOf('.more button')).toHaveLength(2));
+    await vi.waitFor(() => expect(page.textsOf('.more button')).toHaveLength(1));
     const button = [...page.element.querySelectorAll<HTMLButtonElement>('.more button')].find((b) => b.textContent!.includes(name))!;
     const block = button.closest('.more > div')!;
     const texts = [...block.querySelectorAll<HTMLElement>('.room > .bold[data-longest]')].map((e) => e.dataset['longest']!);
@@ -110,9 +108,8 @@ describe('Today has one filled button', () => {
     button.click();
     await vi.waitFor(() => expect(block.querySelector('[role=alert]')?.textContent).toContain(reason));
     expect(block.querySelector('[role=alert]')!.parentElement!.matches('app-room')).toBe(true);
-    // Nothing is broken if the reviews are done, so there is nothing to report.
-    expect(page.textsOf('.code')).toEqual(error === 'not_found' ? [] : ['If it keeps happening, send this code: r-9']);
-    if (error !== 'not_found') expect(page.element.querySelector('.more > :last-child')!.textContent).toContain('r-9');
+    expect(page.textsOf('.code')).toEqual(['If it keeps happening, send this code: r-9']);
+    expect(page.element.querySelector('.more > :last-child')!.textContent).toContain('r-9');
     expect(block.textContent).not.toContain('r-9');
   });
 
@@ -247,6 +244,27 @@ describe('the plan', () => {
     await vi.waitFor(() => expect(page.textsOf('.done')).toEqual(['Done for today']));
     expect(localStorage).toHaveLength(0);
     expect(page.counts()).toBe(2);
+  });
+});
+
+describe('a boss', () => {
+  const boss = { id: 'b-1', answered: 3, total: 10, topic: 'Word analogy' };
+
+  test.each([
+    [boss, 'Continue the Word analogy boss (3 of 10 answered)'], [{ ...boss, answered: 10 }, 'See how it went: Word analogy boss'],
+  ])('that is not finished is a link below, before and after the plan', async (boss, text) => {
+    for (const reply of [replyOf(5, { boss }), doneWith(0, { boss })]) {
+      const page = await open(reply);
+      await vi.waitFor(() => expect(page.element.querySelector('.more a[href="/practice/b-1"]')?.textContent!.trim()).toBe(text));
+      expect(page.filled()).not.toContain(text);
+      TestBed.resetTestingModule();
+    }
+  });
+
+  test('is not there if none is open', async () => {
+    const page = await open(replyOf(5, { boss: null }));
+    await vi.waitFor(() => expect(page.all()).toContain(goOn));
+    expect(page.element.textContent).not.toMatch(/boss/);
   });
 });
 

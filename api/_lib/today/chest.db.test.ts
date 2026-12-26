@@ -1,8 +1,9 @@
-// The chest of the day, through the real app, against the Neon development branch as cse_app.
+// The chest of the day and the treats, through the real app, against the Neon development branch as cse_app.
+// The tests run side by side, so each has its own members.
 import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import pg from 'pg';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { stickers, type ChestState } from '../../../shared/chest.js';
 import type { Today } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
@@ -13,16 +14,18 @@ const { NEON_BRANCH, DATABASE_URL, OWNER_DATABASE_URL } = process.env;
 if (NEON_BRANCH !== 'development') throw new Error('Database tests run on the development branch only.');
 
 const run = randomUUID().slice(0, 8);
-const [her, other, collector, climber, chooser] = ['her', 'other', 'collector', 'climber', 'chooser'].map((name) => `test-${run}-chest-${name}`) as
-  [string, string, string, string, string];
-const members = [her, other, collector, climber, chooser];
+const names = ['her', 'other', 'collector', 'climber', 'chooser', 'reader', 'loser', 'guarded'] as const;
+const members = names.map((name) => `test-${run}-chest-${name}`);
+const [her, other, collector, climber, chooser, reader, loser, guarded] = members as [string, string, string, string, string, string, string, string];
+
+// Many days one after the other, and all tests share the connections.
+vi.setConfig({ testTimeout: 40_000 });
 
 let db: Db;
-const owner = new pg.Client({ connectionString: OWNER_DATABASE_URL });
+const owner = new pg.Pool({ connectionString: OWNER_DATABASE_URL, max: 5 });
 
 beforeAll(async () => {
   db = createDb(DATABASE_URL!);
-  await owner.connect();
   await owner.query('insert into learner.members (user_id) select unnest($1::text[])', [members]);
 });
 afterAll(async () => {
@@ -36,9 +39,9 @@ afterAll(async () => {
 function appFor(user: string, start: string, database = db) {
   let now = new Date(start);
   const app = createApp({ db: database, verifyToken: async () => user, signIn: new Hono(), clock: () => now, log: () => {} });
-  const ask = (method: string) => app.request('/api/chest', { method });
-  const read = async (method: string) => {
-    const response = await ask(method);
+  const ask = (method: string, path = '/chest') => app.request(`/api${path}`, { method });
+  const read = async (method: string, path?: string) => {
+    const response = await ask(method, path);
     expect(response.status).toBe(200);
     return (await response.json()) as ChestState;
   };
@@ -48,7 +51,7 @@ function appFor(user: string, start: string, database = db) {
     expect((await app.request('/api/me', { method: 'PATCH', headers, body: JSON.stringify({ dailyMinutes }) })).status).toBe(204);
     return ((await (await app.request('/api/today')).json()) as Today).plan.left;
   };
-  return { setTime: (time: string) => (now = new Date(time)), ask, choose, look: () => read('GET'), open: () => read('POST') };
+  return { setTime: (time: string) => (now = new Date(time)), ask, choose, look: () => read('GET'), open: () => read('POST'), openTreat: (id: string) => read('POST', `/treats/${id}`) };
 }
 
 /** So many answers in one session, all at `time`. Twenty of them are the plan of a day. */
@@ -61,10 +64,14 @@ async function insertAnswers(user: string, count: number, time: string) {
     [user, count, time],
   );
 }
+let surprises = 0;
+/** They open in the order in which they are added here. Returns the id. */
 async function addSurprise(user: string, title: string, milestone: string | null = null, kind = 'note') {
-  await owner.query('insert into learner.surprises (user_id, kind, title, body, milestone) values ($1, $2, $3, $4, $5)', [
-    user, kind, title, `About ${title}`, milestone,
+  const id = `${String(++surprises).padStart(8, '0')}${randomUUID().slice(8)}`;
+  await owner.query('insert into learner.surprises (id, user_id, kind, title, body, milestone) values ($1, $2, $3, $4, $5, $6)', [
+    id, user, kind, title, `About ${title}`, milestone,
   ]);
+  return id;
 }
 const addXp = (user: string, kind: string, ref: string, xp: number, time: string) =>
   owner.query('insert into learner.xp_events (user_id, kind, ref, xp, earned_at) values ($1, $2, $3, $4, $5)', [user, kind, ref, xp, time]);
@@ -78,12 +85,13 @@ async function saved(user: string) {
   return rows[0]!;
 }
 
-test('one chest a day: closed before the plan is done, the same for five requests at once, and a new one the next day', async () => {
+test.concurrent('one chest a day: closed before the plan is done, the same for five requests at once, and a new one the next day', async () => {
   const app = appFor(her, '2027-01-04T20:00:00+08:00');
+  const closed = { ready: false, last: null, need: { kind: 'plan' } };
   await addSurprise(her, 'One');
-  await addSurprise(her, 'Two', null, 'treat');
+  await addSurprise(her, 'Two');
   await insertAnswers(her, 19, '2027-01-04T19:00:00+08:00');
-  expect([await app.look(), await app.open()]).toEqual([{ ready: false, last: null }, { ready: false, last: null }]);
+  expect([await app.look(), await app.open()]).toEqual([closed, closed]);
   expect(await saved(her)).toEqual({ chests: 0, opened: [] });
 
   await insertAnswers(her, 1, '2027-01-04T19:30:00+08:00');
@@ -95,11 +103,11 @@ test('one chest a day: closed before the plan is done, the same for five request
   expect(await app.look()).toEqual({ ready: true, last: null }); // and not that a surprise waits, or which
   const replies = await Promise.all(Array.from({ length: 5 }, () => app.open()));
   const { opened } = await saved(her);
-  expect(opened).toHaveLength(1);
+  expect(opened).toEqual(['One']);
   expect(replies[0]).toEqual({
     ready: false,
     last: {
-      day: '2027-01-04', kind: opened[0] === 'One' ? 'note' : 'treat', title: opened[0], body: `About ${opened[0]}`, sticker: null,
+      day: '2027-01-04', kind: 'note', title: 'One', body: 'About One', sticker: null,
       recap: { lessons: ['Which way does it run?'], reviews: 2, mastered: 1 },
     },
   });
@@ -110,16 +118,16 @@ test('one chest a day: closed before the plan is done, the same for five request
   expect(await saved(her)).toEqual({ chests: 1, opened });
 
   app.setTime('2027-01-05T00:00:00+08:00');
-  expect(await app.open()).toEqual(replies[0]); // the day is new, and its plan isn't done
+  expect(await app.open()).toEqual({ ...replies[0], need: { kind: 'plan' } }); // the day is new, and its plan isn't done
   await insertAnswers(her, 20, '2027-01-05T00:00:00+08:00');
   expect(await app.look()).toEqual({ ...replies[0], ready: true });
   const next = await app.open();
-  expect(next.last).toMatchObject({ day: '2027-01-05', recap: { lessons: [], reviews: 0, mastered: 0 } });
-  expect([next.last!.title, opened[0]].sort()).toEqual(['One', 'Two']);
+  // No second note so soon.
+  expect(next.last).toMatchObject({ day: '2027-01-05', kind: 'sticker', title: stickers[0]!.name, recap: { lessons: [], reviews: 0, mastered: 0 } });
   expect((await saved(her)).chests).toBe(2);
 });
 
-test('no chest is empty: without a surprise it holds a sticker, and 24 in a row differ', async () => {
+test.concurrent('no chest is empty: without a surprise it holds a sticker, and 24 in a row differ', async () => {
   // 23 days, each with the sticker that the app gives after those before it.
   await owner.query(
     `insert into learner.chests (user_id, day, sticker, opened_at)
@@ -141,43 +149,109 @@ test('no chest is empty: without a surprise it holds a sticker, and 24 in a row 
   expect((await saved(collector)).opened).toEqual([]);
 });
 
-test('a reached milestone comes first, others never show, and a failure halfway saves nothing', async () => {
-  await addSurprise(climber, 'Any day');
-  await addSurprise(climber, 'Level 2', 'level:2');
-  await addSurprise(climber, 'Level 3', 'level:3');
-  await addSurprise(climber, 'Two days', 'streak:2');
-  await addSurprise(climber, 'Logic', 'boss:logic');
-  await addSurprise(climber, 'Typo', 'levl:1');
-  await insertAnswers(climber, 20, '2027-01-04T11:00:00+08:00');
-  await addXp(climber, 'mock', 'x', 25, '2027-01-04T11:00:00+08:00'); // SG 2
+test.concurrent('chests 1, 5 and 9 hold the notes in their order, the others a theme or sticker, and nothing comes twice', async () => {
+  for (const title of ['First', 'Second', 'Third']) await addSurprise(reader, title);
+  await addSurprise(reader, 'A theme', null, 'theme');
+  await addSurprise(reader, 'A sticker of his own', null, 'sticker');
+  await addSurprise(reader, 'Without a milestone', null, 'treat'); // it stays closed
+  const app = appFor(reader, '2027-01-04T12:00:00+08:00');
+  const given: string[] = [];
+  const days = Array.from({ length: 14 }, (_, n) => `2027-01-${String(4 + n).padStart(2, '0')}`);
+  await Promise.all(days.map((day) => insertAnswers(reader, 20, `${day}T11:00:00+08:00`)));
+  for (const day of days.slice(0, 13)) {
+    app.setTime(`${day}T12:00:00+08:00`);
+    const { last } = await app.open();
+    expect(last).toMatchObject({ day, title: expect.stringMatching(/./) });
+    given.push(last!.title);
+  }
+  const own = stickers.map(({ name }) => name);
+  expect(given).toEqual([
+    'First', 'A theme', 'A sticker of his own', own[0], 'Second', own[1], own[2], own[3], 'Third', own[4], own[5], own[6], own[7],
+  ]);
+  // One that is added later, when none of the three newest chests held a note.
+  await addSurprise(reader, 'Later');
+  app.setTime('2027-01-17T12:00:00+08:00');
+  expect((await app.open()).last!.title).toBe('Later');
+});
 
-  const failing: Db = {
+test.concurrent('a treat opens only at its milestone, beside the chest, one at a time, and nothing tells of the others', async () => {
+  const [level3, mock, level2, twoDays, boss, typo, special, plain, stranger] = (await Promise.all([
+    addSurprise(climber, 'Level 3', 'level:3', 'treat'),
+    addSurprise(climber, 'First mock', 'mock:1', 'treat'),
+    addSurprise(climber, 'Level 2', 'level:2', 'treat'),
+    addSurprise(climber, 'Two days', 'streak:2', 'treat'),
+    addSurprise(climber, 'Logic', 'boss:logic', 'treat'),
+    addSurprise(climber, 'Typo', 'levl:1', 'treat'),
+    addSurprise(climber, 'Another day', 'day:2027-03-13'),
+    addSurprise(climber, 'No milestone', null, 'treat'),
+    addSurprise(other, 'Of another', 'level:1', 'treat'),
+  ])) as [string, string, string, string, string, string, string, string, string];
+  await addSurprise(climber, 'Any day');
+  await insertAnswers(climber, 20, '2027-01-04T11:00:00+08:00');
+  const app = appFor(climber, '2027-01-04T12:00:00+08:00');
+  expect(await app.look()).toEqual({ ready: true, last: null });
+  const refused = async (ids: string[]) => {
+    await Promise.all(ids.map(async (id) => {
+      const response = await app.ask('POST', `/treats/${id}`);
+      expect([response.status, { ...(await response.json()), requestId: '' }], id).toEqual([404, { error: 'not_found', requestId: '' }]);
+    }));
+  };
+  await refused([level3, mock, level2, twoDays, boss, typo, special, plain, stranger, randomUUID(), 'no-uuid']);
+  expect((await saved(climber)).opened).toEqual([]);
+
+  // Two at once, also on a day whose chest is open.
+  await addXp(climber, 'mock', 'x', 25, '2027-01-04T11:00:00+08:00'); // SG 2, and her first mock
+  expect((await app.open()).last!.title).toBe('Any day');
+  expect(await app.look()).toMatchObject({ ready: false, treat: mock });
+  const replies = await Promise.all(Array.from({ length: 5 }, () => app.openTreat(mock)));
+  for (const reply of replies) expect(reply).toEqual(replies[0]);
+  expect(replies[0]).toMatchObject({ treat: level2, treats: [{ title: 'First mock', body: 'About First mock', openedOn: '2027-01-04' }] });
+  expect(JSON.stringify(replies[0])).not.toMatch(/Level|Two days|Logic|Typo|Another day|No milestone/);
+  expect(await saved(climber)).toEqual({ chests: 1, opened: ['Any day', 'First mock'] });
+
+  // It waits, however many days, and uses up no chest.
+  app.setTime('2027-01-07T12:00:00+08:00');
+  expect(await app.look()).toMatchObject({ ready: false, treat: level2 });
+  const second = await app.openTreat(level2);
+  expect(second.treats!.map(({ title, openedOn }) => [title, openedOn])).toEqual([['Level 2', '2027-01-07'], ['First mock', '2027-01-04']]);
+  expect(second).not.toHaveProperty('treat');
+  await Promise.all(['07', '08'].map((day) => insertAnswers(climber, 20, `2027-01-${day}T11:00:00+08:00`)));
+  app.setTime('2027-01-08T12:00:00+08:00');
+  await addXp(climber, 'boss', 'logic', 1, '2027-01-08T11:00:00+08:00');
+  expect(await app.look()).toMatchObject({ ready: true, treat: twoDays });
+  expect((await app.openTreat(twoDays)).treat).toBe(boss);
+  expect((await app.openTreat(boss)).treats).toHaveLength(4);
+  await refused([level3, typo, special, plain, stranger]);
+  const end = await app.look();
+  expect(end).not.toHaveProperty('treat');
+  expect(end.treats).toHaveLength(4);
+  expect((await saved(climber)).chests).toBe(1);
+});
+
+test.concurrent('a chest or a treat that fails halfway saves nothing', async () => {
+  const treat = await addSurprise(loser, 'A treat', 'mock:1', 'treat');
+  await addSurprise(loser, 'A note');
+  await addXp(loser, 'mock', 'x', 25, '2027-01-02T11:00:00+08:00');
+  await insertAnswers(loser, 20, '2027-01-02T11:00:00+08:00');
+  const failing = (start: string): Db => ({
     ...db,
     withUser: (user, work) => db.withUser(user, (tx, member) => work(new Proxy(tx, {
       get: (target, name) => name !== 'query' ? Reflect.get(target, name) : (sql: string, values?: unknown[]) =>
-        sql.startsWith('insert into learner.chests') ? Promise.reject(new Error('lost')) : target.query(sql, values),
+        sql.trimStart().startsWith(start) ? Promise.reject(new Error('lost')) : target.query(sql, values),
     }), member)),
-  };
-  expect((await appFor(climber, '2027-01-04T12:00:00+08:00', failing).ask('POST')).status).toBe(503);
-  expect(await saved(climber)).toEqual({ chests: 0, opened: [] });
-
-  const app = appFor(climber, '2027-01-04T12:00:00+08:00');
-  const given = [(await app.open()).last!.title];
-  // A streak of two days. On the third day she has beaten the boss too, and on the last nothing is left for her.
-  for (const day of ['05', '06', '07', '08']) {
-    app.setTime(`2027-01-${day}T12:00:00+08:00`);
-    await insertAnswers(climber, 20, `2027-01-${day}T11:00:00+08:00`);
-    if (day === '06') await addXp(climber, 'boss', 'logic', 1, '2027-01-06T11:00:00+08:00');
-    if (day === '05') expect(JSON.stringify(await app.look())).not.toMatch(/Level 3|Two days|Any day|Typo/);
-    given.push((await app.open()).last!.title);
-  }
-  expect(given).toEqual(['Level 2', 'Two days', 'Logic', 'Any day', stickers[0]!.name]);
+  });
+  const at = '2027-01-02T12:00:00+08:00';
+  expect((await appFor(loser, at, failing('insert into learner.chests')).ask('POST')).status).toBe(503);
+  expect(await saved(loser)).toEqual({ chests: 0, opened: [] });
+  // After the treat is marked: the list of her treats.
+  expect((await appFor(loser, at, failing('select title, body')).ask('POST', `/treats/${treat}`)).status).toBe(503);
+  expect(await saved(loser)).toEqual({ chests: 0, opened: [] });
 });
 
-test('fewer minutes finish the plan of today, more go on with it without a second chest, and only her own row changes', async () => {
+test.concurrent('fewer minutes finish the plan of today, more go on with it without a second chest, and only her own row changes', async () => {
   const app = appFor(chooser, '2027-01-04T20:00:00+08:00');
   await insertAnswers(chooser, 12, '2027-01-04T19:00:00+08:00');
-  expect(await app.look()).toEqual({ ready: false, last: null });
+  expect(await app.look()).toEqual({ ready: false, last: null, need: { kind: 'plan' } });
   expect(await app.choose(15)).toBe(0);
   expect(await app.look()).toEqual({ ready: true, last: null });
   const opened = await app.open();
@@ -192,13 +266,13 @@ test('fewer minutes finish the plan of today, more go on with it without a secon
     .toEqual(Object.fromEntries(members.map((user) => [user, user === chooser ? 15 : 30])));
 });
 
-test('nobody else sees her chests, and the app can neither change nor delete one', async () => {
-  await owner.query(`insert into learner.chests (user_id, day, sticker, opened_at) values ($1, '2026-12-01', 'star-lined', '2026-12-01')`, [her]);
-  expect(await appFor(other, '2027-01-04T20:00:00+08:00').look()).toEqual({ ready: false, last: null });
+test.concurrent('nobody else sees her chests, and the app can neither change nor delete one', async () => {
+  await owner.query(`insert into learner.chests (user_id, day, sticker, opened_at) values ($1, '2026-12-01', 'star-lined', '2026-12-01')`, [guarded]);
+  expect(await appFor(other, '2027-01-04T20:00:00+08:00').look()).toMatchObject({ ready: false, last: null });
   const count = (user: string) => db.withUser(user, async (tx) => (await tx.query('select 1 from learner.chests')).rowCount);
   expect(await count(other)).toBe(0);
-  expect(await count(her)).toBeGreaterThan(0);
-  const insert = `insert into learner.chests (user_id, day, sticker, opened_at) values ('${her}', '2026-12-02', 'star-lined', '2026-12-02')`;
+  expect(await count(guarded)).toBe(1);
+  const insert = `insert into learner.chests (user_id, day, sticker, opened_at) values ('${guarded}', '2026-12-02', 'star-lined', '2026-12-02')`;
   for (const sql of [`update learner.chests set sticker = 'x' where false`, 'delete from learner.chests where false', insert])
     await expect(db.withUser(other, (tx) => tx.query(sql)), sql).rejects.toMatchObject({ code: '42501' });
   for (const method of ['GET', 'POST']) {

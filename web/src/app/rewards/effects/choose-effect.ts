@@ -19,7 +19,7 @@ export interface Effect {
 
 const texts = {
   mastered: 'Gold card', levelUp: 'Level up', bossBeaten: 'Boss beaten', planDone: "Today's plan is done",
-  lessonDone: 'Lesson finished', mockDone: 'Mock finished',
+  opened: 'Something for you', lessonDone: 'Lesson finished', mockDone: 'Mock finished',
 };
 const crackTexts = stages.slice(1);
 const sizes = ['small', 'medium', 'big'];

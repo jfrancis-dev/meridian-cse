@@ -3,7 +3,7 @@ import { afterNextRender, Component, computed, DestroyRef, effect, ElementRef, i
 import { Router } from '@angular/router';
 import { diagnosticSize } from '../../../shared/picking';
 import { minutesFor, type Step } from '../../../shared/plan';
-import type { NewSession } from '../../../shared/quiz';
+import type { NewSession, Today } from '../../../shared/quiz';
 import { BusyLabel } from './busy-label';
 import { DayPlan } from './day-plan';
 import { explain, explanations, Failure, nothingToReview } from './failure';
@@ -13,7 +13,8 @@ import { injectReward } from './today-entries';
 
 /**
  * The main button of Today. It has one job, "do the next part of the plan", so it stays the same element whatever that
- * part is, and a tap before the reply starts the right part once the reply comes.
+ * part is, and a tap before the reply starts the right part once the reply comes. After the plan come the reviews that are
+ * still due.
  */
 @Component({
   imports: [BusyLabel, NgComponentOutlet, Room],
@@ -22,7 +23,7 @@ import { injectReward } from './today-entries';
     <div #room class="room part" [attr.data-longest]="longestLabel">
       @if (offer(); as offer) {
         <ng-container [ngComponentOutlet]="offer" />
-      } @else if (step()?.kind === 'done') {
+      } @else if (step()?.kind === 'done' && !reviewsFirst()) {
         <p class="done" tabindex="-1">Done for today</p>
       } @else {
         <button type="button" [attr.aria-disabled]="opening.id() !== null" (click)="start()">
@@ -31,10 +32,26 @@ import { injectReward } from './today-entries';
       }
     </div>
     <app-room [texts]="lines" [problems]="problems">
-      <p class="soft" role="status">{{ message() ? '' : line() }}</p>
-      @if (message(); as message) {
-        <p class="problem" role="alert">{{ message }}</p>
+      @if (reward) {
+        <!-- The room for a second button, with the longest text that can stand below it. -->
+        <div class="lower" aria-hidden="true">
+          <div class="room second" [attr.data-longest]="reward.state.longestLabel"></div>
+          <app-room [texts]="secondLines" [problems]="problems" />
+        </div>
       }
+      <div class="lower">
+        @if (second(); as second) {
+          <div class="room second">
+            <ng-container [ngComponentOutlet]="second" [ngComponentOutletInputs]="{ quiet: true }" />
+          </div>
+        }
+        <div class="room">
+          <p class="soft" role="status">{{ message() ? '' : line() }}</p>
+          @if (message(); as message) {
+            <p class="problem" role="alert">{{ message }}</p>
+          }
+        </div>
+      </div>
     </app-room>
   `,
   styles: `
@@ -45,8 +62,19 @@ import { injectReward } from './today-entries';
     .part {
       min-height: 4.5rem;
     }
+    .lower {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-content: start;
+      gap: 0.75rem;
+    }
+    .second {
+      min-height: 3.75rem;
+      font-size: 1.125rem;
+    }
     /* As in a button. */
-    .part::after {
+    .part::after,
+    .second::after {
       padding: 0.6rem 1.25rem;
       border: 2px solid;
       font-weight: 650;
@@ -66,14 +94,18 @@ export class StartPlan {
   /** The same for every try. */
   private readonly id = crypto.randomUUID();
   private readonly room = viewChild.required<ElementRef<HTMLElement>>('room');
-  private readonly reward = injectReward();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  protected readonly reward = injectReward();
   protected readonly opening = inject(Opening);
   protected readonly step = this.plan.step;
   protected readonly busy = computed(() => this.opening.id() === this.id);
-  /** The button of the reward, once the plan is done and the reward waits. */
-  protected readonly offer = computed(() =>
-    this.step()?.kind === 'done' && this.reward?.state.offers() ? this.reward.button : null,
-  );
+  /** The plan is done, and reviews are still due. They keep the place of the main button, whatever else waits. */
+  protected readonly reviewsFirst = computed(() => this.step()?.kind === 'done' && (this.plan.reply()?.due ?? 0) > 0);
+  private readonly waits = computed(() => (this.reward?.state.offers() ? this.reward.button : null));
+  /** The button of the reward while it waits. Not while the start of the plan is running, because she has chosen that. */
+  protected readonly offer = computed(() => (this.reviewsFirst() || this.busy() ? null : this.waits()));
+  /** The same button, below the reviews. */
+  protected readonly second = computed(() => (this.reviewsFirst() ? this.waits() : null));
   private readonly failure = signal<Failure | null>(null);
   private readonly nothingDue = signal(false);
   /** Why the last tap started nothing. It takes the place of the line until the next tap. */
@@ -87,21 +119,22 @@ export class StartPlan {
     () => (this.failure() ?? this.plan.failure())?.requestId ?? this.reward?.state.problem()?.code,
   );
   /** The longest line, and every message that can take its place. */
-  protected readonly lines = [noPlan];
+  protected readonly lines = [noPlan, ...(this.reward?.state.hints ?? ['']).map((hint) => `${longestLine} ${hint}`)];
+  /** The same for the texts below a second button. */
+  protected readonly secondLines = ['', ...(this.reward?.state.hints ?? [])].map((hint) => `${reviewsLine} ${hint}`);
   protected readonly problems = [nothingToReview, ...explanations, ...(this.reward?.state.problems ?? [])];
   protected readonly longestLabel = labelOf({ kind: 'diagnostic', open: { id: '', answered: 40, total: 40 } });
-  protected readonly label = computed(() => labelOf(this.step()));
+  protected readonly label = computed(() =>
+    this.reviewsFirst() ? `Start reviews (${this.plan.reply()?.due} due)` : labelOf(this.step()),
+  );
   protected readonly line = computed(() => {
     if (this.plan.failure()) return noPlan;
     const reply = this.plan.reply();
     const step = this.step();
     if (!reply || !step) return 'Getting things ready…';
-    if (step.kind === 'done') return `${this.offer() ? 'Done for today. ' : ''}More practice is here if you want it.`;
-    const left = `About ${minutesFor(reply.plan.left)} minutes left in today's plan.`;
-    if (step.kind === 'diagnostic' && !step.open)
-      return `${left} The test has ${diagnosticSize} questions. You can stop at any time and continue later.`;
-    const others = step.kind === 'reviews' ? reply.due - step.count : 0;
-    return others > 0 ? `${left} The other ${others === 1 ? 'one' : others} can wait until tomorrow.` : left;
+    const line = lineOf(step, reply, !!this.offer(), this.reward?.state.reviewsCanWait() ?? true);
+    const hint = this.reward?.state.hint();
+    return hint ? `${line} ${hint}` : line;
   });
 
   constructor() {
@@ -111,11 +144,14 @@ export class StartPlan {
     effect(() => {
       this.step();
       this.reward?.state.offers();
-      const room = this.room().nativeElement;
-      if (!room.contains(document.activeElement)) return;
+      const focused = document.activeElement;
+      if (!this.host.nativeElement.contains(focused)) return;
+      const second = focused?.closest('.second');
       afterNextRender(
         () => {
-          if (document.activeElement === document.body) room.querySelector<HTMLElement>('button, .done')?.focus();
+          if (document.activeElement !== document.body) return;
+          const next = second?.querySelector<HTMLElement>('button') ?? this.room().nativeElement.querySelector<HTMLElement>('button, .done');
+          next?.focus();
         },
         { injector },
       );
@@ -150,6 +186,8 @@ export class StartPlan {
 
   private async begin(step: Step): Promise<void> {
     switch (step.kind) {
+      case 'done':
+        return this.reviewsFirst() ? this.open('review', reviewsAtOnce) : undefined;
       case 'reviews':
         return this.open('review', step.count);
       case 'practice':
@@ -179,6 +217,26 @@ export class StartPlan {
 /** The longest line below the button. */
 const noPlan =
   "Your plan could not load, so this page doesn't know if reviews are due. Try the button again, or start a mixed practice.";
+
+const reviewsAtOnce = 10;
+const reviewsLine = `Done for today. Up to ${reviewsAtOnce} reviews at a time.`;
+
+/** What stands below the button for this part of the plan. */
+function lineOf(step: Step, { plan, due }: Pick<Today, 'plan' | 'due'>, offered: boolean, othersCanWait: boolean): string {
+  if (step.kind === 'done' && due > 0) return reviewsLine;
+  if (step.kind === 'done') return `${offered ? 'Done for today. ' : ''}More practice is here if you want it.`;
+  // It can take longer than the plan of a day, so it has a time of its own.
+  if (step.kind === 'diagnostic')
+    return step.open
+      ? `About ${minutesFor(step.open.total - step.open.answered)} minutes left in the starting test.`
+      : `The starting test has ${diagnosticSize} questions and takes about ${minutesFor(diagnosticSize)} minutes. You can stop at any time and continue later.`;
+  const left = `About ${minutesFor(plan.left)} minutes left in today's plan.`;
+  const others = step.kind === 'reviews' && othersCanWait ? due - step.count : 0;
+  return others > 0 ? `${left} The other ${others === 1 ? 'one' : others} can wait until tomorrow.` : left;
+}
+
+/** The longest of these. */
+const longestLine = lineOf({ kind: 'diagnostic', open: null }, { plan: { size: 50, left: 50, lessonDone: true }, due: 0 }, false, true);
 
 const progressOf = ({ answered, total }: { answered: number; total: number }) => `(${answered} of ${total} answered)`;
 

@@ -3,8 +3,16 @@ import type { NextLesson } from '../../../shared/plan';
 
 /** What a reward tells Today about itself. */
 export interface RewardState {
-  /** What its button does now, in a word, or null if it has none. Only while the plan is done. */
+  /** What its button does now, in a word, or null if it has none. Null without a plan. */
   readonly offers: Signal<string | null>;
+  /** The longest text of its button, for the room that it has below another one. */
+  readonly longestLabel: string;
+  /** What she can still do for it today, as a sentence behind the line of the plan, or null. */
+  readonly hint: Signal<string | null>;
+  /** The longest form of every hint, so that the room is high enough. */
+  readonly hints: readonly string[];
+  /** It doesn't need the reviews that are due, so some can wait until tomorrow. False while that is not known. */
+  readonly reviewsCanWait: Signal<boolean>;
   /** Why a tap or a load didn't work, with the code of the request. Today shows the text in the room below the main button. */
   readonly problem: Signal<{ text: string; code?: string | null } | null>;
   /** Every text that `problem` can have, so that the room is high enough for each. */
@@ -16,11 +24,14 @@ export interface RewardState {
   readonly waiting: Signal<boolean>;
 }
 
-/** What she gets when the plan of the day is done. Without one, Today only says "Done for today". */
+/** What she can earn on a day. Without one, Today only says "Done for today". */
 export interface Reward {
   /** A service of the module, `providedIn: 'root'`. */
   state: Type<RewardState>;
-  /** Takes the place of "Done for today" while the state offers something. It fills the room of the main button. */
+  /**
+   * Takes the place of the main button while the state offers something, also before the plan is done. It fills that room.
+   * Only if the plan is done and reviews are due, they come first. It then stands below them, with its input `quiet`.
+   */
   button: Type<unknown>;
   /** Stands first in the block that Today adds below everything else, on every day. Without content its host is empty. */
   content: Type<unknown>;

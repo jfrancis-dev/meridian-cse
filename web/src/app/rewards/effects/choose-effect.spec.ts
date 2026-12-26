@@ -27,6 +27,7 @@ test.each<[string, Result[], number, object]>([
   ['a new level', [{ kind: 'levelUp' }], 0, { size: 'big', texts: ['Level up'], sound: 'big' }],
   ['a boss', [{ kind: 'bossBeaten' }], 0, { size: 'big', texts: ['Boss beaten'], sound: 'big' }],
   ['the plan', [{ kind: 'planDone' }], 0, { size: 'big', texts: ["Today's plan is done"], sound: 'big' }],
+  ['a treat, or a chest before the plan is done', [{ kind: 'opened' }], 0, { size: 'big', texts: ['Something for you'], sound: 'big' }],
   ['a lesson', [{ kind: 'lessonDone' }], 0, { size: 'medium', texts: ['Lesson finished'], sound: 'medium' }],
   ['a mock', [{ kind: 'mockDone' }], 0, { size: 'medium', texts: ['Mock finished'], sound: 'medium' }],
   ['a big one before a small one', [{ kind: 'planDone' }, correct()], 0, { size: 'big', kind: 'planDone' }],

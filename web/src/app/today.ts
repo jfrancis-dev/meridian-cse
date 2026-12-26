@@ -60,18 +60,21 @@ const nothing: Shown = { reply: null, step: null };
             @if (reward) {
               <ng-container [ngComponentOutlet]="reward.content" />
             }
-            @if (step === 'done' && today.due > 0) {
-              <div>
-                <app-practise-topic
-                  kind="review" [label]="'Start reviews (' + today.due + ' due)'" line="Up to 10 at a time."
-                  (failed)="keepCode($event?.code === 'not_found' ? null : $event)"
-                />
-              </div>
-            }
             @if (step !== 'continue' && today.open; as open) {
               <div>
                 <a class="tile" [routerLink]="['/practice', open.id]">
                   Continue your practice ({{ open.answered }} of {{ open.total }} answered)
+                </a>
+              </div>
+            }
+            @if (today.boss; as boss) {
+              <div>
+                <a class="tile" [routerLink]="['/practice', boss.id]">
+                  @if (boss.answered < boss.total) {
+                    Continue the {{ boss.topic }} boss ({{ boss.answered }} of {{ boss.total }} answered)
+                  } @else {
+                    See how it went: {{ boss.topic }} boss
+                  }
                 </a>
               </div>
             }

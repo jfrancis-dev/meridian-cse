@@ -13,8 +13,8 @@ const { NEON_BRANCH, DATABASE_URL, OWNER_DATABASE_URL } = process.env;
 if (NEON_BRANCH !== 'development') throw new Error('Database tests run on the development branch only.');
 
 const run = randomUUID().slice(0, 8);
-const [her, other, full] = ['her', 'other', 'full'].map((name) => `test-${run}-plan-${name}`) as [string, string, string];
-const members = [her, other, full];
+const [her, other, full, fighter] = ['her', 'other', 'full', 'fighter'].map((name) => `test-${run}-plan-${name}`) as [string, string, string, string];
+const members = [her, other, full, fighter];
 
 let db: Db;
 const owner = new pg.Client({ connectionString: OWNER_DATABASE_URL });
@@ -46,6 +46,7 @@ function appFor(user: string, start: string) {
     finishLesson: (slug: string) => send('PUT', `/lessons/${slug}`, { step: 3, completed: true }),
     start: async (body: object) => (await (await send('POST', '/sessions', body)).json()) as QuizSession,
     answer: (session: string, body: object) => send('POST', `/sessions/${session}/answers`, body),
+    finish: (session: string) => send('POST', `/sessions/${session}/finish`),
   };
 }
 
@@ -116,4 +117,31 @@ test('40 due reviews: the plan starts as many as her minutes allow, and the othe
   expect(nextStep(await app.today(), null)).toEqual({ kind: 'reviews', count: 7 });
   await insertAnswers(full, 13, '2027-01-05T09:30:00+08:00');
   expect(await app.today()).toMatchObject({ due: 40, plan: { left: 0 } });
+});
+
+test('her newest boss that is not finished is offered, with its topic and her place, and not one of somebody else', async () => {
+  const { rows } = await owner.query<{ topic: string; name: string; items: object[] }>(
+    `select t.id as topic, t.name, (select jsonb_agg(jsonb_build_object('question_id', q.id, 'version', q.version, 'order', '[1, 2, 3, 4]'::jsonb))
+       from (select id, version from public.questions where topic_id = t.id and status in ('checked', 'verified') order by slug limit 10) q) as items
+     from public.topics t where t.id in ('logic', 'word-analogy') order by t.id`,
+  );
+  const [logic, analogy] = rows as [(typeof rows)[number], (typeof rows)[number]];
+  const add = async (user: string, items: object[], started: string) => {
+    const id = randomUUID();
+    await owner.query(`insert into learner.sessions (id, user_id, kind, items, started_at) values ($1, $2, 'boss', $3, $4)`, [id, user, JSON.stringify(items), started]);
+    return id;
+  };
+  const app = appFor(fighter, '2027-01-05T10:00:00+08:00');
+  await add(other, analogy.items, '2027-01-05T09:00:00+08:00');
+  expect((await app.today()).boss).toBeNull();
+  const older = await add(fighter, logic.items, '2027-01-04T09:00:00+08:00');
+  const newer = await add(fighter, analogy.items, '2027-01-05T09:00:00+08:00');
+  await add(fighter, [{ question_id: randomUUID(), version: 1, order: [1, 2, 3, 4] }], '2027-01-05T09:30:00+08:00'); // nothing of it is live
+  const { question_id } = analogy.items[0] as { question_id: string };
+  await app.answer(newer, { id: randomUUID(), questionId: question_id, chosen: 1, ms: 1000 });
+  const reply = await app.today();
+  expect(reply.boss).toEqual({ id: newer, answered: 1, total: 10, topic: analogy.name });
+  expect(nextStep(reply, null).kind).not.toBe('continue'); // it is no part of the plan
+  await app.finish(newer);
+  expect((await app.today()).boss).toEqual({ id: older, answered: 0, total: 10, topic: logic.name });
 });

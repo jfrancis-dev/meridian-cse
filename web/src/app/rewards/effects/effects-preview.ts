@@ -29,7 +29,7 @@ export class EffectsPreview {
     { name: 'missed', moments: [picked, { kind: 'missed', feedback: feedback(false) }] },
     { name: 'cracked', moments: [picked, correct, { kind: 'cracked' }] },
     { name: 'mastered', moments: [picked, correct, { kind: 'mastered' }] },
-    ...(['levelUp', 'lessonDone', 'bossBeaten', 'planDone', 'mockDone'] as const).map((kind) => ({ name: kind, moments: [{ kind }] })),
+    ...(['levelUp', 'lessonDone', 'bossBeaten', 'planDone', 'opened', 'mockDone'] as const).map((kind) => ({ name: kind, moments: [{ kind }] })),
   ];
 
   protected report(moments: Moment[]): void {

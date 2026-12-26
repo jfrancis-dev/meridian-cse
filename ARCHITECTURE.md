@@ -354,7 +354,7 @@ A module has the same folder name in each place it needs: `api/_lib/<module>/`, 
 |---|---|
 | **API routes** | Has its own `routes.ts`. `api/_lib/app.ts` gets one line. |
 | **Screens** | Has its own route list. `app.routes.ts` gets one line. |
-| **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward after it. `app.config.ts` gets one line. |
+| **Today** | Registers an entry (`today-entries.ts`) in its list of providers: a tile, a lesson for the plan, or the reward of the day with its hint. `app.config.ts` gets one line. |
 | **Sessions** | A boss is a session of the core. The module's `Bosses` (`answers.ts`) says which one a start leads to, and who wins at the end. `app.ts` passes it to `startSession` and `finishSession`. A mock differs in every step, so it has its own routes, and the core refuses to start, answer or finish one. Both save answers with `gradeAnswers` (`answers.ts`). |
 | **XP** | Calls `award(tx, userId, kind, ref, now)`. All kinds and amounts are in `shared/xp.ts`. |
 | **Moments** | Reports what happened to `Moments`. Effects and sounds listen. If nothing listens, nothing happens. |

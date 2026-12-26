@@ -294,7 +294,7 @@ const colorOf = (page: Page, token: string) =>
 
 const tones = {
   correct: 'right', cracked: 'right', mastered: 'gold', levelUp: 'gold', missed: 'soft-ink',
-  lessonDone: 'accent', bossBeaten: 'accent', planDone: 'accent', mockDone: 'accent',
+  lessonDone: 'accent', bossBeaten: 'accent', planDone: 'accent', opened: 'accent', mockDone: 'accent',
 };
 for (const colorScheme of ['light', 'dark'] as const)
   test(`the colour of an effect says what happened, in ${colorScheme}`, async ({ page }) => {
