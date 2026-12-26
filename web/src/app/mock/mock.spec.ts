@@ -172,16 +172,28 @@ describe('the start screen', () => {
     inputs[1]!.click();
     await wait(50);
 
-    // The bank has changed meanwhile: it says so, and the choice is gone.
+    // The bank has changed meanwhile: it names the size, and nothing above the button changes, also when she comes back to the app.
     server.before.start = () => refusal('not_found', 404);
     server.list = { full: false };
+    const controls = () => page.all('main :is(a, button, label)').map(text);
+    const before = controls();
+    const alert = () => text(page.element.querySelector('[role=alert]'));
+    const refused = 'There are not enough questions for a mock of 150 right now. Nothing was started.';
     await page.tap('Start the mock exam');
-    expect(text(page.element.querySelector('[role=alert]'))).toContain('not enough questions');
+    for (const back of [false, true]) {
+      if (back) document.dispatchEvent(new Event('visibilitychange'));
+      await wait(50);
+      expect([alert(), controls(), inputs.map((input) => input.isConnected && input.checked)]).toEqual([refused, before, [false, true]]);
+    }
     expect(page.has('r-1')).toBe(false);
-    expect(page.all('input')).toEqual([]);
+    await page.tap('Start the mock exam'); // never another size than the one she chose
+    expect(alert()).toBe(refused);
+    inputs[0]!.click();
+    await wait(50);
+    expect(alert()).toBe(refused);
     server.before = {};
     await page.tap('Start the mock exam');
-    expect(of('start').map(({ body }) => (body as unknown as { count: number }).count)).toEqual([150, 50]);
+    expect(of('start').map(({ body }) => (body as unknown as { count: number }).count)).toEqual([150, 150, 50]);
   });
 
   test('an open mock has no choice of size, and one of 150 says its own time', async () => {

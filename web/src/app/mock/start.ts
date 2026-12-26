@@ -11,7 +11,7 @@ import { Room } from '../room';
 import { Session } from '../session';
 import { MockClock } from './clock';
 
-const tooFew = 'There are not enough questions for this size right now. Nothing was started.';
+const tooFew = (count: number) => `There are not enough questions for a mock of ${count} right now. Nothing was started.`;
 
 /** What a mock is, and the way into it: a new one, or the one that is open. */
 @Component({
@@ -134,6 +134,8 @@ export class StartMock {
   protected readonly failure = signal<Failure | null>(null);
   /** Why the last tap started nothing. */
   protected readonly problem = signal<Failure | null>(null);
+  /** The size that she last tried to start. */
+  private readonly tried = signal<number>(mockSizes[0]);
   protected readonly opening = signal(false);
   /** The same for every try, so that a lost reply never leaves a second mock. */
   private readonly id = crypto.randomUUID();
@@ -155,7 +157,7 @@ export class StartMock {
     const minutes = this.clock.minutes();
     return minutes === 0 ? 'The time is over. See how it went.' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} left`;
   });
-  protected readonly problems = [...explanations, tooFew];
+  protected readonly problems = [...explanations, ...mockSizes.map(tooFew)];
 
   constructor() {
     afterNextRender(() => this.heading().nativeElement.focus()); // so that a screen reader says where she is
@@ -168,7 +170,7 @@ export class StartMock {
   }
 
   protected reason(failure: Failure): string {
-    return failure.code === 'not_found' ? tooFew : explain(failure);
+    return failure.code === 'not_found' ? tooFew(this.tried()) : explain(failure);
   }
 
   /** Another device may have started or ended one meanwhile, and the phone's clock may have changed. */
@@ -182,7 +184,8 @@ export class StartMock {
       const list = await this.api.mocks();
       if (this.destroyRef.destroyed || this.opening()) return;
       if (list.open) this.clock.sync({ now: list.now, deadline: list.open.deadline });
-      this.list.set(list);
+      // Once it is there, the choice stays until she leaves: else the button would move, and start another size than she chose.
+      this.list.set({ ...list, full: list.full || !!this.list()?.full });
     } catch (error) {
       if (!this.destroyRef.destroyed) this.failure.set(this.session.checkAccess(error));
     }
@@ -192,6 +195,7 @@ export class StartMock {
     if (this.opening()) return;
     this.opening.set(true);
     this.problem.set(null);
+    this.tried.set(this.size());
     try {
       const { id } = await this.api.startMock({ id: this.id, count: this.size() });
       if (!this.destroyRef.destroyed) await this.router.navigate(['/mock', id]);
@@ -199,6 +203,5 @@ export class StartMock {
       if (!this.destroyRef.destroyed) this.problem.set(this.session.checkAccess(error));
     }
     this.opening.set(false);
-    if (this.problem()?.code === 'not_found') void this.load(); // the choice may be another one now
   }
 }
