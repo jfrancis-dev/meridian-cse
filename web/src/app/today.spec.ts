@@ -123,6 +123,19 @@ describe('Today has one filled button', () => {
   });
 });
 
+test('a choice of minutes that is not saved leaves its code at the end of the page', async () => {
+  const page = await open(replyOf(0, { open: null }));
+  const checked = () => page.element.querySelector<HTMLInputElement>('app-daily-minutes input:checked')?.value;
+  await vi.waitFor(() => expect(checked()).toBe('30'));
+  const answer = globalThis.fetch;
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    init?.method === 'PATCH' ? Response.json({ error: 'invalid', requestId: 'r-7' }, { status: 400 }) : answer(url, init));
+  page.element.querySelector<HTMLInputElement>('app-daily-minutes input[value="45"]')!.click();
+  await vi.waitFor(() => expect(page.textsOf('app-daily-minutes [role=alert]')).toHaveLength(1));
+  expect(page.element.querySelector('main > :last-child > :last-child')!.textContent).toBe('If it keeps happening, send this code: r-7');
+  expect(page.counts()).toBe(1);
+});
+
 test('the entries of the modules stand among the tiles, and without any the tiles are complete', async () => {
   const { textsOf, element } = await open(replyOf(0), [{ provide: TODAY_ENTRY, multi: true, useValue: { component: Entry } }]);
   expect(textsOf('.tiles a.tile')).toEqual(['Choose a topic', 'Mistake Notebook', 'A module']);

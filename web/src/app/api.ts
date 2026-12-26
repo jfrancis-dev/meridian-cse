@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import type { Me } from '../../../shared/api';
+import type { MemberChange, Me } from '../../../shared/api';
 import type { ChestState } from '../../../shared/chest';
 import type { LessonList, LessonPlace } from '../../../shared/lesson-progress';
 import type { LessonSlug } from '../../../shared/lessons';
@@ -88,6 +88,10 @@ export class Api {
 
   changeMistake(questionId: string, change: MistakeChange): Promise<MistakeCard> {
     return this.retry([1000], 'PATCH', `/api/mistakes/${encodeURIComponent(questionId)}`, change);
+  }
+
+  changeMember(change: MemberChange): Promise<void> {
+    return this.retry([1000], 'PATCH', '/api/me', change);
   }
 
   report(report: NewReport): Promise<void> {

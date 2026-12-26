@@ -369,7 +369,7 @@ for (const colorScheme of ['light', 'dark'] as const)
 test('the theme switch is one stop for the keyboard, and the arrows choose', async ({ page }) => {
   await stub(page);
   await page.goto('/');
-  await expect(page.getByRole('radio')).toHaveCount(3);
+  await expect(page.getByRole('group', { name: 'Appearance' }).getByRole('radio')).toHaveCount(3);
   await button(page, 'Sign out').focus();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('radio', { name: 'Automatic' })).toBeFocused();

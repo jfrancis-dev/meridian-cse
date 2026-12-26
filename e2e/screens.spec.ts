@@ -64,7 +64,7 @@ const layoutOf = (controls: Locator) =>
     }));
 /** Every control of Today that is there before the reply, or the text that takes the place of the main button. */
 const placesOf = (page: Page) =>
-  layoutOf(page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-sign-out-button button, app-theme-switch label'));
+  layoutOf(page.locator('app-start-plan .part > *, .halves:not(.more) :is(app-start-practice button, a, [role=switch]), app-daily-minutes label, app-sign-out-button button, app-theme-switch label'));
 
 for (const [width, height] of [[375, 667], [1366, 768]] as const)
   test(`the main button starts once by a tap before the plan arrives, and stays where it is, at ${width}px`, async ({ page }) => {
@@ -164,6 +164,19 @@ for (const [width, height, size] of [[375, 667, 100], [360, 640, 100], [375, 667
       await expect(page.getByRole('alert')).toContainText('Something went wrong');
       await stays(`${name}, failed`);
     }
+
+    // A choice of minutes that fails.
+    await page.route('**/api/me', (route) =>
+      route.request().method() === 'PATCH' ? route.fulfill({ status: 503, json: failed }) : route.fulfill({ json: me }));
+    const minutes = page.getByRole('group', { name: 'Minutes a day' }).getByRole('radio');
+    await expect(minutes.nth(1)).toBeChecked();
+    await minutes.nth(1).focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(minutes.nth(2)).toBeChecked();
+    await stays('minutes that are being saved');
+    await expect(page.getByRole('alert').filter({ hasText: 'Your choice was not saved.' })).toBeVisible();
+    await expect(minutes.nth(1)).toBeChecked();
+    await stays('minutes that were not saved');
 
     // A later load that fails, while she looks at the end of the page.
     await answers(failed, 503);
@@ -508,9 +521,9 @@ test('on a computer, the keyboard goes through each column from top to bottom', 
   await page.goto('/');
   await expect(button(page, 'Start 5 reviews')).toBeVisible();
   await sideBySide(page.getByRole('region', { name: 'Time until the exam' }), page.getByRole('link', { name: 'Choose a topic' }));
-  expect(await reached(page, 13)).toEqual([
+  expect(await reached(page, 14)).toEqual([
     'Start 5 reviews', 'Mixed practice', 'Choose a topic', 'Mistake Notebook', 'Lessons', 'Path', 'Progress', 'Mock exam', 'My cards',
-    'Sounds and vibration On', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
+    'Sounds and vibration On', '30', 'Sign out', 'Automatic', 'Continue your practice (3 of 10 answered)',
   ]);
   await page.goto(`/mistakes/${detail.questionId}`);
   await expect(heading(page)).toBeFocused();

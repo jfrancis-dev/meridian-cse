@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dailyChoices } from './plan.js';
 
 /** Every error code the API can send (SPEC section 2), plus two for the sign-in form. */
 export const errorCode = z.enum([
@@ -34,3 +35,7 @@ export const me = z.object({
   streak: z.object({ days: z.number().int(), longest: z.number().int(), rested: z.number().int() }).optional(),
 });
 export type Me = z.infer<typeof me>;
+
+/** What she may change about herself. */
+export const memberChange = z.object({ dailyMinutes: z.literal(dailyChoices) });
+export type MemberChange = z.infer<typeof memberChange>;

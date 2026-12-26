@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import pg from 'pg';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { stickers, type ChestState } from '../../../shared/chest.js';
+import type { Today } from '../../../shared/quiz.js';
 import { createApp } from '../app.js';
 import { createDb, type Db } from '../db.js';
 
@@ -12,9 +13,9 @@ const { NEON_BRANCH, DATABASE_URL, OWNER_DATABASE_URL } = process.env;
 if (NEON_BRANCH !== 'development') throw new Error('Database tests run on the development branch only.');
 
 const run = randomUUID().slice(0, 8);
-const [her, other, collector, climber] = ['her', 'other', 'collector', 'climber'].map((name) => `test-${run}-chest-${name}`) as
-  [string, string, string, string];
-const members = [her, other, collector, climber];
+const [her, other, collector, climber, chooser] = ['her', 'other', 'collector', 'climber', 'chooser'].map((name) => `test-${run}-chest-${name}`) as
+  [string, string, string, string, string];
+const members = [her, other, collector, climber, chooser];
 
 let db: Db;
 const owner = new pg.Client({ connectionString: OWNER_DATABASE_URL });
@@ -41,7 +42,13 @@ function appFor(user: string, start: string, database = db) {
     expect(response.status).toBe(200);
     return (await response.json()) as ChestState;
   };
-  return { setTime: (time: string) => (now = new Date(time)), ask, look: () => read('GET'), open: () => read('POST') };
+  /** Chooses her minutes a day, and returns what is left of the plan of today. */
+  const choose = async (dailyMinutes: number) => {
+    const headers = { 'content-type': 'application/json' };
+    expect((await app.request('/api/me', { method: 'PATCH', headers, body: JSON.stringify({ dailyMinutes }) })).status).toBe(204);
+    return ((await (await app.request('/api/today')).json()) as Today).plan.left;
+  };
+  return { setTime: (time: string) => (now = new Date(time)), ask, choose, look: () => read('GET'), open: () => read('POST') };
 }
 
 /** So many answers in one session, all at `time`. Twenty of them are the plan of a day. */
@@ -165,6 +172,24 @@ test('a reached milestone comes first, others never show, and a failure halfway 
     given.push((await app.open()).last!.title);
   }
   expect(given).toEqual(['Level 2', 'Two days', 'Logic', 'Any day', stickers[0]!.name]);
+});
+
+test('fewer minutes finish the plan of today, more go on with it without a second chest, and only her own row changes', async () => {
+  const app = appFor(chooser, '2027-01-04T20:00:00+08:00');
+  await insertAnswers(chooser, 12, '2027-01-04T19:00:00+08:00');
+  expect(await app.look()).toEqual({ ready: false, last: null });
+  expect(await app.choose(15)).toBe(0);
+  expect(await app.look()).toEqual({ ready: true, last: null });
+  const opened = await app.open();
+  expect(opened).toMatchObject({ ready: false, last: { day: '2027-01-04' } });
+  expect(await app.choose(45)).toBe(18);
+  expect([await app.look(), await app.open()]).toEqual([opened, opened]);
+  expect(await app.choose(15)).toBe(0);
+  expect([await app.look(), await app.open()]).toEqual([opened, opened]);
+  expect((await saved(chooser)).chests).toBe(1);
+  const { rows } = await owner.query('select user_id, daily_minutes from learner.members where user_id = any($1)', [members]);
+  expect(Object.fromEntries(rows.map((row) => [row.user_id, row.daily_minutes])))
+    .toEqual(Object.fromEntries(members.map((user) => [user, user === chooser ? 15 : 30])));
 });
 
 test('nobody else sees her chests, and the app can neither change nor delete one', async () => {

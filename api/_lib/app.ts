@@ -8,6 +8,7 @@ import type { Clock } from './clock.js';
 import type { Db } from './db.js';
 import { AppError, statusOf } from './errors.js';
 import { lessonRoutes } from './lessons/routes.js';
+import { membersRoutes } from './members-routes.js';
 import { mistakesRoutes } from './mistakes-routes.js';
 import { mockRoutes } from './mock/routes.js';
 import { bosses } from './path/bosses.js';
@@ -146,6 +147,7 @@ export function createApp({ db, verifyToken, signIn, clock, log = console.log }:
   });
 
   // The routes files. A module adds one line here. The rules for such a file are in `routes.ts`.
+  app.route('/', membersRoutes({ db }));
   app.route('/', mistakesRoutes({ db, clock }));
   app.route('/', lessonRoutes({ db, clock }));
   app.route('/', chestRoutes({ db, clock }, loadMilestones));

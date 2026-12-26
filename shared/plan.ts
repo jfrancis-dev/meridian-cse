@@ -4,6 +4,9 @@ import type { Today } from './quiz.js';
 /** For each question: 75 seconds to answer, as in the exam, and a moment to read why. */
 const minutesEach = 1.5;
 
+/** The minutes a day that she can choose. */
+export const dailyChoices = [15, 30, 45] as const;
+
 /** Her daily minutes as questions. A session takes at most 50. */
 export const planSize = (minutes: number) => Math.min(50, Math.max(1, Math.round(minutes / minutesEach)));
 
@@ -15,7 +18,8 @@ export const minutesFor = (questions: number) => Math.ceil(questions * minutesEa
 
 /**
  * The day is a budget. Every answer of today counts, right or wrong, from any session, and so does every lesson that she
- * finished today for the first time. So `left` never grows during a day, and a plan that is done stays done.
+ * finished today for the first time. So `left` never grows during a day, and a plan that is done stays done, unless she
+ * chooses more minutes.
  */
 export function planFor(dailyMinutes: number, answers: number, lessonMinutes: number[]): Today['plan'] {
   const size = planSize(dailyMinutes);

@@ -151,6 +151,22 @@ test('a bad mock request is refused before the database is used', async () => {
   expect(lines.join()).not.toMatch(/chosen|flagged/);
 });
 
+test('a choice of minutes that is not 15, 30 or 45 is refused before the database is used', async () => {
+  const withUser = vi.fn<() => never>();
+  const { app } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
+  const send = (body?: string, token = 'good') =>
+    app.request('/api/me', { method: 'PATCH', headers: { authorization: `Bearer ${token}` }, body });
+  for (const body of [undefined, '{', 'null', '[]', '{}', ...[0, 20, '30', null, 30.5].map((dailyMinutes) => JSON.stringify({ dailyMinutes }))]) {
+    const response = await send(body);
+    expect(response.status, body).toBe(400);
+    expect(await response.json()).toEqual({ error: 'invalid', requestId: expect.any(String) });
+  }
+  expect((await send('{"dailyMinutes":15}', 'bad')).status).toBe(401);
+  expect(withUser).not.toHaveBeenCalled();
+  for (const dailyMinutes of [15, 30, 45]) expect((await send(JSON.stringify({ dailyMinutes }))).status).toBe(204);
+  expect(withUser).toHaveBeenCalledTimes(3);
+});
+
 test('a bad mistake request is refused before the database is used', async () => {
   const withUser = vi.fn<() => never>();
   const { app, lines } = setup({ db: { ping: async () => {}, withUser, close: async () => {} } });
