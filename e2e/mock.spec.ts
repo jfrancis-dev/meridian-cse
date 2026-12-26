@@ -169,7 +169,7 @@ test('nothing is covered or cut in any view, at every size, and a save that fail
     solved: Object.fromEntries(server.state.questions.map(({ id }, i) => {
       const chosen = i >= 146 ? null : i % 2 === 0 ? 1 : 2;
       const why = 'This option says more than the passage does, so it does not have to be true. '.repeat(i < 4 ? 4 : 1);
-      return [id, { correct: chosen === 2, chosen, answer: 2, rationales: { 1: why, 2: why, 3: why, 4: why }, solution: why, trap: null, source: null }];
+      return [id, { number: i + 1, correct: chosen === 2, chosen, answer: 2, rationales: { 1: why, 2: why, 3: why, 4: why }, solution: why, trap: null, source: null }];
     })),
   };
   await page.route('**/api/mocks/*/answers', (route) => route.fulfill({ json: answers }));

@@ -374,11 +374,14 @@ test.concurrent('a mock of 150 is graded in one go two days late, and then expla
   expect(Object.keys(answers.solved)).toHaveLength(150);
   for (const [i, q] of bank.entries()) {
     const solved = answers.solved[q.id]!;
-    expect(solved).toMatchObject({ answer: q.answer, chosen: chosen[i], correct: chosen[i] === q.answer });
+    expect(solved).toMatchObject({ number: i + 1, answer: q.answer, chosen: chosen[i], correct: chosen[i] === q.answer });
     expect(Object.values(solved.rationales).filter(Boolean)).toHaveLength(4);
     expect(solved.solution).not.toBe('');
   }
   expect(JSON.stringify(answers).length).toBeLessThan(400_000);
+  // The core explains only what she answered.
+  const session = (await (await app.ask('GET', `/sessions/${id}`)).json()) as QuizSession;
+  expect([session.questions.length, Object.keys(session.feedback).length]).toEqual([150, 120]);
   expect(await refusal(await appFor(other, '2027-01-07T20:00:00+08:00').ask('GET', `/mocks/${id}/answers`))).toEqual([404, 'not_found']);
 
   // A blank question that is withdrawn now still counts in its subtest, but there is nothing to explain any more.
@@ -402,6 +405,17 @@ test.concurrent('a mock of 150 is graded in one go two days late, and then expla
     open: null, last: { id: third, correct: 0, total: 50 },
     older: [{ id: second, correct: 0, total: 50, endedOn: '2027-01-09' }, { id, correct: 90, total: 150, endedOn: '2027-01-07' }],
   });
+
+  // Question 12 is withdrawn too, after the end: the others keep their numbers. The third one was withdrawn before the end,
+  // so it had no number then, and has none when it is live again.
+  await owner.query(
+    `update learner.sessions set items = replace(items::text, $2, $3)::jsonb, draft = replace(draft::text, $2, $3)::jsonb - $4 where id = $1`,
+    [id, bank[11]!.id, randomUUID(), bank[2]!.id],
+  );
+  const { solved } = await app.answers(id);
+  expect(bank.map((q) => solved[q.id]?.number)).toEqual(
+    bank.map((_, i) => ([2, 11, 149].includes(i) ? undefined : i < 2 ? i + 1 : i)),
+  );
 });
 
 test.concurrent('150 questions need a full part in each subtest', async () => {

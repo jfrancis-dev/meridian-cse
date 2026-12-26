@@ -126,10 +126,10 @@ export class Answers {
   /** Every question with its number in the exam. */
   private readonly all = computed(() => {
     const { questions, solved } = this.answers() ?? { questions: [], solved: {} };
-    return questions.map((question, i) => {
+    return questions.map((question) => {
       const its = solved[question.id]!; // the server sends one for each question
       const kind = its.chosen === null ? 'blank' : its.correct ? 'right' : 'wrong';
-      return { id: question.id, number: i + 1, name: `Question ${i + 1}, ${kind}`, sign: signs[kind], kind, question, solved: its };
+      return { id: question.id, number: its.number, name: `Question ${its.number}, ${kind}`, sign: signs[kind], kind, question, solved: its };
     });
   });
   protected readonly group = computed<Group>(() => {

@@ -45,11 +45,14 @@ export const mockState = z.object({
 });
 export type MockState = z.infer<typeof mockState>;
 
-/** After the end: the questions in their order, each with its explanation. `chosen` is null for one that she left blank. */
+/**
+ * After the end: the questions in their order, each with its explanation. `chosen` is null for one that she left blank.
+ * `number` is its number in the exam, which stays when another question is withdrawn later.
+ */
 export const mockAnswers = z.object({
   questions: z.array(publicQuestion),
   /** By question id, one for each question. */
-  solved: z.record(z.string(), explanation.extend({ chosen: position.nullable() })),
+  solved: z.record(z.string(), explanation.extend({ chosen: position.nullable(), number: z.number().int() })),
 });
 export type MockAnswers = z.infer<typeof mockAnswers>;
 

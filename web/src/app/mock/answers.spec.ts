@@ -13,7 +13,7 @@ const answersOf = (...kinds: Kind[]): MockAnswers => ({
     options: ([3, 1, 4, 2] as const).map((position) => ({ position, body: `Option ${position}`, visual: null })),
   })),
   solved: Object.fromEntries(kinds.map((kind, i) => [`q-${i + 1}`, {
-    correct: kind === 'right', chosen: kind === 'right' ? 4 : kind === 'wrong' ? 1 : null, answer: 4,
+    number: i + 1, correct: kind === 'right', chosen: kind === 'right' ? 4 : kind === 'wrong' ? 1 : null, answer: 4,
     rationales: { 1: 'Why not 1', 2: 'Why not 2', 3: 'Why not 3', 4: 'Why 4' }, solution: 'The solution', trap: null, source: null,
   }])),
 });
@@ -70,6 +70,16 @@ test('it opens with the misses, by the numbers of the exam, with a sign and word
   expect(page.names('ol button')[2]).toBe('Question 3, blank');
   expect(page.element.querySelector('app-question')).toBeNull();
   expect(asked).toEqual(['/api/mocks/m-1/answers']);
+});
+
+test('a question keeps its number of the exam when one before it was withdrawn later', async () => {
+  const { questions, solved } = answersOf('right', 'wrong', 'blank', 'wrong');
+  reply = () => Response.json({ questions: questions.filter((_, i) => i !== 1), solved });
+  const page = await open('?show=all');
+  expect(page.names('ol button')).toEqual(['Question 1, right', 'Question 3, blank', 'Question 4, wrong']);
+  await page.tap('Question 4, wrong');
+  expect(page.heading()).toBe('Question 4');
+  expect(page.has('3 of 3 questions')).toBe(true);
 });
 
 test('the steps stay inside the group, and only one question is ever drawn', async () => {

@@ -175,22 +175,25 @@ export async function loadAnswers(tx: pg.PoolClient, userId: string, id: string,
   const ended = `x.id = $2 and x.user_id = $1 and x.kind = 'mock' and x.finished_at is not null`;
   const mock = await tx.query(`select 1 from learner.sessions x where ${ended}`, [userId, id]);
   if (mock.rows.length === 0) throw new AppError('not_found');
-  // It asks for the end itself too, because this is the secret part.
-  const { rows } = await tx.query<Solved & { questionId: string; chosen: 1 | 2 | 3 | 4 | null }>(
-    `select v.question_id as "questionId", a.chosen, v.snapshot->'options' as options, v.snapshot->>'solution' as solution,
+  // It asks for the end itself too, because this is the secret part. The number counts also what was withdrawn after the
+  // end, so that every question keeps the one it had in the exam.
+  const { rows } = await tx.query<Solved & { questionId: string; chosen: 1 | 2 | 3 | 4 | null; number: number }>(
+    `select i->>'question_id' as "questionId", (row_number() over (order by place))::int as number, a.chosen,
+       v.snapshot->'options' as options, v.snapshot->>'solution' as solution,
        v.snapshot->>'trap' as trap, nullif(v.snapshot->'source', 'null') as source
      from learner.sessions x cross join lateral ${questionsOf}
-     where ${ended} and v.question_id is not null and x.draft ? (i->>'question_id')`,
+     where ${ended} and x.draft ? (i->>'question_id')`,
     [userId, id],
   );
   const { questions } = await loadSession(tx, userId, id, onSkip);
-  const secret = new Map(rows.map(({ questionId, chosen, ...solved }) => [questionId, { chosen, solved }]));
+  const secret = new Map(rows.map(({ questionId, chosen, number, ...solved }) => [questionId, { chosen, number, solved }]));
+  // What is withdrawn has no question here.
   const counted = questions.filter((question) => secret.has(question.id));
   return {
     questions: counted,
     solved: Object.fromEntries(counted.map((question) => {
-      const { chosen, solved } = secret.get(question.id)!;
-      return [question.id, explain(solved, chosen)];
+      const { chosen, number, solved } = secret.get(question.id)!;
+      return [question.id, { ...explain(solved, chosen), number }];
     })),
   };
 }
