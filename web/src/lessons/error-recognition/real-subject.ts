@@ -25,7 +25,7 @@ export const realSubject: readonly Step[] = [
   },
   {
     kind: 'rule',
-    text: 'The verb matches its subject, not the nearest noun. Words like “of the documents” or “along with her friends” only add something. Leave them out, and read the sentence again.',
+    text: 'The verb matches its subject, not the nearest noun. Words like “of the documents” or “along with her friends” only add something. Leave them out, and read the sentence again. But “a number of clerks” takes a plural verb.',
   },
   {
     kind: 'highlight',

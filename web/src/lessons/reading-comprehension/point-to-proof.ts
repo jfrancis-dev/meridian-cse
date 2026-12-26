@@ -16,7 +16,7 @@ export const pointToProof: readonly Step[] = [
         ],
       },
       {
-        question: '“The bus may arrive after noon.” Which sentence shows it?',
+        question: '“The bus may arrive after noon.” Which sentence shows it best?',
         choices: [
           { at: 0, right: false, feedback: 'This gives the plan. Which sentence says what can slow the bus down?' },
           { at: 1, right: true, feedback: 'A slower bus needs more time. So in fog it may be late.' },

@@ -14,6 +14,9 @@ const reply = (page: Page) => page.locator('app-sorter [role=status]');
 const bucket = (page: Page, index: number) => page.locator('app-sorter .bucket').nth(index);
 /** "Must it be true?" in the list. */
 const listed = (page: Page) => page.getByRole('listitem').filter({ hasText: 'Must it be true?' });
+/** The server has her newest place, so the stub can forget it. */
+const saved = (page: Page) =>
+  expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('lesson:')))).toEqual([]);
 /** A person needs a moment to see what is new. A faster tap at the same spot counts as a double tap. */
 const look = (page: Page) => page.waitForTimeout(450);
 
@@ -471,6 +474,7 @@ test('an argument works by keyboard alone on a phone on its side, and fits with 
     await afterIsSeen(page);
   });
 
+  await saved(page);
   server.place = null;
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', second);
@@ -633,6 +637,7 @@ test('a relation works by keyboard alone on a phone on its side, and fits with t
     await relationFits(page);
   });
 
+  await saved(page);
   server.place = null;
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', '/lessons/exact-sentence');
@@ -830,6 +835,7 @@ test('a drawing works by keyboard alone on a phone on its side, and fits with te
     await vennFits(page);
   });
 
+  await saved(page);
   server.place = null;
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', '/lessons/draw-it');
@@ -1007,6 +1013,7 @@ test('the switches work by keyboard alone on a phone on its side, and fit with t
     await switchFits(page);
   });
 
+  await saved(page);
   server.place = null;
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', '/lessons/if-then');
@@ -1022,6 +1029,7 @@ test('the switches work by keyboard alone on a phone on its side, and fit with t
     expect(after.top).toBeGreaterThanOrEqual(0);
     expect(after.top).toBeLessThan(height - 48); // its first line
   });
+  await saved(page);
   server.place = null;
   await open(page, 'Step 1 of 7', '/lessons/if-then');
   await page.addStyleTag({ content: ':root { font-size: 200% !important }' });
@@ -1240,6 +1248,7 @@ test('the bars work by keyboard alone on a phone on its side, and fit with text 
     await barsFit(page);
   });
 
+  await saved(page);
   server.place = null;
   await page.setViewportSize({ width: 375, height: 667 });
   await open(page, 'Step 1 of 7', '/lessons/same-size-pieces');
@@ -1286,8 +1295,9 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390
     }
   });
 
-/** The first step of two lessons with a text to tap in. The right choice of each question is the last here. */
+/** The first step of each lesson with a text to tap in. The right choice of each question is the last here. */
 const texts: Record<string, string[][]> = {
+  'sentence-proves': [['The mayor’s', 'surprised the reporters.', 'only two words long,'], ['Angry', 'Short']],
   'real-subject': [['documents', 'morning.', 'list'], ['were sent', 'was sent']],
   'point-to-proof': [
     ['The bus should reach the city at noon.', 'In heavy fog, the driver slows down.', 'Passengers can buy snacks on board.', 'No sentence shows it'],
@@ -1322,6 +1332,13 @@ const textParts = (page: Page) =>
       words,
       faults: {
         small: places.filter(({ width, height }) => width < 44 || height < 44).length,
+        /** Two neighbours without a space between them. */
+        touching: [...root.querySelectorAll('.place + .place')].filter((place) => {
+          const between = document.createRange();
+          between.setStartAfter(place.previousElementSibling!);
+          between.setEndBefore(place);
+          return !/\s/.test(between.toString());
+        }).length,
         overlapping: places.filter((a, i) => places.some((b, j) => i !== j && b.left < a.right && a.left < b.right && b.top < a.bottom && a.top < b.bottom)).length,
         cut: [...root.querySelectorAll('p, button, div, .place')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.className || e.textContent),
       },
@@ -1350,7 +1367,7 @@ for (const [width, height, size] of [[375, 667, 100], [375, 667, 200], [844, 390
             return { boxes, words };
           }, { message: name, timeout: 3000 }).toEqual({ boxes, words });
           const now = await textParts(page);
-          expect(now.faults, name).toEqual({ small: 0, overlapping: 0, cut: [] });
+          expect(now.faults, name).toEqual({ small: 0, touching: 0, overlapping: 0, cut: [] });
           expect(await pageFits(page)).toBe(true);
           expect(now.isBeside).toBe(width >= 768);
           expect(now.after.top).toBeGreaterThanOrEqual(0);

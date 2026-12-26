@@ -52,7 +52,7 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
               } @else {
                 {{ piece.text }}
               }
-              &ngsp;
+              {{ ' ' }}
             }
           </p>
         </div>
@@ -101,7 +101,7 @@ type Choice = HighlightStep['asks'][number]['choices'][number];
         font-weight: inherit;
         line-height: 1.5;
         text-align: start;
-        vertical-align: middle;
+        vertical-align: baseline;
         overflow-wrap: anywhere;
       }
       button.place {
