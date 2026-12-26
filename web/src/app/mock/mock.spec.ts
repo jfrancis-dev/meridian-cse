@@ -10,6 +10,7 @@ import { routes } from '../app.routes';
 import { Moments, type Moment } from '../moments';
 import { Session } from '../session';
 import { mockEntry } from './entry';
+import { Saver } from './saver';
 
 const question = (n: number): PublicQuestion => ({
   id: `q-${n}`, version: 1, topic: 'logic', skill: 'x', stem: `Stem ${n}`, stimulus: null,
@@ -305,6 +306,48 @@ describe('saving', () => {
     reply(Response.json(old));
     await wait(50);
     expect(page.pressed()).toEqual(['Option 4']);
+  });
+
+  test('answers given offline stay on the screen when an old reply comes after they are saved', async () => {
+    for (const wayIn of ['online', 'visible', 'opening']) {
+      const page = await open('/mock/m-1?q=q-1');
+      server.offline = true;
+      await page.tap('Option 3');
+      await page.tap('Flag');
+      let reply!: () => void;
+      const old = { ...server.draft };
+      server.before.GET = async () => {
+        await new Promise<void>((resolve) => (reply = resolve));
+        return Response.json({ id: 'm-1', now: serverTime(), deadline, questions: server.questions, draft: old, result: null });
+      };
+      if (wayIn === 'opening') await page.leave();
+      server.offline = false;
+      if (wayIn === 'online') window.dispatchEvent(new Event('online'));
+      else if (wayIn === 'visible') await show(true);
+      const now = wayIn === 'opening' ? await open('/mock/m-1?q=q-1') : page;
+      if (wayIn === 'opening') await TestBed.inject(Saver).sendAll(); // as Today does, which she has just left
+      await wait(50);
+      expect(server.draft['q-1'], wayIn).toMatchObject({ chosen: 3, flagged: true });
+      expect(localStorage, wayIn).toHaveLength(0);
+      reply();
+      await wait(50);
+      expect([now.pressed(), now.button('Flagged ⚑') !== undefined], wayIn).toEqual([['Option 3'], true]);
+      server.before = {};
+      server.draft = {};
+      await now.leave();
+    }
+  });
+
+  test('a refused change disappears, also if a load was on its way', async () => {
+    const page = await open('/mock/m-1?q=q-1');
+    server.offline = true;
+    await page.tap('Option 3');
+    server.offline = false;
+    server.before.PUT = () => refusal('invalid', 400);
+    server.before.GET = () => new Promise<void>((resolve) => setTimeout(resolve, 500));
+    window.dispatchEvent(new Event('online'));
+    await wait(1500);
+    expect([page.pressed(), page.said()[1]]).toEqual([[], 'Not saved. Please choose again.']);
   });
 
   test('a load shows what another device did, and keeps the place when a question is withdrawn', async () => {

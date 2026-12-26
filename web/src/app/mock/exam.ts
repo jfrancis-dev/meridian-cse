@@ -205,7 +205,7 @@ export class Exam {
   private readonly saved = signal<Record<string, DraftEntry>>({});
   /** Her changes that may not be in `saved`. */
   private readonly mine = signal<Record<string, DraftChange>>({});
-  /** Her changes since the load that is on its way began. Its reply may not know them, although they are saved. */
+  /** What was kept when the load that is on its way began, and her changes since. Its reply may not know them, although they are saved. */
   private recent: Record<string, DraftChange> = {};
   private loading: Promise<MockState> | null = null;
 
@@ -310,7 +310,7 @@ export class Exam {
   }
 
   private async request(id: string): Promise<MockState> {
-    this.recent = {};
+    this.recent = this.saver.kept(id);
     const state = await this.api.mock(id);
     if (this.isGone(id)) return state;
     if (state.result) {
@@ -436,7 +436,9 @@ export class Exam {
       case 'invalid':
         this.waiting.set(false);
         this.refused.set(true);
-        await this.load().catch(() => {}); // or the screen would show what the server doesn't have
+        // Or the screen would show what the server doesn't have. A load that began before may still count the change as kept.
+        await this.loading?.catch(() => {});
+        if (!this.isGone(id)) await this.load().catch(() => {});
         return;
       case 'unavailable':
         this.timer = setTimeout(() => void this.save(), this.nextDelay());
